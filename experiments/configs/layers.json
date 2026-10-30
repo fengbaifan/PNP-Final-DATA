@@ -1,0 +1,115 @@
+{
+  "seed": 20261030,
+  "layers": {
+    "G-ENT": {
+      "file": "entity-candidates.csv",
+      "id": "candidate_id",
+      "format": "csv",
+      "filter": {},
+      "strata": [
+        "suggested_type"
+      ],
+      "n": 200,
+      "adjudication_fields": [
+        "gold_entity",
+        "type_ok",
+        "boundary_verdict",
+        "audit_note"
+      ]
+    },
+    "G-STMT": {
+      "file": "book-statements.jsonl",
+      "id": "statement_id",
+      "format": "jsonl",
+      "filter": {},
+      "strata": [
+        "chapter"
+      ],
+      "derive_chapter_from": "segment_id",
+      "n": 300,
+      "adjudication_fields": [
+        "claim_faithful",
+        "qualifiers_ok",
+        "span_ok",
+        "audit_note"
+      ]
+    },
+    "G-REL": {
+      "file": "relations.csv",
+      "id": "relation_id",
+      "format": "csv",
+      "filter": {
+        "status": [
+          "formal"
+        ]
+      },
+      "strata": [
+        "predicate",
+        "origin"
+      ],
+      "n": 300,
+      "adjudication_fields": [
+        "endpoints_ok",
+        "predicate_ok",
+        "direction_ok",
+        "qualifiers_ok",
+        "evidence_ok",
+        "verdict",
+        "audit_note"
+      ]
+    },
+    "G-DEC": {
+      "file": "alignment.csv",
+      "id": "alignment_id",
+      "format": "csv",
+      "filter": {
+        "decision": [
+          "same",
+          "new",
+          "conflict"
+        ]
+      },
+      "strata": [
+        "decision"
+      ],
+      "n": 200,
+      "fixed_quotas": {
+        "same": 96,
+        "new": 96,
+        "conflict": 8
+      },
+      "adjudication_fields": [
+        "identity_ok",
+        "verdict",
+        "audit_note"
+      ]
+    },
+    "G-FLD": {
+      "file": "enrichment.jsonl",
+      "id": "occurrence_id",
+      "format": "jsonl",
+      "filter": {
+        "origin": [
+          "book",
+          "external"
+        ]
+      },
+      "strata": [
+        "origin"
+      ],
+      "n": 250,
+      "fixed_quotas": {
+        "book": 150,
+        "external": 100
+      },
+      "report_columns": [
+        "evidence_status"
+      ],
+      "adjudication_fields": [
+        "value_supported",
+        "origin_correct",
+        "audit_note"
+      ]
+    }
+  }
+}

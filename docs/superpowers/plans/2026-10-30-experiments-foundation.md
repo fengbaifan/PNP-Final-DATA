@@ -94,7 +94,7 @@ experiments/reports/generated/
 __pycache__/
 ```
 
-注意：`gold/<version>/`（审定产物）与 `runs/`（冻结运行）**不**忽略——spec 要求存档。
+注意：`gold/<version>/`（审定产物）与 `runs/`（冻结运行）**不**忽略——spec 要求存档。执行偏差记录（f7f007b1）：`scores/.gitkeep` 不创建——该目录整目录被忽略，keep 文件无法入库也无必要（评分 CLI 会自建目录）。
 
 ```bash
 touch experiments/gold/.gitkeep experiments/runs/.gitkeep experiments/scores/.gitkeep experiments/reports/.gitkeep
@@ -625,19 +625,19 @@ def test_build_packets_writes_one_csv_per_layer(tmp_path):
                   "filter": {"status": ["formal"]},
                   "strata": ["predicate", "origin"], "n": 2,
                   "adjudication_fields": ["endpoints_ok", "predicate_ok", "direction_ok",
-                                           "qualifiers_ok", "evidence_ok", "verdict", "note"]},
+                                           "qualifiers_ok", "evidence_ok", "verdict", "audit_note"]},
         "G-DEC": {"file": "alignment.csv", "id": "alignment_id", "format": "csv",
                   "filter": {}, "strata": ["decision"], "n": 2,
-                  "adjudication_fields": ["identity_ok", "verdict", "note"]},
+                  "adjudication_fields": ["identity_ok", "verdict", "audit_note"]},
         "G-FLD": {"file": "enrichment.jsonl", "id": "occurrence_id", "format": "jsonl",
                   "filter": {"origin": ["book", "external"]}, "strata": ["origin"], "n": 5,
                   "fixed_quotas": {"book": 3, "external": 2},
                   "report_columns": ["evidence_status"],
-                  "adjudication_fields": ["value_supported", "origin_correct", "note"]},
+                  "adjudication_fields": ["value_supported", "origin_correct", "audit_note"]},
         "G-STMT": {"file": "book-statements.jsonl", "id": "statement_id", "format": "jsonl",
                    "filter": {}, "strata": ["chapter"], "derive_chapter_from": "segment_id",
                    "n": 4, "adjudication_fields": ["claim_faithful", "qualifiers_ok",
-                                                    "span_ok", "note"]},
+                                                    "span_ok", "audit_note"]},
     }
     out = packets.build_packets(tables, layers, seed=7, out_dir=tmp_path / "packets")
     assert all((out / f"{n}.csv").exists()
@@ -733,31 +733,33 @@ def build_packets(tables_dir: Path, layers: dict, seed: int, out_dir: Path) -> P
   "layers": {
     "G-ENT": {"file": "entity-candidates.csv", "id": "candidate_id", "format": "csv",
                "filter": {}, "strata": ["suggested_type"], "n": 200,
-               "adjudication_fields": ["gold_entity", "type_ok", "boundary_verdict", "note"]},
+               "adjudication_fields": ["gold_entity", "type_ok", "boundary_verdict", "audit_note"]},
     "G-STMT": {"file": "book-statements.jsonl", "id": "statement_id", "format": "jsonl",
                "filter": {}, "strata": ["chapter"], "derive_chapter_from": "segment_id",
                "n": 300,
-               "adjudication_fields": ["claim_faithful", "qualifiers_ok", "span_ok", "note"]},
+               "adjudication_fields": ["claim_faithful", "qualifiers_ok", "span_ok", "audit_note"]},
     "G-REL": {"file": "relations.csv", "id": "relation_id", "format": "csv",
                "filter": {"status": ["formal"]},
                "strata": ["predicate", "origin"], "n": 300,
                "adjudication_fields": ["endpoints_ok", "predicate_ok", "direction_ok",
-                                        "qualifiers_ok", "evidence_ok", "verdict", "note"]},
+                                        "qualifiers_ok", "evidence_ok", "verdict", "audit_note"]},
     "G-DEC": {"file": "alignment.csv", "id": "alignment_id", "format": "csv",
                "filter": {"decision": ["same", "new", "conflict"]},
                "strata": ["decision"], "n": 200,
                "fixed_quotas": {"same": 96, "new": 96, "conflict": 8},
-               "adjudication_fields": ["identity_ok", "verdict", "note"]},
+               "adjudication_fields": ["identity_ok", "verdict", "audit_note"]},
     "G-FLD": {"file": "enrichment.jsonl", "id": "occurrence_id", "format": "jsonl",
                "filter": {"origin": ["book", "external"]}, "strata": ["origin"], "n": 250,
                "fixed_quotas": {"book": 150, "external": 100},
                "report_columns": ["evidence_status"],
-               "adjudication_fields": ["value_supported", "origin_correct", "note"]}
+               "adjudication_fields": ["value_supported", "origin_correct", "audit_note"]}
   }
 }
 ```
 
 配额说明（对 spec 的落地口径）：G-DEC 的 conflict 全层仅 8 条，固定配额 96/96/8 全取 conflict，避免比例配额把它抽成 0；G-FLD 按 spec §6.1 主口径固定书内 150/外部 100（origin 空值 2,027 行被 filter 排除），`evidence_status` 以 report_columns 呈现分布而非配额维度——该口径写入 ANALYSIS-PLAN.md 分母说明。
+
+执行偏差记录（Task 6 质量审查发现）：本计划原文的 adjudication_fields 用 `note`，与 relations.csv 源列 `note` 同名，会产生重复表头并静默清空源数据——全部裁决字段统一更名为 `audit_note`，并在 packets.py 加同源列冲突守卫；`_meta.json` 增补 `strata_population` 与每层 `file`/`sha256` 溯源；layers.json 增加格式与未知键校验。
 
 - [ ] **Step 5: 冒烟运行（真实表，不提交产物）**
 
