@@ -7,13 +7,17 @@ LOGS = [
      "calls": 1, "usd": 0.01, "seconds": 20},
     {"system": "B0", "run_id": "r1", "stage": "oneshot", "tokens_in": 200, "tokens_out": 80,
      "calls": 2, "usd": 0.05, "seconds": 30},
+    # 缺 usd/seconds 键：钉住 NUM 键 get 缺省计 0.0；且与 r1 跨 run 合入同一 system 合计
+    {"system": "B0", "run_id": "r2", "stage": "oneshot", "tokens_in": 20, "tokens_out": 8,
+     "calls": 1},
 ]
 
 
 def test_aggregate_by_system_and_stage():
     agg = cost.aggregate(LOGS)
-    assert agg["S-Full"]["usd"] == 0.11 and agg["S-Full"]["calls"] == 4
+    assert abs(agg["S-Full"]["usd"] - 0.11) < 1e-9 and agg["S-Full"]["calls"] == 4
     assert agg["S-Full"]["stages"]["S2"]["tokens_in"] == 100
-    assert agg["B0"]["usd"] == 0.05
+    assert agg["B0"]["usd"] == 0.05 and agg["B0"]["seconds"] == 30
+    assert agg["B0"]["calls"] == 3 and agg["B0"]["tokens_in"] == 220
     per = cost.per_formal_relation(agg["S-Full"], n_relations=22)
     assert abs(per["usd"] - 0.005) < 1e-12

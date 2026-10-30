@@ -1500,3 +1500,10 @@ git commit -m "补充实验装置用法说明并完成基础层收尾"
 | 计划 2 | 基线运行器 B0/B1/B2/B3（GraphRAG/LightRAG 钉版本索引）、S-Full/消融的运行打包（冻结规则执行记录收集）、匹配协议（LLM 辅助候选匹配+歧义队列）、span 解析器接入 | 本计划 runs/ 布局与评分核心 |
 | 计划 3 | DeepEval 裁判层（Faithfulness/GEval/3 个自定义 metric）、裁判校准、QA 题集生成与 C1–C6 条件运行器 | 本计划 stats/cost |
 | 计划 4 | 稳定性/扰动/跨模型跑批、panels 穷尽裁决包、合成金标 v0 双模型预标注编排、Phase 0b/0c 全矩阵执行与报告 | 计划 1–3 |
+
+接线备注（T12 质量复审与整体终审遗留，计划 2/3/4 实施时处理）：
+- 计划 2 接真实 span 解析器时，将 `resolver_is_stub` 标记与 lambda 合并为单一事实源（如以 `span_resolver=None` 作为桩标记），避免两处状态漏改一半。
+- 计划 3 接 gold 限定列后，`qualification_accuracy.overall` 的分母决策：金标部分关系带限定、部分不带时，overall 是否只以带限定关系为分母（否则空限定配对全计 OK 会向 1.0 偏置）——须在 ANALYSIS-PLAN.md 固定口径。
+- **重复端点对（终审实测，计划 2/4 首跑必撞）**：真实 KB 中 formal 关系有 121 组重复 (subject_ku_id, object_ku_id) 端点对（涉 289 行，占 2,589 的 11.2%）。金标若同时含同端点对的两条关系且两端点均映射成功，`score_relations` 的重复键守卫会使整个评分失败。计划 2 匹配协议必须先裁决这类金标（合并、区分或按谓词拆分键），不能现场静默处理。
+- **金标适配器缺口（终审发现）**：裁决包输出 KB 原生列（candidate_id/suggested_type、relation_id/subject_ku_id/object_ku_id/predicate），而 rule_layer 消费 gold_id/type、id/subj/obj/pred/dir——且 relations.csv **没有 direction 列**（受控谓词表本身编码方向语义）。审定后的裁决包 → gold/<version>/ 需要一个改名+方向合成适配器，方向合成规则须在计划 2 的匹配协议中定义并以受控谓词表为源。
+- `hallucinated_endpoint_rate` 的 grounded 集合含金标 id 并集（gold ∪ run 声明实体）：run 引用未在自身 entities.csv 声明但恰与金标 id 同名的端点可逃过幻觉计数——计划 2 接线时决定 grounded 是否只用 run 自声明集，并写入口径说明。

@@ -5,6 +5,10 @@ NUM = ("tokens_in", "tokens_out", "calls", "usd", "seconds")
 
 
 def aggregate(logs: list[dict]) -> dict:
+    """行必需键 system/stage（缺则 KeyError，属调用方契约错误）；NUM 键缺省计 0.0。
+    run_id 不参与分组——同一 system 的多轮 run 在此合并，需要按 run 分账的报告层
+    应先按 run_id 切分日志再分别调用。返回 {system: {NUM 合计..., stages: {stage:
+    {NUM 合计...}}}}，顶层含全部数值键与 stages 子字典。"""
     out: dict = {}
     for row in logs:
         sys_total = out.setdefault(row["system"],

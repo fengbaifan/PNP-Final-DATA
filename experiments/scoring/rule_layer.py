@@ -1,0 +1,133 @@
+"""规则层评分入口：runs/<system>/<run_id>/ × gold/<version>/ → scores/<version>/。
+
+仅计算金标无关可确定的部分（实体/关系/幻觉率/成本）；定位率与限定正确率在
+真实解析器与限定接线（计划 2/3）落地后启用——span_resolver 为桩或 gold 无
+qualifiers 时相应键不写，避免占位值被当真。语义支持率与限定判分中需裁判的
+成分由计划 3 的裁判层补充写入同一输出目录。评分开始前先删除 --out 下旧的
+rule_layer.json 与 summary.md（防陈旧产物冒充新结果）；中途任一 run 异常则
+整体失败，不写部分结果。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+from experiments.expkit import cost, inputs, metrics, reportgen
+
+
+def _read_csv(path: Path) -> list[dict]:
+    return inputs.read_csv_rows(path) if path.exists() else []
+
+
+def _read_required_csv(path: Path) -> list[dict]:
+    if not path.exists():
+        raise FileNotFoundError(f"核心文件缺失：{path}")
+    return inputs.read_csv_rows(path)
+
+
+def _sys_qualifiers(run_dir: Path) -> dict[str, dict]:
+    """qualifiers.csv → {relation_id: {qual_key: qual_value}}。
+    重复 (relation_id, qual_key) raise，不静默 last-win。"""
+    sys_q: dict[str, dict] = defaultdict(dict)
+    for r in _read_csv(run_dir / "qualifiers.csv"):
+        if r["qual_key"] in sys_q[r["relation_id"]]:
+            raise ValueError(f"qualifiers.csv 重复 (relation_id, qual_key)："
+                             f"{r['relation_id']}/{r['qual_key']}（{run_dir / 'qualifiers.csv'}）")
+        sys_q[r["relation_id"]][r["qual_key"]] = r["qual_value"]
+    return sys_q
+
+
+def score_run(run_dir: Path, gold: dict) -> dict:
+    entities = {r["entity_id"]: r for r in _read_required_csv(run_dir / "entities.csv")}
+    relations = _read_required_csv(run_dir / "relations.csv")
+    matches = [m for m in gold["matches"] if m.get("confirmed") == "true"
+               and m["sys_id"] in entities]
+    result: dict = {}
+    result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
+    result["entity_errors"] = metrics.classify_entity_errors(
+        gold["entities"], entities, matches)
+    g2s = {m["gold_id"]: m["sys_id"] for m in matches}
+    gold_rels = [{"id": r["id"], "subj": r["subj"], "obj": r["obj"],
+                  "pred": r["pred"], "dir": r.get("dir", "->")}
+                 for r in gold["relations"]]
+    sys_rels = [{"id": r["relation_id"], "subj": r["subject_id"], "obj": r["object_id"],
+                 "pred": r["predicate"], "dir": r.get("direction", "->")}
+                for r in relations]
+    result["relation"] = metrics.score_relations(gold_rels, sys_rels, g2s)
+    sys_q = _sys_qualifiers(run_dir)   # 无论 gold 是否接限定都校验输入合法性
+    gold_q = {r["id"]: r.get("qualifiers") or {} for r in gold["relations"]}
+    if any(gold_q.values()):   # gold 限定接线（计划 3）落地后才输出限定正确率
+        result["qualification"] = metrics.qualification_accuracy(
+            _qualifier_pairs(gold["relations"], gold_q, relations, g2s, sys_q))
+    if not gold.get("resolver_is_stub"):   # 真实解析器（计划 2）接线后才输出定位率
+        evidence = _read_csv(run_dir / "evidence.csv")
+        result["evidence_localization"] = metrics.evidence_localization_rate(
+            evidence, resolver=gold["span_resolver"])
+    grounded = set(gold["entities"]) | set(entities)
+    result["hallucinated_endpoints"] = metrics.hallucinated_endpoint_rate(sys_rels, grounded)
+    cost_log = inputs.read_jsonl(run_dir / "cost.jsonl") if (run_dir / "cost.jsonl").exists() else []
+    for row in cost_log:
+        if row["system"] != run_dir.parent.name:
+            raise ValueError(f"cost.jsonl 的 system={row['system']!r} 与目录 "
+                             f"{run_dir.parent.name!r} 不一致（{run_dir / 'cost.jsonl'}）")
+    result["cost"] = cost.aggregate(cost_log).get(run_dir.parent.name, {})
+    return result
+
+
+def _qualifier_pairs(gold_relations: list[dict], gold_q: dict, relations: list[dict],
+                     g2s: dict, sys_q: dict[str, dict]) -> list[dict]:
+    """端点配对与 score_relations 同构：用 g2s 把 gold 关系一次性键成
+    (subj_sys, obj_sys) 索引后线性查表（不再逐对重建映射/双重过滤）。"""
+    gold_by_endpoints: dict[tuple, dict] = {}
+    for gr in gold_relations:
+        key = (g2s.get(gr["subj"]), g2s.get(gr["obj"]))
+        if None in key:
+            continue  # 端点未映射：不参与限定配对（score_relations 已对重复键守卫）
+        gold_by_endpoints[key] = gr
+    pairs = []
+    for sr in relations:
+        g = gold_by_endpoints.get((sr["subject_id"], sr["object_id"]))
+        if g is not None:
+            pairs.append({"gold_qual": gold_q.get(g["id"], {}),
+                          "sys_qual": sys_q.get(sr["relation_id"], {})})
+    return pairs
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", required=True)
+    ap.add_argument("--gold", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    gold_dir = Path(args.gold)
+    gold = {
+        "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "G-ENT.csv")},
+        "relations": _read_csv(gold_dir / "G-REL.csv"),
+        "matches": _read_csv(gold_dir / "entity_matches.csv"),
+        "span_resolver": lambda f, s: None,   # 桩：真实解析器在计划 2 接线（源文读取）
+        "resolver_is_stub": True,
+    }
+    out = Path(args.out)
+    for name in ("rule_layer.json", "summary.md"):
+        (out / name).unlink(missing_ok=True)
+    results = {}
+    for system_dir in sorted(Path(args.runs).iterdir()):
+        if not system_dir.is_dir():
+            continue
+        for run_dir in sorted(system_dir.iterdir()):
+            if not run_dir.is_dir():
+                continue
+            # 按 run_id 分键：重复轮次各自保留，聚合口径由报告层决定（不做 last-run-wins）
+            results.setdefault(system_dir.name, {})[run_dir.name] = score_run(run_dir, gold)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "rule_layer.json").write_text(
+        json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "summary.md").write_text(
+        reportgen.render_summary(results), encoding="utf-8")
+    print(f"scored {len(results)} systems -> {out}")
+
+
+if __name__ == "__main__":
+    main()
