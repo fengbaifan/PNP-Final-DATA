@@ -68,3 +68,8 @@ _catalog.json
 06-runtime/state/discovery-manifest.json
 06-runtime/automation/index.md
 06-runtime/governance/governance-backlog.md
+
+# experiments 生成数据（可由脚本重建；金标与 runs 冻结时按 spec §11.2 显式提交）
+experiments/gold/packets/
+experiments/scores/
+experiments/reports/generated/

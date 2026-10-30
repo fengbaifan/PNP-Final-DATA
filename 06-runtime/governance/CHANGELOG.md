@@ -305,3 +305,8 @@ The relation-domain-range.yml contract states that a controlled, non-deprecated 
 
 - 新增受控 S6 关系 `held_office`／`office_held_by`，方向为 person → institution，用于来源明确记载已经担任的机构职位；拒绝的任职机会不建立该关系。同步更新类型词表、域值域与关系视图标签。
 - 新增受控 S6 关系 `fosters`／`fostered_by`（institution ↔ term）和 `site_of_manifestation`／`manifested_at`（place ↔ term），分别记录来源明确说明的机构培育艺术倾向，以及概念或倾向呈现的场所；后者不表达作品实体的位置。同步更新类型词表、域值域、语义说明与关系视图标签。
+
+## 2026-10-30
+
+- 用户授权例外：为论文实验工作新建 `experiments` 分支，实验设计文档与后续顶层 `experiments/` 工件均只入该分支；main 仍为唯一业务分支，合并时机另行由用户决定。AGENTS.md"只用 main"在实验工作范围内以此记录为准。
+- 实验测评总体设计定稿（`docs/superpowers/specs/2026-10-30-kb-evaluation-design.md`）：金标中心的分层评测（E1 方法对照+消融 / E2 质量测评 / E3 下游 QA / E4 稳定性）；系统运行与金标解耦、Phase 0 真实执行一次冻结，人工审定后仅重跑评分层；测试章第 7+15 章；GraphRAG/LightRAG 作 E1 基线与 E3 检索条件双重对照。
