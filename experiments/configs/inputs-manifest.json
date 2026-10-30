@@ -1,0 +1,80 @@
+{
+  "frozen_at": "2026-10-30T00:00:00+00:00",
+  "files": [
+    {
+      "path": "04-knowledge/tables/relations.csv",
+      "bytes": 1209901,
+      "sha256": "5cfda985b85bec22f3950b42a8c798552b14737378c8d94cd6b3ce3c72f486bc"
+    },
+    {
+      "path": "04-knowledge/tables/alignment.csv",
+      "bytes": 7816895,
+      "sha256": "3aad9f94a70b0ff1ff73e63b91426ebf652e1d512de974f07fbddb6ed831aa31"
+    },
+    {
+      "path": "04-knowledge/tables/mentions.csv",
+      "bytes": 3946377,
+      "sha256": "a7c56d01e60e047d709c41318719f5b2e8d90dc6b6ad3f76370197f94b9e1400"
+    },
+    {
+      "path": "04-knowledge/tables/book-statements.jsonl",
+      "bytes": 20749862,
+      "sha256": "3db71376a40a77ae4074dcd90b43515b14ab351e6b7d4b2b8255d03f9f7becf6"
+    },
+    {
+      "path": "04-knowledge/tables/entity-candidates.csv",
+      "bytes": 2831637,
+      "sha256": "2e1f34010177664b7e68f75187dc312813d71eee157adc68ce3a44dbf3bc76b7"
+    },
+    {
+      "path": "04-knowledge/tables/ku-manifest.csv",
+      "bytes": 705034,
+      "sha256": "1e567f97cb588bf571f5fddad498072989166883a0947bb665ae66ee87aee385"
+    },
+    {
+      "path": "04-knowledge/tables/enrichment.jsonl",
+      "bytes": 15107527,
+      "sha256": "31ae4c4a67563ce58288b606cae3e6f913daede6f9b568f5014734062bbb1846"
+    },
+    {
+      "path": "04-knowledge/tables/s2-coverage.csv",
+      "bytes": 358763,
+      "sha256": "6f2938cedfbc2c235cb486ba17f242633fdda93036564180031e4391855503fb"
+    },
+    {
+      "path": "04-knowledge/tables/sources.csv",
+      "bytes": 678905,
+      "sha256": "c2a99f81da5d7aaa64051090469a94d4ea6a1b16247be57276db67aa4d5482eb"
+    },
+    {
+      "path": "04-knowledge/tables/candidate-backlog.csv",
+      "bytes": 57792,
+      "sha256": "493481c5b76d05f7dced6b0f0c43a1333911ebe446bab096961871066bdc6715"
+    },
+    {
+      "path": "04-knowledge/tables/id-redirects.csv",
+      "bytes": 27,
+      "sha256": "8c10bb235c50f336f772778973a0eae7977c969e40b25df36121ba9772c8c4d4"
+    },
+    {
+      "path": "01-domain/taxonomy-registry.md",
+      "bytes": 4407,
+      "sha256": "0798bb5281f86ded6a8eeb215c75c14f830e75a28bf0511707745a9fa0f17e88"
+    },
+    {
+      "path": "01-domain/relation-domain-range.yml",
+      "bytes": 9286,
+      "sha256": "f320eb2db9d3dbbd8c2df2999d93352d9f36df316a75bbf54e03b1c97379f6b9"
+    },
+    {
+      "path": "02-sources/02-Markdown/07_CHP-7.md",
+      "bytes": 117851,
+      "sha256": "f7a2087f2f7cd8fa66d398eb41f11668d945e0a766d25f6dbd9312716ef1d3c9"
+    },
+    {
+      "path": "02-sources/02-Markdown/15_CHP-15.md",
+      "bytes": 39143,
+      "sha256": "812ce8d49fe086bb9a16efbb446a5d533a7c26edc1a353af31194654f33f2489"
+    }
+  ]
+}
