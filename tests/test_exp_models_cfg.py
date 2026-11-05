@@ -22,14 +22,26 @@ def test_models_cfg_schema():
     assert cfg["fill_at_freeze"]
 
 
-def test_fill_at_freeze_entries_still_pending():
+def test_fill_at_freeze_entries_frozen():
+    # 2026-11-05 冻结：chat 统一 deepseek-flash（¥/1M in/out=2/8）；
+    # embed_unified=bge-m3 本机服务（免计费，0.0 即真实价）
+    frozen = {
+        "roles.b01_main.model": "deepseek-flash",
+        "roles.b01_main.prices.in_per_1m": 2.0,
+        "roles.b01_main.prices.out_per_1m": 8.0,
+        "roles.embed_unified.model": "bge-m3",
+        "roles.embed_unified.prices.in_per_1m": 0.0,
+        "roles.embed_unified.prices.out_per_1m": 0.0,
+    }
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
-    for dotted in cfg["fill_at_freeze"]:
+    assert set(cfg["fill_at_freeze"]) == set(frozen)   # 冻结范围不变，防悄悄增删
+    for dotted, expected in frozen.items():
         node = cfg
         for part in dotted.split("."):
             node = node[part]
-        # 待钉哨兵：模型名为 "FILL_FREEZE"；价格为占位 0.0（钉死后本测试随之更新）
-        assert node == "FILL_FREEZE" or node == 0.0
+        assert node == expected
+    # 无占位残留：钉死后任何字段不得再出现 FILL_FREEZE
+    assert "FILL_FREEZE" not in CFG.read_text(encoding="utf-8")
 
 
 def test_pyproject_extras_parse_as_requirements():

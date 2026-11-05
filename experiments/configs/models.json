@@ -1,5 +1,5 @@
 {
-  "comment": "模型钉死配置。FILL_FREEZE 值在 Phase 0b 真实运行前由用户确认替换后冻结；密钥只在环境变量。embed_unified 为统一 embedder（spec C2），供计划 3 与 GraphRAG/LightRAG 框架索引用（DeepSeek 无 embeddings 端点，走 GLM）。",
+  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供计划 3 与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。",
   "fill_at_freeze": [
     "roles.b01_main.model",
     "roles.b01_main.prices.in_per_1m",
@@ -10,31 +10,31 @@
   ],
   "roles": {
     "b01_main": {
-      "provider": "glm",
-      "base_url": "https://open.bigmodel.cn/api/paas/v4",
-      "api_key_env": "GLM_API_KEY",
-      "model": "FILL_FREEZE",
-      "prices": {"in_per_1m": 0.0, "out_per_1m": 0.0}
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "deepseek-flash",
+      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
     },
     "index_cheap": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-chat",
+      "model": "deepseek-flash",
       "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
     },
     "match_assist": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-chat",
+      "model": "deepseek-flash",
       "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
     },
     "embed_unified": {
-      "provider": "glm",
-      "base_url": "https://open.bigmodel.cn/api/paas/v4",
-      "api_key_env": "GLM_API_KEY",
-      "model": "FILL_FREEZE",
+      "provider": "baai",
+      "base_url": "http://localhost:8000/v1",
+      "api_key_env": "EMB_API_KEY",
+      "model": "bge-m3",
       "prices": {"in_per_1m": 0.0, "out_per_1m": 0.0}
     }
   }

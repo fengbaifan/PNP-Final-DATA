@@ -15,6 +15,6 @@ pytest tests/test_exp_*.py -v                       # 装置测试
 
 ## 密钥与模型
 
-LLM 经 OpenAI 兼容接口调用（DeepSeek/GLM），密钥只走环境变量：
-`DEEPSEEK_API_KEY`、`GLM_API_KEY`（见 configs/models.json 的 api_key_env）。
+LLM 经 OpenAI 兼容接口调用（DeepSeek chat + 本机 bge-m3 embed），密钥只走环境变量：
+`DEEPSEEK_API_KEY`、`EMB_API_KEY`（见 configs/models.json 的 api_key_env）。
 框架索引（GraphRAG/LightRAG）复用相同环境变量。任何文件不得写入密钥。
