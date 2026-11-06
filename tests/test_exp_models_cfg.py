@@ -38,6 +38,16 @@ def test_models_cfg_qa_judge_roles():
     assert rr["prices"] == {"in_per_1m": 0.0, "out_per_1m": 0.0}
 
 
+def test_models_cfg_phase0_roles():
+    # 2026-11-06 计划 4：合成金标双模型与 E4 跨模型占位（唯一切换点=roles）
+    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    for role in ("gold_synth_a", "gold_synth_b", "e4_cross"):
+        r = cfg["roles"][role]
+        assert r["model"] == "deepseek-flash"
+        assert r["api_key_env"] == "DEEPSEEK_API_KEY"
+        assert r["prices"]["in_per_1m"] == 2.0
+
+
 def test_judges_cfg_schema():
     cfg = json.loads(Path("experiments/configs/judges.json").read_text(encoding="utf-8"))
     assert cfg["deepeval_version"] and not cfg["deepeval_version"].startswith("FILL")
@@ -53,6 +63,7 @@ def test_fill_at_freeze_entries_frozen():
     # embed_unified=bge-m3 本机服务（免计费，0.0 即真实价）。
     # 2026-11-06 计划 3 增补：judge/answer 四角色占位同价（切换点=roles，
     # 终评前用户确认目标矩阵后仅改本文件并重冻结）
+    # 2026-11-06 计划 4 增补：合成金标双模型与 E4 跨模型占位同价
     frozen = {
         "roles.b01_main.model": "deepseek-flash",
         "roles.b01_main.prices.in_per_1m": 2.0,
@@ -72,6 +83,15 @@ def test_fill_at_freeze_entries_frozen():
         "roles.answer_closed.model": "deepseek-flash",
         "roles.answer_closed.prices.in_per_1m": 2.0,
         "roles.answer_closed.prices.out_per_1m": 8.0,
+        "roles.gold_synth_a.model": "deepseek-flash",
+        "roles.gold_synth_a.prices.in_per_1m": 2.0,
+        "roles.gold_synth_a.prices.out_per_1m": 8.0,
+        "roles.gold_synth_b.model": "deepseek-flash",
+        "roles.gold_synth_b.prices.in_per_1m": 2.0,
+        "roles.gold_synth_b.prices.out_per_1m": 8.0,
+        "roles.e4_cross.model": "deepseek-flash",
+        "roles.e4_cross.prices.in_per_1m": 2.0,
+        "roles.e4_cross.prices.out_per_1m": 8.0,
     }
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     assert set(cfg["fill_at_freeze"]) == set(frozen)   # 冻结范围不变，防悄悄增删
