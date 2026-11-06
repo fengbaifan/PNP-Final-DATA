@@ -1,0 +1,20 @@
+{
+  "comment": "单跳/限定敏感模板（G-QA v0 全确定性生成）。未列谓词跳过并计数披露。q 的 {subj}/{obj} 按关系实际端点填入对应侧 KU 双语显示名；answer 指明答案取 subject 还是 object 侧。",
+  "version": 1,
+  "single": {
+    "created_by": {"q": "书中的{subj}是谁创作的？", "answer": "obj"},
+    "commissioned_by": {"q": "书中的{obj}是由谁委托创作的？", "answer": "subj"},
+    "located_in": {"q": "书中记载{subj}位于何处？", "answer": "obj"},
+    "housed_in": {"q": "书中记载{subj}存放于何处？", "answer": "obj"},
+    "member_of": {"q": "书中记载{subj}属于哪个机构或家族？", "answer": "obj"},
+    "taught_by": {"q": "书中记载{subj}师从于谁？", "answer": "obj"},
+    "friend_of": {"q": "书中记载{subj}与谁是朋友？", "answer": "obj"},
+    "advised": {"q": "书中记载{subj}的建议（advised）对象是谁？", "answer": "obj"},
+    "created": {"q": "书中记载{subj}创作了什么作品？", "answer": "obj"}
+  },
+  "pred_zh": {
+    "created_by": "创作者", "commissioned_by": "委托", "cites": "引用",
+    "owned_by": "所有者", "friend_of": "朋友", "taught_by": "师承",
+    "member_of": "隶属", "located_in": "位于", "housed_in": "存放于"
+  }
+}

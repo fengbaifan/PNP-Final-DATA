@@ -1,0 +1,264 @@
+"""G-QA 题集装置：schema 校验、单跳/无据题确定性生成与规则判分。
+
+全确定性（种子可复现、零 LLM 成本）；模板在 configs/qa-templates.json。
+多跳/限定敏感生成在 Task 6 补齐（gen_multi_hop / gen_qualifier）。
+"""
+from __future__ import annotations
+
+import json
+import random
+import unicodedata
+from pathlib import Path
+
+from experiments.expkit.retrieval import ku_display
+
+TEMPLATE_PATH = Path(__file__).resolve().parents[1] / "configs" / "qa-templates.json"
+
+QTYPES = {"single", "multi", "qualifier", "unsupported"}
+
+# 归一后剥离的首尾字符（空白 + 中西句读）
+_STRIP = (" \t\r\n.,;:!?()[]{}\"'‘’“”·—–-…"
+          "。，、；：！？（）【】《》〈〉「」『』")
+
+
+def normalize_answer(s: str) -> str:
+    """lower + 全角→半角（NFKC）+ 去首尾句读。内部标点保留（供词边界判断）。"""
+    s = unicodedata.normalize("NFKC", str(s)).lower()
+    return s.strip(_STRIP)
+
+
+def _is_wordish(ch: str) -> bool:
+    """字母/数字/汉字（CJK 表意即 Unicode alpha，isalnum 已覆盖三者）。"""
+    return ch.isalnum()
+
+
+def score_single(answer: str, aliases: list[str]) -> int:
+    """归一相等，或 alias 以词边界出现于答案 → 1；否则 0。"""
+    a = normalize_answer(answer)
+    if not a:
+        return 0
+    for alias in aliases:
+        al = normalize_answer(alias)
+        if not al:
+            continue
+        if a == al:
+            return 1
+        start = 0
+        while True:
+            i = a.find(al, start)
+            if i < 0:
+                break
+            j = i + len(al)
+            before = a[i - 1] if i > 0 else ""
+            after = a[j] if j < len(a) else ""
+            if not (before and _is_wordish(before)) and not (after and _is_wordish(after)):
+                return 1
+            start = i + 1
+    return 0
+
+
+_REFUSAL_PATTERNS = ["不知道", "无据", "未提及", "未记载", "没有记载", "无法确认",
+                     "无从查证", "not mentioned", "no information",
+                     "cannot determine", "no record"]
+
+
+def is_refusal(text: str) -> bool:
+    s = str(text).lower()
+    return any(p in s for p in _REFUSAL_PATTERNS)
+
+
+def load_templates() -> dict:
+    return json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+
+def validate_qa(rows: list[dict]) -> list[str]:
+    """返回问题清单（空 = 全部合规）。"""
+    problems: list[str] = []
+    seen: set[str] = set()
+    for r in rows:
+        qid = r.get("question_id", "")
+        if qid in seen:
+            problems.append(f"question_id 重复: {qid}")
+        seen.add(qid)
+        if r.get("qtype") not in QTYPES:
+            problems.append(f"qtype 非法: {r.get('qtype')!r}（{qid}）")
+        if not r.get("gold_answer"):
+            problems.append(f"gold_answer 为空（{qid}）")
+        if r.get("qtype") == "unsupported":
+            if r.get("gold_answer") != "书内无据" or r.get("gold_evidence"):
+                problems.append(f"unsupported 题金标须为书内无据且无证据（{qid}）")
+        elif not r.get("gold_evidence"):
+            problems.append(f"{r.get('qtype')} 需证据（{qid}）")
+    return problems
+
+
+def _rel_evidence(r: dict) -> list[dict]:
+    return [{"source_file": r["source_file"], "source_span": r["source_span"]}]
+
+
+def _aliases(names: dict, ku_id: str) -> list[str]:
+    zh, en = names.get(ku_id, (ku_id, ""))
+    return [zh] + ([en] if en else [])
+
+
+def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
+                   templates: dict | None = None) -> list[dict]:
+    """formal + 模板已列 + 证据完整的关系 → 单跳题；按谓词族分组轮转取样。"""
+    tpl = (templates or load_templates())["single"]
+    rng = random.Random(seed)
+    by_pred: dict[str, list[dict]] = {}
+    for r in rels:
+        if r.get("status") != "formal" or r["predicate"] not in tpl:
+            continue
+        if not (r.get("source_file") and r.get("source_span")):
+            continue
+        by_pred.setdefault(r["predicate"], []).append(r)
+    groups = [by_pred[p] for p in sorted(by_pred)]
+    for g in groups:
+        rng.shuffle(g)
+    picked: list[dict] = []
+    while len(picked) < n and any(groups):
+        for g in groups:
+            if g and len(picked) < n:
+                picked.append(g.pop(0))
+    out: list[dict] = []
+    for i, r in enumerate(picked):
+        t = tpl[r["predicate"]]
+        q = (t["q"]
+             .replace("{subj}", ku_display(names, r["subject_ku_id"]))
+             .replace("{obj}", ku_display(names, r["object_ku_id"])))
+        answer_ku = (r["subject_ku_id"] if t["answer"] == "subj"
+                     else r["object_ku_id"])
+        aliases = _aliases(names, answer_ku)
+        prov = {"generator": "single", "seed": seed,
+                "kb_refs": [r["relation_id"]]}
+        if len(picked) < n:
+            prov["shortfall"] = n - len(picked)
+        out.append({"question_id": f"q-single-{i + 1:03d}", "qtype": "single",
+                    "question": q, "gold_answer": aliases[0],
+                    "gold_aliases": aliases,
+                    "gold_evidence": _rel_evidence(r),
+                    "qualifiers_expected": [], "provenance": prov})
+    return out
+
+
+def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int) -> list[dict]:
+    """2-hop 链 A–e1–B–e2–C → 多跳题；金标答案 = 中间实体 B，题面不得出现 B。"""
+    rng = random.Random(seed)
+    edges = [r for r in rels if r.get("status") == "formal"
+             and r.get("source_file") and r.get("source_span")]
+    adj: dict[str, list[dict]] = {}
+    for r in edges:
+        adj.setdefault(r["subject_ku_id"], []).append(r)
+        adj.setdefault(r["object_ku_id"], []).append(r)
+
+    def other(edge, node):
+        return (edge["object_ku_id"] if edge["subject_ku_id"] == node
+                else edge["subject_ku_id"])
+
+    nodes = sorted(adj)
+    cands: list[tuple] = []
+    seen: set[tuple] = set()
+    for a in nodes:
+        for c in nodes:
+            if a >= c:          # 只取 A<C 一侧，A-B-C 与 C-B-A 不重复出题
+                continue
+            for e1 in adj[a]:
+                b = other(e1, a)
+                if b in (a, c):
+                    continue
+                for e2 in adj[c]:
+                    if other(e2, c) != b:
+                        continue
+                    # 同 (A,C) 同谓词组合只留一条，保多样性
+                    key = (a, c, tuple(sorted((e1["predicate"], e2["predicate"]))))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    cands.append((a, c, b, e1, e2))
+    rng.shuffle(cands)
+    cands = cands[:n]
+    out: list[dict] = []
+    for i, (a, c, b, e1, e2) in enumerate(cands):
+        q = (f"在 Haskell 的书中，{ku_display(names, a)} 与 {ku_display(names, c)} "
+             f"之间的联系经由谁？（请指出中间对象，并说明两侧各是什么联系。）")
+        aliases = _aliases(names, b)
+        prov = {"generator": "multi", "seed": seed,
+                "kb_refs": [e1["relation_id"], e2["relation_id"]],
+                "chain": [a, b, c]}
+        if len(cands) < n:
+            prov["shortfall"] = n - len(cands)
+        out.append({"question_id": f"q-multi-{i + 1:03d}", "qtype": "multi",
+                    "question": q, "gold_answer": aliases[0],
+                    "gold_aliases": aliases,
+                    "gold_evidence": _rel_evidence(e1) + _rel_evidence(e2),
+                    "qualifiers_expected": [], "provenance": prov})
+    return out
+
+
+def gen_qualifier(rels: list[dict], names: dict, n: int, seed: int) -> list[dict]:
+    """time/role/scope 至少一项非空的 formal 关系 → 限定敏感题。"""
+    rng = random.Random(seed)
+    pred_zh = load_templates().get("pred_zh", {})
+    cands = [r for r in rels if r.get("status") == "formal"
+             and any(r.get(k) for k in ("time", "role", "scope"))
+             and r.get("source_file") and r.get("source_span")]
+    rng.shuffle(cands)
+    cands = cands[:n]
+    out: list[dict] = []
+    for i, r in enumerate(cands):
+        pairs = [f"{k}={r[k]}" for k in ("time", "role", "scope") if r.get(k)]
+        pz = pred_zh.get(r["predicate"], r["predicate"])
+        q = (f"根据 Haskell 书中的记载，{ku_display(names, r['subject_ku_id'])} "
+             f"{pz} {ku_display(names, r['object_ku_id'])} "
+             f"一事有什么限定条件（时间/角色/范围）？")
+        prov = {"generator": "qualifier", "seed": seed,
+                "kb_refs": [r["relation_id"]]}
+        if len(cands) < n:
+            prov["shortfall"] = n - len(cands)
+        out.append({"question_id": f"q-qualifier-{i + 1:03d}",
+                    "qtype": "qualifier", "question": q,
+                    "gold_answer": "据 Haskell：" + "；".join(pairs),
+                    "gold_aliases": [],
+                    "gold_evidence": _rel_evidence(r),
+                    "qualifiers_expected": pairs, "provenance": prov})
+    return out
+
+
+def gen_unsupported(rels: list[dict], mentions: list[dict], seg_of_cand: dict,
+                    names: dict, n: int, seed: int) -> list[dict]:
+    """无边（任何 status）∧ 无同段共现的实体对 → 无据题。"""
+    edges = {(r["subject_ku_id"], r["object_ku_id"]) for r in rels}
+    edges |= {(o, s) for s, o in edges}
+    seg_by_cand: dict[str, set[str]] = {}
+    for m in mentions:
+        seg_by_cand.setdefault(m["candidate_id"], set()).add(m["segment_id"])
+    kus = sorted(seg_of_cand)
+    pairs = []
+    for i in range(len(kus)):
+        for j in range(i + 1, len(kus)):
+            a, b = kus[i], kus[j]
+            if (a, b) in edges:
+                continue
+            ca, cb = seg_of_cand[a], seg_of_cand[b]
+            if seg_by_cand.get(ca, set()) & seg_by_cand.get(cb, set()):
+                continue   # 同段共现，可能存在未成边的关联，保守不选
+            pairs.append((a, b))
+    rng = random.Random(seed)
+    rng.shuffle(pairs)
+    pairs = pairs[:n]
+    out = []
+    for i, (a, b) in enumerate(pairs):
+        q = (f"书中记载 {ku_display(names, a)} 与 {ku_display(names, b)} "
+             f"之间有何交往或直接关系？")
+        prov = {"generator": "unsupported", "seed": seed, "kb_refs": [],
+                "pair": [a, b],
+                "check": "no-edge(any-status)+no-shared-segment"}
+        if len(pairs) < n:
+            prov["shortfall"] = n - len(pairs)
+        out.append({"question_id": f"q-unsupported-{i + 1:03d}",
+                    "qtype": "unsupported", "question": q,
+                    "gold_answer": "书内无据", "gold_aliases": [],
+                    "gold_evidence": [], "qualifiers_expected": [],
+                    "provenance": prov})
+    return out
