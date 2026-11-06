@@ -147,6 +147,22 @@ def _reset_workdir(workdir: Path) -> None:
     workdir.mkdir(parents=True)
 
 
+def _send_dimensions(embed_cfg: dict) -> bool:
+    """embed 角色配置 send_dimensions 键（缺省 False）→ EmbeddingFunc 是否
+    向 API 传 dimensions 参数。
+
+    send_dimensions 仅对支持 Matryoshka 的 embedding 端点（如 GLM
+    embedding-3）置 true；本机 vLLM bge-m3 非 Matryoshka，带 dimensions 每次批量
+    embed 都 400："Model 'bge-m3' does not support Matryoshka embeddings;
+    dimensions must be unset"（2026-11-05 实测）。缺省 False 即 dimensions
+    恒不传，对一切 OpenAI 兼容端点安全（lightrag-hku 1.5.7：send_dimensions=True
+    时 EmbeddingFunc.__call__ 注入 kwargs["embedding_dim"]，openai_embed 把它放进
+    API dimensions 参数）。探针路径（openai_embed.func 直调、不传
+    embedding_dim）不受本开关影响。
+    """
+    return bool(embed_cfg.get("send_dimensions", False))
+
+
 def _build_index(chapter_text: str, workdir: Path,
                  models_cfg: dict) -> tuple[list[dict], list[dict]]:
     """库调用索引一章文本，返回框架形产物 (entities, edges)。
@@ -174,9 +190,15 @@ def _build_index(chapter_text: str, workdir: Path,
        openai_embed.func（EmbeddingFunc 文档自述的 ❌ partial(ollama_embed)
        /✅ partial(ollama_embed.func) 模式，lightrag 服务端同款解包）；
        embedding_dim 必填：models.json 可选 embedding_dim 键，缺省对端点
-       发一条探针 embed 实测维度（计入 tracker 用量，不臆造维度值），
-       send_dimensions=True 把该 dim 钉进 API dimensions 参数——后续批量
-       embed 与探针实测严格一致。
+       发一条探针 embed 实测维度（计入 tracker 用量，不臆造维度值；探针
+       路径 openai_embed.func 直调、不传 embedding_dim，不受 dimensions
+       影响）。send_dimensions 由 _send_dimensions(embed) 决定（embed 角色
+       send_dimensions 键，缺省 False）：仅对支持 Matryoshka 的端点（如
+       GLM embedding-3）置 true，把该 dim 钉进 API dimensions 参数——后续
+       批量 embed 与探针实测严格一致；本机 vLLM bge-m3 非 Matryoshka，
+       dimensions 必须不传（2026-11-05 实测：带 dimensions=1024 即 400，
+       "Model 'bge-m3' does not support Matryoshka embeddings; dimensions
+       must be unset"）。
        max_graph_nodes 抬高到 100000：get_knowledge_graph("*") 的导出上限
        默认 1000（kg/networkx_impl.py），单章实体量远低于此但如实放行。
     3. ainsert 前必须显式 await initialize_storages()（不调则
@@ -252,11 +274,15 @@ def _build_index(chapter_text: str, workdir: Path,
             working_dir=str(workdir),
             llm_model_func=llm_func,
             # func 用解包的 openai_embed.func（❌/✅ 模式依据见 docstring 第
-            # 2 点）；探测到的 dim 钉进本层 EmbeddingFunc 且 send_dimensions
-            # 回传 API dimensions 参数，全程一个维度来源。
+            # 2 点）；探测到的 dim 钉进本层 EmbeddingFunc（全程一个维度
+            # 来源）；send_dimensions 由 _send_dimensions(embed) 决定——仅
+            # Matryoshka 端点（如 GLM embedding-3）置 true，本机 vLLM bge-m3
+            # 非 Matryoshka：传 dimensions 参数即 400（2026-11-05 实测，
+            # "does not support Matryoshka embeddings; dimensions must be
+            # unset"），缺省 False 恒不传。探针路径不传 embedding_dim，不受影响。
             embedding_func=EmbeddingFunc(
                 embedding_dim=int(dim), max_token_size=8192,
-                send_dimensions=True,
+                send_dimensions=_send_dimensions(embed),
                 func=partial(openai_embed.func, model=embed["model"],
                              base_url=embed["base_url"],
                              api_key=os.environ[embed["api_key_env"]],

@@ -101,6 +101,17 @@ def test_build_index_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):
         b3_lightrag._build_index("text", tmp_path / "w", _CFG)
 
 
+def test_send_dimensions_three_states():
+    # 三态：缺省 False / 显式 false / true。send_dimensions 仅对支持
+    # Matryoshka 的 embedding 端点（如 GLM embedding-3）置 true；本机 vLLM
+    # bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400：
+    # "does not support Matryoshka embeddings; dimensions must be unset"），
+    # 缺省 False 即不注入 dimensions 参数。
+    assert b3_lightrag._send_dimensions({}) is False
+    assert b3_lightrag._send_dimensions({"send_dimensions": False}) is False
+    assert b3_lightrag._send_dimensions({"send_dimensions": True}) is True
+
+
 def test_token_tracker_dump_contract():
     # dump() 的键 = usage.json 的键 = _extract_cost 读取的键——写读双方
     # 契约钉死，防任一侧漂移后静默读零（lightrag 适配器回调的计数键：

@@ -17,4 +17,6 @@ pytest tests/test_exp_*.py -v                       # 装置测试
 
 LLM 经 OpenAI 兼容接口调用（DeepSeek chat + 本机 bge-m3 embed），密钥只走环境变量：
 `DEEPSEEK_API_KEY`、`EMB_API_KEY`（见 configs/models.json 的 api_key_env）。
+运行器（common.check_models）与 ChatClient 构造时自动装载 `experiments/configs/.env`
+（其次仓库根 `.env`），已设的真实环境变量优先；`.env` 已被 .gitignore 忽略（不入库）。
 框架索引（GraphRAG/LightRAG）复用相同环境变量。任何文件不得写入密钥。

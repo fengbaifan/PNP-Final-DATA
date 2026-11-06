@@ -15,6 +15,17 @@ B2 指标适配口径（spec §5.1 已声明的预期，勿在评分侧补挂）
   由裁判层映射），不做受控谓词表过滤；
 - 证据指标 N/A：框架索引不产出章节行级证据绑定，evidence 恒空。
 
+社区报告链失败的受控容忍（产物边界=finalize_graph，2026-11-06 决策见
+smoke.md 修复记录与 spec §13）：社区报告不在 B2 计分口径内（B2 只消费
+entities/relationships parquet），而 graphrag 3.3.0 的 create_community_reports
+在 DeepSeek 上确定性失败（community_reports_extractor.py:84 硬编码
+response_format=<pydantic>，litellm 无条件转 json_schema(strict) 型，不受
+enable_json_schema_validation 控制；json_object 型可用但配置层无切换开关），
+失败后下游 KeyError('community')、CLI exit=1，此时 finalize_graph 产物已完整
+落盘。_build_index 对"全部 ERROR 条目可归因社区报告链 + 两张 parquet 在"的
+exit≠0 受控容忍并全程披露（index.log 标记行 + cost 行 note），其余失败照旧
+抛错。
+
 索引工作目录默认 experiments/.work/b2/<run_id>（.gitignore 忽略，产物大：
 LLM 缓存、lancedb 向量库、parquet 等），runs 布局产物照常写 experiments/runs。
 """
@@ -22,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -118,9 +130,74 @@ def _write_settings(workdir: Path, models_cfg: dict) -> None:
     (workdir / "settings.yaml").write_text(settings, encoding="utf-8")
 
 
+# —— 社区报告链失败的 ERROR 归因（受控容忍的判定核心）——
+#
+# 归因按工作流归属，不按错误消息文本匹配（容忍原因不限 response_format，
+# 限流耗尽等同样容忍；匹配键是模块/工作流标识，不是错误内容）：
+# - 直接归因：ERROR 条目（ERROR 行 + 到下一 ERROR 行为止的 traceback 上下文，
+#   异步任务的 WARNING 行可能交错其中）含社区报告链标识——模块/工作流名
+#   （community_reports_extractor / summarize_communities /
+#   create_community_reports）或下游连带的 KeyError('community')。
+# - 传播归因：请求中间件层（graphrag_llm.middleware.with_logging）先于调用方
+#   记录同一异常，其 traceback 只含请求栈帧（litellm/openai/graphrag_llm
+#   middleware），不含任何 graphrag\index\ 帧——工作流归属由紧随其后的调用方
+#   ERROR 条目给出，且须两条目末尾异常行逐字相同（同一异常实例向上传播的
+#   因果绑定，非消息内容分类）。真实失败日志（smoke-b2-3000）即此形态：
+#   with_logging → community_reports_extractor → summarize_communities 三连。
+# - 含 graphrag\index\ 帧但非社区报告链（如 extract_graph）的条目、绑不上
+#   调用方的请求级条目、无 traceback 佐证的条目，一律归因失败 → 不得容忍。
+_COMMUNITY_MARKERS = ("community_reports_extractor", "summarize_communities",
+                      "create_community_reports", "KeyError: 'community'")
+_INDEX_FRAME_RE = re.compile(r"graphrag[\\/]index[\\/]")
+# traceback 末尾异常行形如 "litellm.exceptions.BadRequestError: …" / "KeyError: '…'"
+# （列首、无缩进、标识符后跟冒号；时间戳行以数字开头、File/代码行有缩进，均不匹配）
+_EXC_LINE_RE = re.compile(r"^[A-Za-z_][\w.]*:\s")
+
+
+def _error_entries(log_text: str) -> list[str]:
+    """引擎日志切分为 ERROR 条目：每条 = ERROR 行 + 到下一 ERROR 行为止的
+    全部 traceback 上下文（条目边界只认 " - ERROR - " 行）。"""
+    lines = log_text.splitlines()
+    starts = [i for i, ln in enumerate(lines) if " - ERROR - " in ln]
+    return ["\n".join(lines[a: starts[k + 1] if k + 1 < len(starts) else len(lines)])
+            for k, a in enumerate(starts)]
+
+
+def _last_exc_line(entry: str) -> str | None:
+    """条目 traceback 的末尾异常行（异常链最外层）；无则 None。"""
+    for ln in reversed(entry.splitlines()):
+        if _EXC_LINE_RE.match(ln):
+            return ln
+    return None
+
+
+def _tolerable_community_failure(log_text: str) -> int | None:
+    """全部 ERROR 条目均可归因社区报告链 → 返回归因条数；否则 None。
+
+    无任何 ERROR 条目时返回 None（exit≠0 但无日志可归因，不属可容忍形态，
+    保守失败）。返回条数用于 index.log 标记行与 cost note 的披露。"""
+    entries = _error_entries(log_text)
+    if not entries:
+        return None
+    attributed = [any(m in e for m in _COMMUNITY_MARKERS) for e in entries]
+    for i, entry in enumerate(entries):
+        if attributed[i] or _INDEX_FRAME_RE.search(entry):
+            continue        # 已直接归因，或含其他索引工作流帧（不可容忍信号）
+        # 请求级条目：紧随其后的调用方条目直接归因社区链 + 末尾异常行逐字
+        # 相同（同一异常的传播绑定）才随之归因。
+        if (i + 1 < len(entries) and attributed[i + 1]
+                and (exc := _last_exc_line(entry)) is not None
+                and exc in entries[i + 1]):
+            attributed[i] = True
+    return len(entries) if all(attributed) else None
+
+
 def _build_index(chapter_text: str, workdir: Path,
-                 models_cfg: dict) -> tuple[list[dict], list[dict]]:
-    """官方 CLI 索引一章文本，返回框架形产物 (entities, edges)。
+                 models_cfg: dict) -> tuple[list[dict], list[dict], str | None]:
+    """官方 CLI 索引一章文本，返回 (entities, edges, notes)。
+
+    notes 为 None（正常）或受控容忍披露文本（社区报告链失败但产物边界
+    finalize_graph 已达成，见模块 docstring 与 _tolerable_community_failure）。
 
     graphrag 3.3.0 路线（本函数不在本任务测试中真实调用，Task 14 冒烟）：
     1. workdir/input/chapter.txt 放全章文本（input.type=text 时框架默认
@@ -145,11 +222,13 @@ def _build_index(chapter_text: str, workdir: Path,
     input_dir.mkdir(parents=True, exist_ok=True)
     (input_dir / "chapter.txt").write_text(chapter_text, encoding="utf-8")
     _write_settings(workdir, models_cfg)
-    # workdir 复用防陈旧污染：清掉上一轮的用量记录与索引产物（否则旧 metrics
-    # 会被 _extract_cost 计入本次、旧 parquet 会在失败路径被误读）；保留
-    # cache/——LLM 缓存复用正是索引工作目录常驻的经济学理由。
+    # workdir 复用防陈旧污染：清掉上一轮的用量记录、索引产物与引擎日志
+    # （否则旧 metrics 会被 _extract_cost 计入本次、旧 parquet 会在失败路径
+    # 被误读、旧 logs 的 ERROR 会污染失败归因）；保留 cache/——LLM 缓存复用
+    # 正是索引工作目录常驻的经济学理由。
     shutil.rmtree(workdir / "metrics", ignore_errors=True)
     shutil.rmtree(workdir / "output", ignore_errors=True)
+    shutil.rmtree(workdir / "logs", ignore_errors=True)
 
     # graphrag 3.3.0 CLI: `graphrag index --root <dir>`（此处用 sys.executable -m
     # 保证与当前解释器同环境；控制台脚本 graphrag.exe 不一定在 PATH）。
@@ -172,16 +251,41 @@ def _build_index(chapter_text: str, workdir: Path,
     with open(workdir / "index.log", "a", encoding="utf-8") as fh:
         fh.write(proc.stdout or "")
         fh.write(proc.stderr or "")
+    out = workdir / "output"               # graphrag 3.3.0: 标准索引直接写 output/
+                                            # （无时间戳子目录，仅 update 索引带时间戳）
+    notes: str | None = None
     if proc.returncode != 0:
-        raise RuntimeError(
-            f"graphrag index 失败（exit={proc.returncode}）：\n"
-            f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}")
+        # 受控容忍判定（模块 docstring）：先扫框架引擎日志（结构化 ERROR +
+        # traceback，归因依据），不存在再退回我们落盘的 index.log。
+        log_text = ""
+        for log_path in (workdir / "logs" / "indexing-engine.log",
+                         workdir / "index.log"):
+            if log_path.is_file():
+                log_text = log_path.read_text(encoding="utf-8", errors="replace")
+                break
+        attributed = _tolerable_community_failure(log_text) if log_text else None
+        parquets_ready = ((out / "entities.parquet").is_file()
+                          and (out / "relationships.parquet").is_file())
+        if attributed is not None and parquets_ready:
+            # 容忍但禁止静默：workdir/index.log 显式标记行 + notes 通道（经
+            # run() 并入首条 cost 行）双披露；产物边界理由与失败原因无关。
+            marker = ("TOLERATED: community-reports failure, "
+                      "artifact boundary=finalize_graph "
+                      f"({attributed} errors attributed to community-reports "
+                      f"chain, exit={proc.returncode})")
+            log_file = workdir / "index.log"
+            stale = log_file.read_bytes().endswith(b"\n") if log_file.is_file() else True
+            with open(log_file, "a", encoding="utf-8") as fh:
+                fh.write(("" if stale else "\n") + marker + "\n")
+            notes = f"community-reports failure ({attributed} errors attributed)"
+        else:
+            raise RuntimeError(
+                f"graphrag index 失败（exit={proc.returncode}）：\n"
+                f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}")
 
     # pandas 来自 graphrag 依赖链（graphrag/api/index.py 自身 import pandas）
     import pandas as pd  # noqa: PIC001 框架依赖链，见 docstring
 
-    out = workdir / "output"               # graphrag 3.3.0: 标准索引直接写 output/
-                                            # （无时间戳子目录，仅 update 索引带时间戳）
     ent_df = pd.read_parquet(out / "entities.parquet")
     rel_df = pd.read_parquet(out / "relationships.parquet")
 
@@ -205,7 +309,7 @@ def _build_index(chapter_text: str, workdir: Path,
         predicate = "" if desc is None or desc != desc else str(desc)
         edges.append({"id": str(row["id"]), "source": title_to_id[src],
                       "target": title_to_id[tgt], "predicate": predicate})
-    return entities, edges
+    return entities, edges, notes
 
 
 def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
@@ -282,10 +386,13 @@ def run(chapter_text: str, out_root: Path, run_id: str,
         workdir = _DEFAULT_WORK_ROOT / run_id
     workdir = Path(workdir).resolve()      # 与 _build_index 的 --root 同一绝对路径
     with jsonio.Timer() as t:
-        entities, edges = _build_index(chapter_text, workdir, models_cfg)
+        entities, edges, notes = _build_index(chapter_text, workdir, models_cfg)
     ents, rels = adapt(entities, edges)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
                               seconds=t.seconds)
+    if notes:
+        # 容忍披露并入首条 cost 行（有 metrics 行或兜底行 alike）；禁止静默。
+        cost_rows[0]["note"] += f"; tolerated: {notes}"
     return common.write_run_dir(Path(out_root) / "B2" / run_id, ents, rels,
                                 [], [], cost_rows)
 

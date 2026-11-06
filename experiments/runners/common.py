@@ -11,18 +11,23 @@ import os
 import re
 from pathlib import Path
 
-from experiments.expkit import inputs
+from experiments.expkit import envload, inputs
 
 
 def check_models(models_cfg: dict, roles: tuple[str, ...],
                  system: str) -> dict[str, dict]:
     """框架索引前的模型配置守卫（B2/B3 共用），返回 {role: 角色配置}。
 
+    进入检查前先 load_local_env 物化 experiments/configs/.env（其次仓库根
+    .env）到进程环境（setdefault，已设真实变量优先）：B2 的 graphrag 子进程
+    经继承的环境变量拿到 ${ENV} 替换源，B3 直读 os.environ 同样覆盖。
+
     - 任一角色的 model 仍为 FILL_FREEZE 占位 → ValueError（占位模型不得
       进真实索引，Task 14 冻结后方可）；
     - 任一角色的密钥环境变量缺失 → ValueError（带 system 前缀与变量名，
       预检而非索引中途才炸）。
     """
+    envload.load_local_env()
     checked: dict[str, dict] = {}
     for role in roles:
         cfg = models_cfg["roles"][role]

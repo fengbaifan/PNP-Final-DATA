@@ -100,7 +100,7 @@ experiments/ 复现包：冻结配置 + 金标清单 + 原始输出 + 评分输�
 | B2 GraphRAG 索引 | microsoft/graphrag 钉版本，对相同冻结章输入跑索引管线，抽取其实体/关系图 | 现成全自动图索引框架极点（无阶段/无词表/无证据） |
 | B3 LightRAG 索引 | HKUDS/LightRAG 钉版本，同上 | 轻量图索引框架 |
 
-B2/B3 的指标适配（它们无受控词表、无类型体系、无证据绑定、名称级去重）：实体按"发现 P/R（免类型）"计；关系只计宽松 F1（自由谓词经裁判映射为相容类，映射日志存档）；证据定位率/支持率如实报 N/A——N/A 本身即主张二的证据；名称级去重在跨章身份上的表现正好检验主张一。B2/B3 各 1 轮，成本单独计量。
+B2/B3 的指标适配（它们无受控词表、无类型体系、无证据绑定、名称级去重）：实体按"发现 P/R（免类型）"计；关系只计宽松 F1（自由谓词经裁判映射为相容类，映射日志存档）；证据定位率/支持率如实报 N/A——N/A 本身即主张二的证据；名称级去重在跨章身份上的表现正好检验主张一。B2/B3 各 1 轮，成本单独计量。B2 的产物边界为 finalize_graph 产物（entities/relationships parquet）：社区报告步骤对 DeepSeek 的 json_schema 型 response_format 确定性失败（2026-11-06 冒烟与源码核实，见 experiments/runners/smoke.md），而社区报告不在 B2 计分口径内，故 B2 运行器对"全部 ERROR 可归因社区报告链"的索引失败受控容忍并全程披露（index.log 标记行 + cost 行 note），不影响其他步骤失败时的照常报错。
 
 三个消融与三大论文主张一一对应。
 
@@ -248,3 +248,4 @@ experiments/
 | 2026-10-30 | 评分装置：规则层自研 + 裁判层 DeepEval（钉版本 + 裁判校准） |
 | 2026-10-30 | 执行原则：一切可自动化环节先真实完成再人工审定；系统运行金标无关、Phase 0 一次冻结，审定后仅重跑评分层（最小人工返工） |
 | 2026-10-30 | 加入 GraphRAG/LightRAG 双重对照：E1 作 B2/B3 现成图索引基线（指标适配见 §5.1），E3 作 C5/C6 检索条件（统一作答层，原生模式附参照行）；索引产物两处复用 |
+| 2026-11-06 | B2 产物边界定为 finalize_graph 产物：graphrag 3.3.0 社区报告步骤硬编码 pydantic response_format，litellm 无条件转 json_schema(strict) 型请求参数（enable_json_schema_validation 只管响应侧校验），DeepSeek 400 拒绝且配置/CLI 无规避开关；社区报告不在 B2 计分口径内，运行器对全部 ERROR 可归因社区报告链的索引失败受控容忍并双披露（index.log 标记行 + cost note），真实重跑冒烟 25 实体/40 关系、errors=[]（详见 experiments/runners/smoke.md 修复记录） |

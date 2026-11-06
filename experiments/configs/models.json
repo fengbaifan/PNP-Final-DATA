@@ -1,5 +1,5 @@
 {
-  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供计划 3 与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。",
+  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供计划 3 与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。",
   "fill_at_freeze": [
     "roles.b01_main.model",
     "roles.b01_main.prices.in_per_1m",
@@ -35,6 +35,7 @@
       "base_url": "http://localhost:8000/v1",
       "api_key_env": "EMB_API_KEY",
       "model": "bge-m3",
+      "send_dimensions": false,
       "prices": {"in_per_1m": 0.0, "out_per_1m": 0.0}
     }
   }

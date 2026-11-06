@@ -1,6 +1,7 @@
 """OpenAI 兼容 LLM 客户端（DeepSeek/GLM 等）：/chat/completions、重试、成本行。
 
-密钥只从环境变量读取；transport 可注入以便离线测试。
+密钥只从环境变量读取；ChatClient 构造时自动装载 experiments/configs/.env（其次
+仓库根 .env），已设环境变量优先；transport 可注入以便离线测试。
 """
 from __future__ import annotations
 
@@ -10,6 +11,8 @@ import time
 from pathlib import Path
 
 import requests
+
+from experiments.expkit import envload
 
 
 class LLMError(RuntimeError):
@@ -46,6 +49,7 @@ class ChatClient:
         self.max_retries = max_retries
         self.timeout = timeout
         self.retry_delay = retry_delay
+        envload.load_local_env()   # 物化本地 .env（setdefault，真实环境优先）
         self.api_key = os.environ.get(self.api_key_env)
         if not self.api_key:
             raise LLMError(f"缺环境变量 {self.api_key_env}")

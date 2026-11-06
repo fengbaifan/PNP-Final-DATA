@@ -1,5 +1,7 @@
 import csv
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -34,7 +36,7 @@ def test_run_with_mocked_index_writes_b2_layout(tmp_path, monkeypatch):
               "predicate": "born in", "weight": 2.0}]
     monkeypatch.setattr(
         b2_graphrag, "_build_index",
-        lambda text, workdir, models_cfg: (entities, edges))
+        lambda text, workdir, models_cfg: (entities, edges, None))
     run_dir = b2_graphrag.run(chapter_text="CH7 TEXT", out_root=tmp_path,
                               run_id="r1", workdir=tmp_path / "work")
     assert run_dir == tmp_path / "B2" / "r1"
@@ -95,3 +97,209 @@ def test_write_settings_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch
     monkeypatch.delenv("GLM_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GLM_API_KEY"):   # 缺密钥环境变量预检
         b2_graphrag._write_settings(tmp_path, _CFG)
+
+
+# —— 社区报告链失败的受控容忍（产物边界=finalize_graph，smoke.md 修复记录）——
+
+_ENT_ROWS = [{"id": "g1", "title": "Guercino"}, {"id": "g2", "title": "Cento"}]
+_REL_ROWS = [{"id": "r1", "source": "Guercino", "target": "Cento",
+              "description": "worked in"}]
+
+
+def _req_exc(rid: str) -> str:
+    return (f"litellm.exceptions.BadRequestError: litellm.BadRequestError: "
+            f"OpenAIException - This response_format type is unavailable now "
+            f"(request_id: {rid})")
+
+
+def _community_failure_log() -> str:
+    """真实失败形态（smoke-b2-3000 结构复刻，缩为 2 个社区）的引擎日志：
+    每个失败请求 = with_logging（请求级，traceback 无 graphrag 索引帧）→
+    community_reports_extractor → summarize_communities（后两者直接归因），
+    收尾 run_pipeline KeyError('community') 与 api.index 汇总行，共 8 条 ERROR。"""
+    parts: list[str] = []
+    for i, rid in enumerate(("r-1", "r-2")):
+        parts.append(
+            f"2026-11-06 00:16:0{i}.0000 - ERROR - graphrag_llm.middleware.with_logging"
+            f" - Async request failed with exception=litellm.BadRequestError:"
+            f" OpenAIException - unavailable now (request_id: {rid})\n"
+            "Traceback (most recent call last):\n"
+            '  File "C:\\site-packages\\graphrag_llm\\middleware\\with_logging.py",'
+            " line 64, in _request_count_middleware_async\n"
+            '  File "C:\\site-packages\\litellm\\main.py", line 700, in acompletion\n'
+            f"{_req_exc(rid)}")
+        parts.append(
+            f"2026-11-06 00:16:0{i}.0100 - ERROR - "
+            f"graphrag.index.operations.summarize_communities.community_reports_extractor"
+            f" - error generating community report\n"
+            "Traceback (most recent call last):\n"
+            '  File "C:\\site-packages\\graphrag\\index\\operations'
+            '\\summarize_communities\\community_reports_extractor.py", line 82,'
+            " in __call__\n"
+            f"{_req_exc(rid)}")
+        parts.append(
+            f"2026-11-06 00:16:0{i}.0200 - ERROR - "
+            f"graphrag.index.operations.summarize_communities.summarize_communities"
+            f" - Community Report Extraction Error\n"
+            "Traceback (most recent call last):\n"
+            '  File "C:\\site-packages\\graphrag\\index\\operations'
+            '\\summarize_communities\\community_reports_extractor.py", line 82,'
+            " in __call__\n"
+            f"{_req_exc(rid)}")
+    parts.append(
+        "2026-11-06 00:16:08.0161 - ERROR - graphrag.index.run.run_pipeline"
+        " - error running workflow create_community_reports\n"
+        "Traceback (most recent call last):\n"
+        '  File "C:\\site-packages\\graphrag\\index\\workflows'
+        '\\create_community_reports.py", line 71, in run_workflow\n'
+        "KeyError: 'community'")
+    parts.append(
+        "2026-11-06 00:16:08.0462 - ERROR - graphrag.api.index -"
+        " Workflow create_community_reports completed with errors")
+    return "\n".join(parts)
+
+
+def _fake_index_run(monkeypatch, *, returncode: int, engine_log: str | None = None,
+                    parquet_rows=None, metrics_jsonl: str | None = None) -> None:
+    """假 graphrag 子进程：按真实运行形态在 workdir 写 logs/（引擎日志）、
+    output/（parquet）、metrics/（用量 jsonl），返回指定 returncode。"""
+    import pandas as pd
+
+    def fake_run(cmd, **kwargs):
+        workdir = Path(cmd[cmd.index("--root") + 1])
+        if engine_log is not None:
+            (workdir / "logs").mkdir(parents=True, exist_ok=True)
+            (workdir / "logs" / "indexing-engine.log").write_text(
+                engine_log, encoding="utf-8")
+        if parquet_rows is not None:
+            out = workdir / "output"
+            out.mkdir(parents=True, exist_ok=True)
+            ents, rels = parquet_rows
+            pd.DataFrame(ents).to_parquet(out / "entities.parquet")
+            pd.DataFrame(rels).to_parquet(out / "relationships.parquet")
+        if metrics_jsonl is not None:
+            mdir = workdir / "metrics"
+            mdir.mkdir(parents=True, exist_ok=True)
+            (mdir / "20261106_000000.jsonl").write_text(metrics_jsonl,
+                                                        encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, returncode,
+                                           stdout="INDEX STDOUT TAIL\n",
+                                           stderr="INDEX STDERR TAIL\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+
+def test_build_index_tolerates_community_reports_failure(tmp_path, monkeypatch):
+    # exit=1 且全部 ERROR 归因社区报告链 + finalize_graph 两张 parquet 在
+    # → 容忍：正常读产物，notes 带 tolerated 披露，index.log 有标记行。
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    work = tmp_path / "work"
+    _fake_index_run(monkeypatch, returncode=1,
+                    engine_log=_community_failure_log(),
+                    parquet_rows=(_ENT_ROWS, _REL_ROWS))
+    entities, edges, notes = b2_graphrag._build_index("CH7", work, _CFG)
+    assert [(e["id"], e["name"]) for e in entities] == \
+        [("g1", "Guercino"), ("g2", "Cento")]
+    assert edges[0]["source"] == "g1" and edges[0]["target"] == "g2"
+    assert edges[0]["predicate"] == "worked in"
+    assert notes is not None and "community-reports failure" in notes
+    assert "8 errors attributed" in notes
+    tolerated = [ln for ln in (work / "index.log").read_text(
+        encoding="utf-8").splitlines() if ln.startswith("TOLERATED:")]
+    assert len(tolerated) == 1                                  # 禁止静默双披露之一
+    assert "artifact boundary=finalize_graph" in tolerated[0]
+    assert "8 errors attributed" in tolerated[0]
+
+
+def test_build_index_raises_on_unattributable_error(tmp_path, monkeypatch):
+    # 存在无法归因社区报告链的 ERROR（extract_graph 工作流帧）→ 照旧抛错，
+    # 且消息保留 stdout/stderr 错误尾部。
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    log = _community_failure_log() + (
+        "\n2026-11-06 00:16:09.0000 - ERROR - graphrag.index.run.run_pipeline"
+        " - error running workflow extract_graph\n"
+        "Traceback (most recent call last):\n"
+        '  File "C:\\site-packages\\graphrag\\index\\workflows\\extract_graph.py",'
+        " line 60, in run_workflow\n"
+        "ValueError: chunk blew up")
+    _fake_index_run(monkeypatch, returncode=1, engine_log=log,
+                    parquet_rows=(_ENT_ROWS, _REL_ROWS))
+    with pytest.raises(RuntimeError, match="INDEX STDERR TAIL"):
+        b2_graphrag._build_index("CH7", tmp_path / "work", _CFG)
+
+
+def test_build_index_raises_when_parquet_missing(tmp_path, monkeypatch):
+    # ERROR 全部可归因社区报告链，但 finalize_graph 产物缺失 → 不得容忍。
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    _fake_index_run(monkeypatch, returncode=1,
+                    engine_log=_community_failure_log(), parquet_rows=None)
+    with pytest.raises(RuntimeError, match="INDEX STDERR TAIL"):
+        b2_graphrag._build_index("CH7", tmp_path / "work", _CFG)
+
+
+def test_build_index_raises_on_untied_request_level_error(tmp_path, monkeypatch):
+    # 请求级 ERROR（with_logging，无工作流帧）紧随其后的是社区报告条目，但
+    # 两条目末尾异常行不同（非同一异常传播，可能是别的工作流自愈请求的
+    # 失败重试）→ 归因绑定失败 → 保守抛错。
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    exc_a = ("litellm.exceptions.BadRequestError: "
+             "OpenAIException - unavailable (request_id: r-A)")
+    exc_b = ("litellm.exceptions.BadRequestError: "
+             "OpenAIException - unavailable (request_id: r-B)")
+    log = ("\n".join([
+        "2026-11-06 00:16:01.0000 - ERROR - graphrag_llm.middleware.with_logging"
+        " - Async request failed with exception=litellm.BadRequestError"
+        " (request_id: r-A)\nTraceback (most recent call last):\n"
+        '  File "C:\\site-packages\\litellm\\main.py", line 700, in acompletion\n'
+        f"{exc_a}",
+        "2026-11-06 00:16:01.0100 - ERROR - "
+        "graphrag.index.operations.summarize_communities.community_reports_extractor"
+        " - error generating community report\nTraceback (most recent call last):\n"
+        '  File "C:\\site-packages\\graphrag\\index\\operations'
+        '\\summarize_communities\\community_reports_extractor.py", line 82,'
+        " in __call__\n"
+        f"{exc_b}",
+    ]))
+    _fake_index_run(monkeypatch, returncode=1, engine_log=log,
+                    parquet_rows=(_ENT_ROWS, _REL_ROWS))
+    with pytest.raises(RuntimeError, match="INDEX STDERR TAIL"):
+        b2_graphrag._build_index("CH7", tmp_path / "work", _CFG)
+
+
+def test_build_index_success_path_returns_without_notes(tmp_path, monkeypatch):
+    # exit=0 行为不变：无容忍标记、notes=None。
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    work = tmp_path / "work"
+    _fake_index_run(monkeypatch, returncode=0,
+                    engine_log="2026-11-06 00:16:01.0000 - INFO - all good\n",
+                    parquet_rows=(_ENT_ROWS, _REL_ROWS))
+    entities, edges, notes = b2_graphrag._build_index("CH7", work, _CFG)
+    assert len(entities) == 2 and notes is None
+    assert "TOLERATED:" not in (work / "index.log").read_text(encoding="utf-8")
+
+
+def test_run_merges_tolerance_note_into_cost_line(tmp_path, monkeypatch):
+    # 容忍信息必须进 cost 行：有 metrics 行时并入首行 note（框架自报口径后
+    # 追加 tolerated 披露）。
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    _fake_index_run(monkeypatch, returncode=1,
+                    engine_log=_community_failure_log(),
+                    parquet_rows=(_ENT_ROWS, _REL_ROWS),
+                    metrics_jsonl=json.dumps({
+                        "id": "openai/deepseek-chat",
+                        "metrics": {"prompt_tokens": 100, "completion_tokens": 50,
+                                    "successful_response_count": 8}}) + "\n")
+    run_dir = b2_graphrag.run(chapter_text="CH7", out_root=tmp_path,
+                              run_id="tol", workdir=tmp_path / "work")
+    cost = [json.loads(x) for x in
+            (run_dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert cost[0]["note"] == ("framework-metrics-jsonl; tolerated: "
+                               "community-reports failure (8 errors attributed)")
+    ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
+    assert len(ents) == 2                       # 容忍路径照样写出 runs 布局产物
