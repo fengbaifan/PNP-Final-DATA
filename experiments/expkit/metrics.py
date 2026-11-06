@@ -47,41 +47,62 @@ def _compat(a: str, b: str, compat_classes: set[frozenset]) -> bool:
 
 def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
                     compat_classes: set[frozenset] | None = None) -> dict:
-    """严格=端点对（金标端点经 g2s 映射到系统空间）+谓词相等+方向相等；
-    宽松=端点对+方向相等，谓词只需相容（freeform 系统的谓词映射见计划 2 配置）。
-    方向反转两级都不计 TP；dir 缺省按 "->" 处理（系统省略方向视为正向）。
-    谓词错配在严格级计 fp+fn（与实体部分 type_errors 单列的口径不同，论文两表
-    并读时注意）。同端点对多条系统关系可能对同一条金标重复计数，v1 已知
-    限制，守卫不改；同端点对拆键决策（键加谓词维度或裁决合并）留待计划 3/4
-    在真实审定金标首次流经评分时裁定（基础层计划接线备注⑤）。"""
+    """严格级键=(端点对, 谓词)：金标侧按键去重（重复组合并、计数入
+    gold_triple_merged 披露）；系统侧逐行消费未占键 → strict_tp，重复系统
+    三元组不重复计 TP（余者落入 fp）。宽松级=端点对+方向+相容谓词，贪婪
+    一对一消费（每条金标至多配一次）。方向仍两级都不计 TP；dir 缺省按
+    "->" 处理。谓词错配在严格级计 fp+fn（与实体部分 type_errors 单列的口径
+    不同，论文两表并读时注意）。端点未映射的金标不参与配对、自动计入 fn。
+    金标分母 = 去重后映射键数 + 未映射行数（精确重复合并不重复计分母）。
+    2026-11-06 计划 4 落地（ANALYSIS-PLAN 悬置②）：旧的同端点对重复 raise
+    守卫移除。"""
     compat_classes = compat_classes or set()
 
-    def _prf(tp: int) -> dict:
+    def _prf(tp: int, gold_n: int) -> dict:
         p = tp / len(sys_rels) if sys_rels else 0.0
-        r = tp / len(gold_rels) if gold_rels else 0.0
+        r = tp / gold_n if gold_n else 0.0
         f1 = 2 * p * r / (p + r) if p + r else 0.0
-        return {"tp": tp, "fp": len(sys_rels) - tp, "fn": len(gold_rels) - tp,
+        return {"tp": tp, "fp": len(sys_rels) - tp, "fn": gold_n - tp,
                 "precision": p, "recall": r, "f1": f1}
 
     gold_by_key: dict[tuple, dict] = {}
+    merged = 0
+    unmapped_n = 0
     for gr in gold_rels:
         key = (g2s.get(gr["subj"]), g2s.get(gr["obj"]))
         if None in key:
-            continue  # 端点未映射（正是召回要计量的部分）：不参与配对，也不触发重复键守卫
-        if key in gold_by_key:
-            raise ValueError(f"金标端点键重复：{gr['id']} 与 {gold_by_key[key]['id']}")
-        gold_by_key[key] = gr
-    strict_tp = lenient_tp = 0
-    for sr in sys_rels:
-        gr = gold_by_key.get((sr["subj"], sr["obj"]))
-        if gr is None or sr.get("dir", "->") != gr.get("dir", "->"):
+            unmapped_n += 1     # 端点未映射（正是召回要计量的部分）：不参与配对
             continue
-        if sr["pred"] == gr["pred"]:
+        strict_key = (*key, gr["pred"])
+        if strict_key in gold_by_key:
+            merged += 1         # 金标精确三元组重复：合并并披露，不重复计分母
+            continue
+        gold_by_key[strict_key] = gr
+    gold_n = len(gold_by_key) + unmapped_n
+
+    strict_consumed: set[tuple] = set()
+    strict_tp = 0
+    for sr in sys_rels:
+        strict_key = (sr["subj"], sr["obj"], sr["pred"])
+        if strict_key in gold_by_key and strict_key not in strict_consumed \
+                and sr.get("dir", "->") == gold_by_key[strict_key].get("dir", "->"):
             strict_tp += 1
-            lenient_tp += 1
-        elif _compat(sr["pred"], gr["pred"], compat_classes):
-            lenient_tp += 1
-    return {"strict": _prf(strict_tp), "lenient": _prf(lenient_tp)}
+            strict_consumed.add(strict_key)
+
+    lenient_used: set[str] = set()      # 已配金标 id（每条金标至多配一次）
+    lenient_tp = 0
+    for sr in sys_rels:
+        for strict_key, gr in gold_by_key.items():
+            if strict_key[:2] != (sr["subj"], sr["obj"]) or gr["id"] in lenient_used:
+                continue
+            if sr.get("dir", "->") != gr.get("dir", "->"):
+                continue
+            if sr["pred"] == gr["pred"] or _compat(sr["pred"], gr["pred"], compat_classes):
+                lenient_tp += 1
+                lenient_used.add(gr["id"])
+                break
+    return {"strict": _prf(strict_tp, gold_n), "lenient": _prf(lenient_tp, gold_n),
+            "gold_triple_merged": merged}
 
 
 def qualification_accuracy(matched: list[dict]) -> dict:

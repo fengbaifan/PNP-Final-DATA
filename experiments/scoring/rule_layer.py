@@ -40,7 +40,7 @@ def _sys_qualifiers(run_dir: Path) -> dict[str, dict]:
     return sys_q
 
 
-def score_run(run_dir: Path, gold: dict) -> dict:
+def score_run(run_dir: Path, gold: dict, grounded_texts: list[str] | None = None) -> dict:
     entities = {r["entity_id"]: r for r in _read_required_csv(run_dir / "entities.csv")}
     relations = _read_required_csv(run_dir / "relations.csv")
     matches = [m for m in gold["matches"] if m.get("confirmed") == "true"
@@ -68,6 +68,18 @@ def score_run(run_dir: Path, gold: dict) -> dict:
             evidence, resolver=gold["span_resolver"])
     grounded = set(gold["entities"]) | set(entities)
     result["hallucinated_endpoints"] = metrics.hallucinated_endpoint_rate(sys_rels, grounded)
+    # refined 口径（ANALYSIS-PLAN 悬置①已决，2026-11-06 计划 4）：grounded =
+    # 金标实体 ∪ {系统实体：confirmed 匹配金标 或 name.casefold() 见于章文本
+    # corpus.casefold()}——B0 幽灵实体由此入分母；raw 口径保留同报（gold∪自声明）。
+    if grounded_texts is not None:
+        corpus = "\n".join(grounded_texts).casefold()
+        matched_sys = {m["sys_id"] for m in matches}
+        name_grounded = {eid for eid, row in entities.items()
+                         if str(row.get("name", "")).strip()
+                         and str(row["name"]).strip().casefold() in corpus}
+        refined = set(gold["entities"]) | matched_sys | name_grounded
+        result["hallucinated_endpoints_refined"] = metrics.hallucinated_endpoint_rate(
+            sys_rels, refined)
     cost_log = inputs.read_jsonl(run_dir / "cost.jsonl") if (run_dir / "cost.jsonl").exists() else []
     for row in cost_log:
         if row["system"] != run_dir.parent.name:
@@ -85,7 +97,7 @@ def _qualifier_pairs(gold_relations: list[dict], gold_q: dict, relations: list[d
     for gr in gold_relations:
         key = (g2s.get(gr["subj"]), g2s.get(gr["obj"]))
         if None in key:
-            continue  # 端点未映射：不参与限定配对（score_relations 已对重复键守卫）
+            continue  # 端点未映射：不参与限定配对（重复端点对由 score_relations 拆键口径披露）
         gold_by_endpoints[key] = gr
     pairs = []
     for sr in relations:
@@ -103,10 +115,19 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--sources", default=None,
                     help="02-sources/02-Markdown 等源文目录（cwd 相对）；缺省=桩（不输出定位率）")
+    ap.add_argument("--grounded-refine", action="store_true",
+                    help="幻觉端点精化口径（悬置①）：端点须匹配金标或名称见于"
+                         "第 7/15 章文本；raw 口径保留同报。需 --sources")
     args = ap.parse_args()
     # 错路径会静默产出 rate 0.0（make_resolver 对一切不可解析返回 None），必须显式拒绝
     if args.sources and not Path(args.sources).is_dir():
         ap.error(f"--sources 目录不存在：{args.sources}")
+    if args.grounded_refine and not args.sources:
+        ap.error("--grounded-refine 需要 --sources（章文本 = 冻结章 md 全文）")
+    grounded_texts = None
+    if args.grounded_refine:
+        grounded_texts = [inputs.chapter_markdown(ch).read_text(encoding="utf-8")
+                          for ch in (7, 15)]
     gold_dir = Path(args.gold)
     gold = {
         "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "G-ENT.csv")},
@@ -126,7 +147,8 @@ def main() -> None:
             if not run_dir.is_dir():
                 continue
             # 按 run_id 分键：重复轮次各自保留，聚合口径由报告层决定（不做 last-run-wins）
-            results.setdefault(system_dir.name, {})[run_dir.name] = score_run(run_dir, gold)
+            results.setdefault(system_dir.name, {})[run_dir.name] = score_run(
+                run_dir, gold, grounded_texts=grounded_texts)
     out.mkdir(parents=True, exist_ok=True)
     (out / "rule_layer.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")

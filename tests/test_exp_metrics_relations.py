@@ -1,5 +1,3 @@
-import pytest
-
 from experiments.expkit import metrics
 
 # 映射：gold_id -> sys_id（来自匹配协议产物）
@@ -36,18 +34,47 @@ def test_qualification_accuracy_fieldwise():
 
 
 def test_duplicate_gold_endpoint_guard_and_unmapped_fn():
+    # 2026-11-06 计划 4（悬置②落判）：严格级键=(端点对, 谓词)——同端点对异谓词
+    # 拆为两条独立金标，均可计分；守卫 raise 移除。
     g2s = {"g-p1": "s-p1", "g-w1": "s-w1"}
-    sys_ = [{"id": "sr1", "subj": "s-p1", "obj": "s-w1", "pred": "created_by", "dir": "->"}]
-    # 两条金标同端点同向、端点均映射成功 → 匹配协议或金标存在歧义，显式 raise 且消息含两条 id
+    sys_ = [{"id": "sr1", "subj": "s-p1", "obj": "s-w1", "pred": "created_by", "dir": "->"},
+            {"id": "sr4", "subj": "s-p1", "obj": "s-w1", "pred": "painted", "dir": "->"}]
     dup = [
         {"id": "gr1", "subj": "g-p1", "obj": "g-w1", "pred": "created_by", "dir": "->"},
         {"id": "gr3", "subj": "g-p1", "obj": "g-w1", "pred": "painted", "dir": "->"},
     ]
-    with pytest.raises(ValueError) as ei:
-        metrics.score_relations(dup, sys_, g2s)
-    assert "gr1" in str(ei.value) and "gr3" in str(ei.value)
+    res = metrics.score_relations(dup, sys_, g2s)
+    assert res["strict"]["tp"] == 2 and res["strict"]["fn"] == 0
+    assert res["gold_triple_merged"] == 0
 
-    # 端点未映射的金标在守卫之前跳过（不触发 raise），且自动计入 fn（tp 无法计入）
+    # 同端点对异方向同样不 raise（方向反转两级都不计 TP，由既有方向用例覆盖）
+    diff_dir = [dup[0], {"id": "gr4", "subj": "g-p1", "obj": "g-w1",
+                         "pred": "painted", "dir": "<-"}]
+    metrics.score_relations(diff_dir, sys_, g2s)
+
+    # 端点未映射的金标：不参与配对，自动计入 fn（tp 无法计入）
     unmapped = dup[:1] + [{"id": "gr2", "subj": "g-p1", "obj": "g-nope", "pred": "created_by", "dir": "->"}]
-    res = metrics.score_relations(unmapped, sys_, g2s)
-    assert res["strict"]["tp"] == 1 and res["strict"]["fn"] == 1
+    res2 = metrics.score_relations(unmapped, sys_[:1], g2s)
+    assert res2["strict"]["tp"] == 1 and res2["strict"]["fn"] == 1
+
+
+def test_score_relations_predicate_split_key():
+    from experiments.expkit import metrics
+    g2s = {"g1": "s1", "g2": "s2"}
+    gold = [{"id": "a", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "->"},
+            {"id": "b", "subj": "g1", "obj": "g2", "pred": "taught_by", "dir": "->"},
+            {"id": "c", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "->"}]  # 精确三元组重复
+    sysr = [{"id": "x", "subj": "s1", "obj": "s2", "pred": "cites", "dir": "->"},
+            {"id": "y", "subj": "s1", "obj": "s2", "pred": "taught_by", "dir": "->"},
+            {"id": "z", "subj": "s1", "obj": "s2", "pred": "cites", "dir": "->"}]  # 重复三元组
+    r = metrics.score_relations(gold, sysr, g2s)
+    assert r["strict"]["tp"] == 2          # cites+taught_by 各一；z 不重复计 TP
+    assert r["gold_triple_merged"] == 1    # 金标精确三元组重复合并披露
+    assert r["lenient"]["tp"] >= 2
+
+
+def test_score_relations_no_more_duplicate_guard_raise():
+    from experiments.expkit import metrics
+    gold = [{"id": "a", "subj": "g", "obj": "h", "pred": "cites", "dir": "->"},
+            {"id": "b", "subj": "g", "obj": "h", "pred": "cites", "dir": "<-"}]
+    metrics.score_relations(gold, [], {})  # 同端点对异方向不 raise（旧守卫会炸）
