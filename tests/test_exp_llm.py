@@ -1,0 +1,92 @@
+import pytest
+import requests
+
+from experiments.expkit import llm
+
+
+class FakeTransport:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, url, headers, payload, timeout):
+        self.calls.append({"url": url, "payload": payload})
+        r = self.responses.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def _ok(content="x", pin=10, pout=5):
+    return {"status_code": 200, "json": lambda: {
+        "choices": [{"message": {"content": content}}],
+        "usage": {"prompt_tokens": pin, "completion_tokens": pout}}}
+
+
+CFG = {"provider": "t", "base_url": "https://api.test/v1", "api_key_env": "T_KEY",
+       "model": "m", "prices": {"in_per_1m": 1.0, "out_per_1m": 2.0}}
+
+
+def test_chat_ok_and_cost_row(monkeypatch):
+    monkeypatch.setenv("T_KEY", "k")
+    t = FakeTransport([_ok("hello")])
+    c = llm.ChatClient(CFG, transport=t)
+    text, usage = c.chat([{"role": "user", "content": "hi"}])
+    assert text == "hello" and usage == {"prompt_tokens": 10, "completion_tokens": 5}
+    row = c.cost_row(usage, system="B0", run_id="r1", stage="oneshot", seconds=1.5)
+    assert row == {"system": "B0", "run_id": "r1", "stage": "oneshot",
+                   "tokens_in": 10, "tokens_out": 5, "calls": 1,
+                   "usd": round(10 / 1e6 * 1.0 + 5 / 1e6 * 2.0, 8), "seconds": 1.5}
+    sent = t.calls[0]["payload"]
+    assert sent["model"] == "m" and sent["temperature"] == 0.0
+    assert t.calls[0]["url"].endswith("/chat/completions")
+
+
+def test_chat_retries_on_429_then_succeeds(monkeypatch):
+    monkeypatch.setenv("T_KEY", "k")
+    t = FakeTransport([{"status_code": 429, "json": lambda: {"error": "rate"}},
+                       _ok("ok")])
+    c = llm.ChatClient(CFG, transport=t, retry_delay=0)
+    assert c.chat([{"role": "user", "content": "hi"}])[0] == "ok"
+    assert len(t.calls) == 2
+
+
+def test_chat_nonretryable_raises(monkeypatch):
+    monkeypatch.setenv("T_KEY", "k")
+    t = FakeTransport([{"status_code": 401, "json": lambda: {"error": "bad key"}}])
+    c = llm.ChatClient(CFG, transport=t)
+    with pytest.raises(llm.LLMError, match="401"):
+        c.chat([{"role": "user", "content": "hi"}])
+
+
+def test_missing_env_raises(monkeypatch):
+    monkeypatch.delenv("T_KEY", raising=False)
+    with pytest.raises(llm.LLMError, match="缺环境变量"):
+        llm.ChatClient(CFG)
+
+
+def test_client_for_role(monkeypatch):
+    models = {"roles": {"b01_main": dict(CFG)}}
+    monkeypatch.setenv("T_KEY", "k")
+    c = llm.client_for_role(models, "b01_main")
+    assert c.model == "m"
+    with pytest.raises(KeyError):
+        llm.client_for_role(models, "nope")
+
+
+def test_chat_retries_exhausted(monkeypatch):
+    monkeypatch.setenv("T_KEY", "k")
+    t = FakeTransport([{"status_code": 503, "json": lambda: {"error": "down"}},
+                       {"status_code": 503, "json": lambda: {"error": "down"}}])
+    c = llm.ChatClient(CFG, transport=t, max_retries=1, retry_delay=0)
+    with pytest.raises(llm.LLMError, match="重试耗尽"):
+        c.chat([{"role": "user", "content": "hi"}])
+    assert len(t.calls) == 2
+
+
+def test_chat_network_error_then_success(monkeypatch):
+    monkeypatch.setenv("T_KEY", "k")
+    t = FakeTransport([requests.ConnectionError("x"), _ok("ok")])
+    c = llm.ChatClient(CFG, transport=t, retry_delay=0)
+    assert c.chat([{"role": "user", "content": "hi"}])[0] == "ok"
+    assert len(t.calls) == 2

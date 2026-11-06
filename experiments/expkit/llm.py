@@ -1,0 +1,104 @@
+"""OpenAI 兼容 LLM 客户端（DeepSeek/GLM 等）：/chat/completions、重试、成本行。
+
+密钥只从环境变量读取；transport 可注入以便离线测试。
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+import requests
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+RETRYABLE = {429, 500, 502, 503, 504}
+
+
+def _requests_post(url, headers, payload, timeout):
+    """真实传输：把 requests.Response 适配成 transport 协议字典。"""
+    resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+    return {"status_code": resp.status_code, "json": resp.json}
+
+
+def _body_text(resp) -> str:
+    """诊断用：尽量给出响应体文本；非 JSON（如 401/403 的 HTML 错误页）用占位，
+    保证状态码始终出现在错误信息里而不被解析失败掩盖。"""
+    try:
+        return str(resp["json"]())
+    except Exception:
+        return "<non-json body>"
+
+
+class ChatClient:
+    def __init__(self, model_cfg: dict, transport=None, max_retries: int = 3,
+                 timeout: int = 180, retry_delay: float = 2.0):
+        self.cfg = model_cfg
+        self.base_url = str(model_cfg["base_url"]).rstrip("/")
+        self.model = model_cfg["model"]
+        self.api_key_env = model_cfg.get("api_key_env", "OPENAI_API_KEY")
+        self.prices = model_cfg.get("prices", {"in_per_1m": 0.0, "out_per_1m": 0.0})
+        self._transport = transport or _requests_post
+        self.max_retries = max_retries
+        self.timeout = timeout
+        self.retry_delay = retry_delay
+        self.api_key = os.environ.get(self.api_key_env)
+        if not self.api_key:
+            raise LLMError(f"缺环境变量 {self.api_key_env}")
+
+    def chat(self, messages: list[dict], temperature: float = 0.0,
+             max_tokens: int | None = None) -> tuple[str, dict]:
+        payload = {"model": self.model, "messages": messages,
+                   "temperature": temperature}
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
+        headers = {"Authorization": f"Bearer {self.api_key}",
+                   "Content-Type": "application/json"}
+        url = f"{self.base_url}/chat/completions"
+        last = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                resp = self._transport(url, headers, payload, self.timeout)
+            except requests.RequestException as exc:
+                last = f"network: {exc}"
+            else:
+                if resp["status_code"] == 200:
+                    try:
+                        data = resp["json"]()
+                        usage = {"prompt_tokens": data["usage"]["prompt_tokens"],
+                                 "completion_tokens": data["usage"]["completion_tokens"]}
+                        return data["choices"][0]["message"]["content"], usage
+                    except (json.JSONDecodeError, requests.JSONDecodeError,
+                            KeyError, IndexError, TypeError) as exc:
+                        raise LLMError(
+                            f"响应解析失败 status=200 model={self.model}: {exc}")
+                if resp["status_code"] not in RETRYABLE:
+                    raise LLMError(
+                        f"HTTP {resp['status_code']}: {_body_text(resp)}")
+                last = f"HTTP {resp['status_code']}"
+            if attempt < self.max_retries:
+                time.sleep(self.retry_delay * (2 ** attempt))
+        raise LLMError(f"重试耗尽（{self.max_retries} 次）：{last}")
+
+    def cost_row(self, usage: dict, system: str, run_id: str, stage: str,
+                 seconds: float) -> dict:
+        usd = (usage["prompt_tokens"] / 1e6 * self.prices["in_per_1m"]
+               + usage["completion_tokens"] / 1e6 * self.prices["out_per_1m"])
+        return {"system": system, "run_id": run_id, "stage": stage,
+                "tokens_in": usage["prompt_tokens"],
+                "tokens_out": usage["completion_tokens"], "calls": 1,
+                "usd": round(usd, 8), "seconds": round(seconds, 3)}
+
+
+def load_models(path) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def client_for_role(models: dict, role: str, **kw) -> ChatClient:
+    if role not in models["roles"]:
+        raise KeyError(f"models.json 无角色 {role}")
+    return ChatClient(models["roles"][role], **kw)

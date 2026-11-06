@@ -1,11 +1,12 @@
 """规则层评分入口：runs/<system>/<run_id>/ × gold/<version>/ → scores/<version>/。
 
-仅计算金标无关可确定的部分（实体/关系/幻觉率/成本）；定位率与限定正确率在
-真实解析器与限定接线（计划 2/3）落地后启用——span_resolver 为桩或 gold 无
-qualifiers 时相应键不写，避免占位值被当真。语义支持率与限定判分中需裁判的
-成分由计划 3 的裁判层补充写入同一输出目录。评分开始前先删除 --out 下旧的
-rule_layer.json 与 summary.md（防陈旧产物冒充新结果）；中途任一 run 异常则
-整体失败，不写部分结果。
+仅计算金标无关可确定的部分（实体/关系/幻觉率/成本）；定位率需 --sources 提供
+源文目录（如 02-sources/02-Markdown）接真实解析器——缺省时 span_resolver 为
+None（桩），evidence_localization 键不写，避免占位值被当真。限定正确率待
+gold 限定接线（计划 3）后启用，gold 无 qualifiers 时同样不写。语义支持率与
+限定判分中需裁判的成分由计划 3 的裁判层补充写入同一输出目录。评分开始前先
+删除 --out 下旧的 rule_layer.json 与 summary.md（防陈旧产物冒充新结果）；
+中途任一 run 异常则整体失败，不写部分结果。
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from experiments.expkit import cost, inputs, metrics, reportgen
+from experiments.expkit import cost, inputs, metrics, reportgen, spans
 
 
 def _read_csv(path: Path) -> list[dict]:
@@ -61,7 +62,7 @@ def score_run(run_dir: Path, gold: dict) -> dict:
     if any(gold_q.values()):   # gold 限定接线（计划 3）落地后才输出限定正确率
         result["qualification"] = metrics.qualification_accuracy(
             _qualifier_pairs(gold["relations"], gold_q, relations, g2s, sys_q))
-    if not gold.get("resolver_is_stub"):   # 真实解析器（计划 2）接线后才输出定位率
+    if gold.get("span_resolver") is not None:   # None 即桩：--sources 缺省时不输出定位率
         evidence = _read_csv(run_dir / "evidence.csv")
         result["evidence_localization"] = metrics.evidence_localization_rate(
             evidence, resolver=gold["span_resolver"])
@@ -100,14 +101,19 @@ def main() -> None:
     ap.add_argument("--runs", required=True)
     ap.add_argument("--gold", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--sources", default=None,
+                    help="02-sources/02-Markdown 等源文目录（cwd 相对）；缺省=桩（不输出定位率）")
     args = ap.parse_args()
+    # 错路径会静默产出 rate 0.0（make_resolver 对一切不可解析返回 None），必须显式拒绝
+    if args.sources and not Path(args.sources).is_dir():
+        ap.error(f"--sources 目录不存在：{args.sources}")
     gold_dir = Path(args.gold)
     gold = {
         "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "G-ENT.csv")},
         "relations": _read_csv(gold_dir / "G-REL.csv"),
         "matches": _read_csv(gold_dir / "entity_matches.csv"),
-        "span_resolver": lambda f, s: None,   # 桩：真实解析器在计划 2 接线（源文读取）
-        "resolver_is_stub": True,
+        # None 即桩（单一事实源）：传 --sources 时接真实解析器，定位率才输出
+        "span_resolver": spans.make_resolver(Path(args.sources)) if args.sources else None,
     }
     out = Path(args.out)
     for name in ("rule_layer.json", "summary.md"):

@@ -73,3 +73,6 @@ _catalog.json
 experiments/gold/packets/
 experiments/scores/
 experiments/reports/generated/
+
+# experiments 框架索引工作目录（B2/B3 等：LLM 缓存/向量库/parquet 大产物，可重建）
+experiments/.work/

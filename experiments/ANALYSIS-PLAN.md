@@ -7,6 +7,7 @@
 
 ## 分母口径
 （待填：每指标的分母定义与排除项）
+- [决策悬置] B0 运行器为未声明关系端点自动补幽灵实体，故 rule_layer 的 grounded=gold∪run声明 口径下 hallucinated_endpoint_rate 结构性为 0（B0 幻觉信号由实体侧 fp/spurious 承载）；grounded 精化（端点须有来源提及支撑：匹配金标或名称见于章节文本）待计划 3/4 接线时裁决。
 
 ## 冻结记录
 - 输入 manifest：configs/inputs-manifest.json（Task 3 生成）

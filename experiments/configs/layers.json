@@ -13,6 +13,7 @@
       "adjudication_fields": [
         "gold_entity",
         "type_ok",
+        "corrected_type",
         "boundary_verdict",
         "audit_note"
       ]
@@ -52,6 +53,7 @@
         "endpoints_ok",
         "predicate_ok",
         "direction_ok",
+        "corrected_direction",
         "qualifiers_ok",
         "evidence_ok",
         "verdict",

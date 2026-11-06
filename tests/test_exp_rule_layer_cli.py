@@ -13,7 +13,7 @@ def _write(p: Path, header, rows):
         w.writeheader(); w.writerows(rows)
 
 
-def _write_run(run: Path, cost_system: str = "S-Full") -> None:
+def _write_run(run: Path, cost_system: str = "S-Full", source_span: str = "L1") -> None:
     _write(run / "entities.csv", ["entity_id", "name", "type"],
            [{"entity_id": "s1", "name": "Guercino", "type": "person"},
             {"entity_id": "s2", "name": "Altarpiece", "type": "work"}])
@@ -23,8 +23,9 @@ def _write_run(run: Path, cost_system: str = "S-Full") -> None:
              "predicate": "created_by", "direction": "->", "origin": "book"}])
     _write(run / "qualifiers.csv", ["relation_id", "qual_key", "qual_value"],
            [{"relation_id": "sr1", "qual_key": "time", "qual_value": "1665"}])
+    # source_file 用纯相对名（make_resolver 拒绝带 : 的路径），与 _write_sources 的 a.md 对齐
     _write(run / "evidence.csv", ["item_id", "source_file", "source_span"],
-           [{"item_id": "sr1", "source_file": "f.md", "source_span": "L1"}])
+           [{"item_id": "sr1", "source_file": "a.md", "source_span": source_span}])
     (run / "cost.jsonl").write_text(json.dumps(
         {"system": cost_system, "run_id": "r1", "stage": "S2", "tokens_in": 1,
          "tokens_out": 1, "calls": 1, "usd": 0.01, "seconds": 1}) + "\n", encoding="utf-8")
@@ -40,13 +41,22 @@ def _write_gold(gold: Path) -> None:
             {"gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"}])
 
 
-def _run_cli(tmp_path: Path, gold: Path):
+def _write_sources(sources: Path) -> None:
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / "a.md").write_text(
+        "Guercino painted the altarpiece.\nClement XI commissioned the medallion.\n",
+        encoding="utf-8")
+
+
+def _run_cli(tmp_path: Path, gold: Path, sources: Path | None = None):
     out = tmp_path / "scores" / "fixture"
     # 子进程 stderr 编码钉死为 UTF-8（避免宿主 locale 如 GBK 下中文报错信息乱码），父进程同口径解码
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    r = subprocess.run([sys.executable, "-m", "experiments.scoring.rule_layer",
-                        "--runs", str(tmp_path / "runs"), "--gold", str(gold),
-                        "--out", str(out)], capture_output=True, encoding="utf-8", env=env)
+    cmd = [sys.executable, "-m", "experiments.scoring.rule_layer",
+           "--runs", str(tmp_path / "runs"), "--gold", str(gold), "--out", str(out)]
+    if sources is not None:
+        cmd += ["--sources", str(sources)]
+    r = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
     return r, out
 
 
@@ -62,9 +72,46 @@ def test_rule_layer_end_to_end(tmp_path):
     assert block["relation"]["strict"]["tp"] == 1
     assert block["cost"]["usd"] == 0.01
     assert "qualification" not in block          # gold 无限定列：不写貌似真实的占位值
-    assert "evidence_localization" not in block  # span_resolver 为桩：不写
+    assert "evidence_localization" not in block  # 未传 --sources：span_resolver=None（桩），不写
     md = (out / "summary.md").read_text(encoding="utf-8")
     assert "S-Full" in md and "| metric" in md
+
+
+def test_rule_layer_sources_localizes_evidence(tmp_path):
+    _write_run(tmp_path / "runs" / "S-Full" / "r1")
+    gold = tmp_path / "gold" / "fixture"
+    _write_gold(gold)
+    sources = tmp_path / "sources"
+    _write_sources(sources)
+    r, out = _run_cli(tmp_path, gold, sources=sources)
+    assert r.returncode == 0, r.stderr
+    data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
+    loc = data["S-Full"]["r1"]["evidence_localization"]
+    assert loc["localized"] == 1 and loc["total"] == 1  # 真实解析器：a.md L1 可解析
+    assert loc["rate"] == 1.0
+
+
+def test_rule_layer_sources_unresolvable_span_rate_zero(tmp_path):
+    _write_run(tmp_path / "runs" / "S-Full" / "r1", source_span="无行号")
+    gold = tmp_path / "gold" / "fixture"
+    _write_gold(gold)
+    sources = tmp_path / "sources"
+    _write_sources(sources)
+    r, out = _run_cli(tmp_path, gold, sources=sources)
+    assert r.returncode == 0, r.stderr
+    data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
+    loc = data["S-Full"]["r1"]["evidence_localization"]
+    assert loc["localized"] == 0 and loc["total"] == 1
+    assert loc["rate"] == 0.0  # 真实解析器下跨度不可解析的合法 0（键仍输出）
+
+
+def test_rule_layer_sources_dir_must_exist(tmp_path):
+    _write_run(tmp_path / "runs" / "S-Full" / "r1")
+    gold = tmp_path / "gold" / "fixture"
+    _write_gold(gold)
+    r, _ = _run_cli(tmp_path, gold, sources=tmp_path / "no-such-dir")
+    assert r.returncode != 0        # 错路径不许静默降级成 rate 0.0
+    assert "不存在" in r.stderr
 
 
 def test_rule_layer_keeps_every_run(tmp_path):

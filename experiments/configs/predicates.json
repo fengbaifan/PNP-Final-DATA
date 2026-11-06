@@ -1,0 +1,962 @@
+{
+  "source": "01-domain/relation-domain-range.yml",
+  "version": 11,
+  "domain_range": {
+    "acquired_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "family",
+        "institution",
+        "person"
+      ]
+    },
+    "addressed_to": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "advised": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "advised_by": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "appealed_to": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "appointed_by": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "appointer_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "authored_by": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "borrowed_by": {
+      "domain": [
+        "archive",
+        "work"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "child_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "cites": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "archive"
+      ]
+    },
+    "collaborated_with": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "commissioned_by": {
+      "domain": [
+        "place",
+        "work"
+      ],
+      "range": [
+        "family",
+        "institution",
+        "person"
+      ]
+    },
+    "compared_with": {
+      "domain": [
+        "place",
+        "work"
+      ],
+      "range": [
+        "place",
+        "work"
+      ]
+    },
+    "compiled_by": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "contributed_by": {
+      "domain": [
+        "archive",
+        "work"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "corresponded_with": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "created_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "creator_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "dedicated_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "dedicated_to": {
+      "domain": [
+        "archive",
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "departure_place_of": {
+      "domain": [
+        "institution",
+        "place"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "derived_from": {
+      "domain": [
+        "archive",
+        "work"
+      ],
+      "range": [
+        "archive",
+        "work"
+      ]
+    },
+    "designed_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "designed_for_audience": {
+      "domain": [
+        "archive",
+        "work"
+      ],
+      "range": [
+        "term"
+      ]
+    },
+    "designer_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "directed_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "director_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "disputed_with": {
+      "domain": [
+        "institution",
+        "person"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "educated_at": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "institution"
+      ]
+    },
+    "employed_by": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "entrusted_to_build": {
+      "domain": [
+        "place"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "entrusted_with_building_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "place"
+      ]
+    },
+    "erected_by": {
+      "domain": [
+        "place",
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "erector_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "place",
+        "work"
+      ]
+    },
+    "exemplified_by": {
+      "domain": [
+        "procedure"
+      ],
+      "range": [
+        "event"
+      ]
+    },
+    "fostered_by": {
+      "domain": [
+        "term"
+      ],
+      "range": [
+        "institution"
+      ]
+    },
+    "fosters": {
+      "domain": [
+        "institution"
+      ],
+      "range": [
+        "term"
+      ]
+    },
+    "found_appealing": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "friend_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "granted_privilege_to": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "handled_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "institution"
+      ]
+    },
+    "has_participant": {
+      "domain": [
+        "event"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "has_performance": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "event"
+      ]
+    },
+    "has_subject": {
+      "domain": [
+        "archive",
+        "event",
+        "work"
+      ],
+      "range": [
+        "archive",
+        "event",
+        "family",
+        "institution",
+        "person",
+        "place",
+        "term",
+        "work"
+      ]
+    },
+    "held_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "held_office": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "institution"
+      ]
+    },
+    "honourer_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "influenced": {
+      "domain": [
+        "person",
+        "term",
+        "work"
+      ],
+      "range": [
+        "person",
+        "work"
+      ]
+    },
+    "influenced_by": {
+      "domain": [
+        "person",
+        "work"
+      ],
+      "range": [
+        "person",
+        "term",
+        "work"
+      ]
+    },
+    "inspiration_for": {
+      "domain": [
+        "event"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "inspired_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "event"
+      ]
+    },
+    "installed_at": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "place"
+      ]
+    },
+    "intended_audience_of": {
+      "domain": [
+        "term"
+      ],
+      "range": [
+        "archive",
+        "work"
+      ]
+    },
+    "intended_for": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "institution",
+        "place"
+      ]
+    },
+    "intended_gift_to": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "intended_recipient_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "intended_site_of": {
+      "domain": [
+        "place"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "introduced_by": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "issued_by": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "kin_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "lent_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "institution"
+      ]
+    },
+    "located_at": {
+      "domain": [
+        "archive",
+        "institution",
+        "person",
+        "place",
+        "work"
+      ],
+      "range": [
+        "institution",
+        "place"
+      ]
+    },
+    "location_of": {
+      "domain": [
+        "place"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "manifested_at": {
+      "domain": [
+        "term"
+      ],
+      "range": [
+        "place"
+      ]
+    },
+    "member_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "family",
+        "institution"
+      ]
+    },
+    "model_for": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "near": {
+      "domain": [
+        "place"
+      ],
+      "range": [
+        "place"
+      ]
+    },
+    "occurred_at": {
+      "domain": [
+        "event"
+      ],
+      "range": [
+        "place"
+      ]
+    },
+    "office_held_by": {
+      "domain": [
+        "institution"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "owned_by": {
+      "domain": [
+        "archive",
+        "place",
+        "work"
+      ],
+      "range": [
+        "family",
+        "institution",
+        "person"
+      ]
+    },
+    "parent_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "part_of": {
+      "domain": [
+        "archive",
+        "institution",
+        "place",
+        "work"
+      ],
+      "range": [
+        "archive",
+        "institution",
+        "place",
+        "work"
+      ]
+    },
+    "patron_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "patronized_by": {
+      "domain": [
+        "person",
+        "work"
+      ],
+      "range": [
+        "family",
+        "person"
+      ]
+    },
+    "pendant_of": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "performance_of": {
+      "domain": [
+        "event"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "published_by": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "quoted_in": {
+      "domain": [
+        "archive"
+      ],
+      "range": [
+        "archive"
+      ]
+    },
+    "religious_dedication_of": {
+      "domain": [
+        "event",
+        "term"
+      ],
+      "range": [
+        "place",
+        "work"
+      ]
+    },
+    "religiously_dedicated_to": {
+      "domain": [
+        "place",
+        "work"
+      ],
+      "range": [
+        "event",
+        "term"
+      ]
+    },
+    "seller_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "sender_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "work"
+      ]
+    },
+    "sent_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "sibling_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "site_of_manifestation": {
+      "domain": [
+        "place"
+      ],
+      "range": [
+        "term"
+      ]
+    },
+    "sold_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "spouse_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "supplied_by": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "supported_by": {
+      "domain": [
+        "archive",
+        "institution",
+        "person"
+      ],
+      "range": [
+        "institution",
+        "person"
+      ]
+    },
+    "teacher_of": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "testified_about": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "trained_by": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "travel_destination_of": {
+      "domain": [
+        "institution",
+        "place"
+      ],
+      "range": [
+        "person"
+      ]
+    },
+    "travelled_from": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "institution",
+        "place"
+      ]
+    },
+    "travelled_to": {
+      "domain": [
+        "person"
+      ],
+      "range": [
+        "institution",
+        "place"
+      ]
+    },
+    "uses_procedure": {
+      "domain": [
+        "event",
+        "person"
+      ],
+      "range": [
+        "procedure"
+      ]
+    },
+    "variant_of": {
+      "domain": [
+        "work"
+      ],
+      "range": [
+        "work"
+      ]
+    }
+  },
+  "predicates": [
+    "acquired_by",
+    "addressed_to",
+    "advised",
+    "advised_by",
+    "appealed_to",
+    "appointed_by",
+    "appointer_of",
+    "authored_by",
+    "borrowed_by",
+    "child_of",
+    "cites",
+    "collaborated_with",
+    "commissioned_by",
+    "compared_with",
+    "compiled_by",
+    "contributed_by",
+    "corresponded_with",
+    "created_by",
+    "creator_of",
+    "dedicated_by",
+    "dedicated_to",
+    "departure_place_of",
+    "derived_from",
+    "designed_by",
+    "designed_for_audience",
+    "designer_of",
+    "directed_by",
+    "director_of",
+    "disputed_with",
+    "educated_at",
+    "employed_by",
+    "entrusted_to_build",
+    "entrusted_with_building_of",
+    "erected_by",
+    "erector_of",
+    "exemplified_by",
+    "fostered_by",
+    "fosters",
+    "found_appealing",
+    "friend_of",
+    "granted_privilege_to",
+    "handled_by",
+    "has_participant",
+    "has_performance",
+    "has_subject",
+    "held_by",
+    "held_office",
+    "honourer_of",
+    "influenced",
+    "influenced_by",
+    "inspiration_for",
+    "inspired_by",
+    "installed_at",
+    "intended_audience_of",
+    "intended_for",
+    "intended_gift_to",
+    "intended_recipient_of",
+    "intended_site_of",
+    "introduced_by",
+    "issued_by",
+    "kin_of",
+    "lent_by",
+    "located_at",
+    "location_of",
+    "manifested_at",
+    "member_of",
+    "model_for",
+    "near",
+    "occurred_at",
+    "office_held_by",
+    "owned_by",
+    "parent_of",
+    "part_of",
+    "patron_of",
+    "patronized_by",
+    "pendant_of",
+    "performance_of",
+    "published_by",
+    "quoted_in",
+    "religious_dedication_of",
+    "religiously_dedicated_to",
+    "seller_of",
+    "sender_of",
+    "sent_by",
+    "sibling_of",
+    "site_of_manifestation",
+    "sold_by",
+    "spouse_of",
+    "supplied_by",
+    "supported_by",
+    "teacher_of",
+    "testified_about",
+    "trained_by",
+    "travel_destination_of",
+    "travelled_from",
+    "travelled_to",
+    "uses_procedure",
+    "variant_of"
+  ]
+}

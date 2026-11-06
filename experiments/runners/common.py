@@ -1,0 +1,134 @@
+"""运行器共享：章文本加载、LLM 输出 JSON 对象解析三件套、runs 布局写盘、模型配置守卫、slugify 等小工具。
+
+数组版 extract_json_array 与 Timer 已上移 expkit/jsonio.py（依赖反转：
+expkit 不得反向依赖 runners——matching.py 与 b0-b3 的计时改从 jsonio 取）。
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+from pathlib import Path
+
+from experiments.expkit import inputs
+
+
+def check_models(models_cfg: dict, roles: tuple[str, ...],
+                 system: str) -> dict[str, dict]:
+    """框架索引前的模型配置守卫（B2/B3 共用），返回 {role: 角色配置}。
+
+    - 任一角色的 model 仍为 FILL_FREEZE 占位 → ValueError（占位模型不得
+      进真实索引，Task 14 冻结后方可）；
+    - 任一角色的密钥环境变量缺失 → ValueError（带 system 前缀与变量名，
+      预检而非索引中途才炸）。
+    """
+    checked: dict[str, dict] = {}
+    for role in roles:
+        cfg = models_cfg["roles"][role]
+        if "FILL_FREEZE" in str(cfg.get("model", "")):
+            raise ValueError(f"models.json 角色 {role} 的 model 仍为 FILL_FREEZE 占位"
+                             "——Task 14 冻结真实模型后方可真实索引")
+        if not os.environ.get(cfg["api_key_env"]):
+            raise ValueError(f"{system} 框架索引缺环境变量 {cfg['api_key_env']}"
+                             f"（角色 {role}）")
+        checked[role] = cfg
+    return checked
+
+
+def load_chapter_text(chapter: int) -> str:
+    return inputs.chapter_markdown(chapter).read_text(encoding="utf-8-sig")
+
+
+def json_object_snippet(text: str) -> dict | None:
+    """从围栏/混杂文本提取首个平衡 { ... } 段并解析；无法解析返回 None。
+
+    与 jsonio.extract_json_array 的方括号版同逻辑的对象版（自 b0/b1
+    收敛至此，B2/B3 复用同一实现）；同样不感知字符串内的花括号。
+    """
+    s = text.strip()
+    if s.startswith("```"):                                  # 剥代码围栏
+        s = re.sub(r"^```(?:json)?\s*", "", s)
+        s = re.sub(r"\s*```$", "", s)
+    start = s.find("{")
+    if start < 0:
+        return None
+    depth = 0
+    for i in range(start, len(s)):
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                try:
+                    return json.loads(s[start:i + 1])
+                except json.JSONDecodeError:
+                    return None
+    return None
+
+
+def parse_object(text: str, system: str, context: str = "") -> dict:
+    """解析阶段输出为对象：主路径 json.loads 纯对象，失败退平衡花括号段提取。
+
+    system/context 参数化错误前缀（如 ("B0")、("B1", "第2块实体")），文案形如
+    "B1 第2块实体输出无法解析为 JSON 对象：…"。
+    """
+    s = text.strip()
+    try:
+        obj = json.loads(s)
+        if isinstance(obj, dict):
+            return obj
+    except json.JSONDecodeError:
+        pass
+    obj = json_object_snippet(s)
+    if obj is None:
+        raise ValueError(f"{system} {context}输出无法解析为 JSON 对象：{s[:200]!r}")
+    return obj
+
+
+def require_list(data: dict, key: str, system: str, context: str = "") -> list:
+    """取 data[key] 并保证为数组（缺省空数组）；否则带上下文抛 ValueError。
+
+    防模型输出形如 {"entities": {...}} 触发难诊断的 AttributeError
+    （system/context 同 parse_object 参数化错误前缀）。
+    """
+    v = data.get(key)
+    if v is None:
+        return []
+    if not isinstance(v, list):
+        raise ValueError(f"{system} {context}输出 {key} 非数组（{type(v).__name__}）："
+                         f"{str(v)[:80]!r}")
+    return v
+
+
+def write_run_dir(run_dir: Path, entities: list[dict], relations: list[dict],
+                  qualifiers: list[dict], evidence: list[dict],
+                  cost_rows: list[dict]) -> Path:
+    """写 runs 布局目录；空 qualifiers/evidence 不写文件（可选文件）。
+
+    行含多余键抛 ValueError（csv.DictWriter 的 schema 契约，调用方先归一化行）。
+    """
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    def _w(name, header, rows):
+        with open(run_dir / name, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=header)
+            w.writeheader(); w.writerows(rows)
+
+    _w("entities.csv", ["entity_id", "name", "type"], entities)
+    _w("relations.csv",
+       ["relation_id", "subject_id", "object_id", "predicate", "direction", "origin"],
+       relations)
+    if qualifiers:
+        _w("qualifiers.csv", ["relation_id", "qual_key", "qual_value"], qualifiers)
+    if evidence:
+        _w("evidence.csv", ["item_id", "source_file", "source_span"], evidence)
+    with open(run_dir / "cost.jsonl", "w", encoding="utf-8") as fh:
+        for row in cost_rows:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return run_dir
+
+
+def slugify(name: str) -> str:
+    s = re.sub(r"[^0-9A-Za-z一-鿿]+", "-", str(name).strip()).strip("-").lower()
+    return s or "entity"

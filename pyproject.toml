@@ -20,6 +20,9 @@ research = [
   "pdfplumber>=0.11",
   "requests>=2.31",
 ]
+experiments = ["requests>=2.31"]
+# FILL_PIN 已回填：graphrag 3.3.0（Task 9）、lightrag-hku 1.5.7（Task 10，本机 pip 安装实录）
+frameworks = ["graphrag==3.3.0", "lightrag-hku==1.5.7"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
