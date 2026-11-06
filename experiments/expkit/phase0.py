@@ -1,0 +1,145 @@
+"""Phase 0b/0c 完备性检查器（计划 4 Task 11）：真实执行前的编排门槛。
+
+check(phase, ...) 以 configs/phase0-manifest.json 为期待清单做存在性检查：
+- 0b：S/B 系每系统期待轮数（run_id 首段 r<N> 计轮），run 目录走
+  runpack.validate（报错按 missing 计）；E4 三组（repeat r1–r3 / crossmodel
+  r1 四集 CSV、perturb 六目录 agent 布局）与 C1–C6 作答目录只验产物存在
+  （runpack 对 qa/E4 目录会误报：qa 无 entities.csv、cost system=条件名
+  ≠父目录名）；索引、gold packets 五层 + panels 两章。
+- 0c：scores/<version>/ 下必备文件清单指向各评分器真实产物路径。
+输出 {"ok", "missing", "present_count"}；CLI 退出码非 0 当 ok=False。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from experiments.expkit import runpack
+
+MANIFEST = Path(__file__).resolve().parents[1] / "configs" / "phase0-manifest.json"
+
+
+def _load() -> dict:
+    return json.loads(MANIFEST.read_text(encoding="utf-8"))
+
+
+def _round_dirs(sys_dir: Path) -> dict[str, list[Path]]:
+    """run_id 首段 r<N> → 目录列表（协议 r<N>-<date> 与裸 r<N> 兼容）。"""
+    out: dict[str, list[Path]] = {}
+    if not sys_dir.is_dir():
+        return out
+    for d in sorted(sys_dir.iterdir()):
+        if d.is_dir():
+            out.setdefault(d.name.split("-")[0], []).append(d)
+    return out
+
+
+def _check_0b(cfg: dict, runs_root: Path, indexes_root: Path,
+              gold_root: Path) -> tuple[list[str], int]:
+    missing: list[str] = []
+    checks = 0
+    for system, rounds in cfg["system_rounds"].items():
+        by_round = _round_dirs(runs_root / system)
+        for i in range(1, rounds + 1):
+            rid = f"r{i}"
+            checks += 1
+            dirs = by_round.get(rid, [])
+            if not dirs:
+                missing.append(f"{system}: 第 {i} 轮 run 目录缺失（{rid}，需 {rounds} 轮）")
+                continue
+            for d in dirs:
+                res = runpack.validate(d)
+                for err in res["errors"]:
+                    missing.append(f"{system}/{d.name}: {err}")
+
+    e4 = cfg["e4"]
+    for grp in ("repeat", "crossmodel"):
+        spec = e4[grp]
+        for i in range(1, spec["rounds"] + 1):
+            rid = f"r{i}"
+            d = runs_root / "E4" / grp / rid
+            checks += 1
+            if not d.is_dir():
+                missing.append(f"E4/{grp}/{rid}: run 目录缺失")
+                continue
+            for f in spec["files"]:
+                checks += 1
+                if not (d / f).exists():
+                    missing.append(f"E4/{grp}/{rid}/{f}: 缺失")
+    for tv in e4["perturb"]["dirs"]:
+        d = runs_root / "E4" / "perturb" / tv
+        checks += 1
+        if not d.is_dir():
+            missing.append(f"E4/perturb/{tv}: run 目录缺失")
+            continue
+        for f in e4["perturb"]["files"]:
+            checks += 1
+            if not (d / f).exists():
+                missing.append(f"E4/perturb/{tv}/{f}: 缺失")
+
+    for cond, role in cfg["qa_conditions"].items():
+        checks += 1
+        cond_dir = runs_root / "qa" / cond
+        answers = list(cond_dir.rglob("answers.csv")) if cond_dir.is_dir() else []
+        if not answers:
+            missing.append(f"qa/{cond}: answers.csv 缺失（布局 {cond}/{role}/<run_id>/）")
+
+    for name in cfg["indexes"]:
+        checks += 1
+        if not (indexes_root / name).exists():
+            missing.append(f"索引 {name}: 缺失（{indexes_root}）")
+    for layer in cfg["gold_packets"]:
+        checks += 1
+        if not (gold_root / "packets" / f"{layer}.csv").exists():
+            missing.append(f"gold packets/{layer}.csv: 缺失（{gold_root}）")
+    for ch in cfg["panel_chapters"]:
+        checks += 1
+        if not (gold_root / "panels" / f"panels-ch{ch}.csv").exists():
+            missing.append(f"gold panels/panels-ch{ch}.csv: 缺失（{gold_root}）")
+    return missing, checks
+
+
+def _check_0c(cfg: dict, scores_root: Path) -> tuple[list[str], int]:
+    missing: list[str] = []
+    checks = 0
+    for f in cfg["files"]:
+        checks += 1
+        if not (scores_root / cfg["version"] / f).exists():
+            missing.append(f"scores/{cfg['version']}/{f}: 缺失")
+    return missing, checks
+
+
+def check(phase: str, runs_root=None, scores_root=None, indexes_root=None,
+          gold_root=None) -> dict:
+    """phase ∈ {"0b", "0c"}；返回 {"ok", "missing", "present_count"}。"""
+    manifest = _load()
+    if phase == "0b":
+        missing, checks = _check_0b(manifest["0b"], Path(runs_root),
+                                    Path(indexes_root), Path(gold_root))
+    elif phase == "0c":
+        missing, checks = _check_0c(manifest["0c"], Path(scores_root))
+    else:
+        raise ValueError(f"未知阶段：{phase}")
+    return {"ok": not missing, "missing": missing, "present_count": checks - len(missing)}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Phase 0b/0c 完备性检查（编排门槛）")
+    ap.add_argument("--phase", required=True, choices=["0b", "0c"])
+    ap.add_argument("--runs", default="experiments/runs")
+    ap.add_argument("--scores", default="experiments/scores")
+    ap.add_argument("--indexes", default="experiments/.work/index")
+    ap.add_argument("--gold", default="experiments/gold")
+    args = ap.parse_args()
+    res = check(args.phase, runs_root=args.runs, scores_root=args.scores,
+                indexes_root=args.indexes, gold_root=args.gold)
+    for m in res["missing"]:
+        print(f"MISSING {m}")
+    print(f"phase {args.phase}: ok={res['ok']} "
+          f"present={res['present_count']} missing={len(res['missing'])}")
+    raise SystemExit(0 if res["ok"] else 1)
+
+
+if __name__ == "__main__":
+    main()
