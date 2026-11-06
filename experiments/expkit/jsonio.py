@@ -34,6 +34,32 @@ def extract_json_array(text: str) -> list:
     raise ValueError(f"输出中无 JSON 数组：{text[:200]!r}")
 
 
+def extract_json_object(text: str) -> dict:
+    """从模型输出提取首个 JSON 对象：优先 ```json 围栏内容，其次首个平衡 { } 段。
+
+    算法与 scoring/judges.extract_json 相同（围栏整体取用后做 brace 深度扫描，
+    非贪婪围栏不会在嵌套内层 } 截断）；expkit 不得 import scoring/runners，
+    故此处独立实现。括号扫描不感知字符串内的 { }；JSON 损坏抛
+    json.JSONDecodeError（ValueError 子类）。
+    """
+    s = str(text).strip()
+    m = re.search(r"```(?:json)?\s*(.+?)\s*```", s, re.S)
+    if m:
+        s = m.group(1)
+    start = s.find("{")
+    if start < 0:
+        raise ValueError("输出无 JSON 对象")
+    depth = 0
+    for i in range(start, len(s)):
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(s[start:i + 1])
+    raise ValueError("JSON 对象未闭合")
+
+
 class Timer:
     """墙钟计时上下文（with Timer() as t: ... t.seconds）；无 runner 依赖。"""
 
