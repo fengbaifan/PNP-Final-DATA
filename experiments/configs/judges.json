@@ -1,0 +1,9 @@
+{
+  "comment": "裁判层配置：DeepEval 版本钉死（spec §7）；judges 为 models.json 角色名列表。占位=deepseek（2026-11-06 用户决定），终评前切换目标模型（双裁判应异源）。pytest_plugin_disabled：deepeval 随装 pytest 插件在会话尾部打印 teardown 输出，addopts 已追加 -p no:deepeval 隔离（库导入不受影响）；随装的 pytest-asyncio 以显式 asyncio_default_fixture_loop_scope 消除弃用告警。",
+  "deepeval_version": "4.3.3",
+  "judges": ["judge_a", "judge_b"],
+  "temperature": 0.0,
+  "thresholds": {"calibration_agreement": 0.85, "faithfulness": 0.5, "geval": 0.5},
+  "dispute_score_gap": 0.5,
+  "pinned_at": "2026-11-06"
+}

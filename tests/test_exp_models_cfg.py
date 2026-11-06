@@ -13,7 +13,9 @@ PYPROJECT = ROOT / "pyproject.toml"
 def test_models_cfg_schema():
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     roles = cfg["roles"]
-    for role in ("b01_main", "index_cheap", "match_assist", "embed_unified"):
+    for role in ("b01_main", "index_cheap", "match_assist", "embed_unified",
+                 "judge_a", "judge_b", "answer_open", "answer_closed",
+                 "rerank_unified"):
         entry = roles[role]
         assert entry["provider"] and entry["model"] and entry["base_url"]
         assert entry["api_key_env"]
@@ -22,9 +24,35 @@ def test_models_cfg_schema():
     assert cfg["fill_at_freeze"]
 
 
+def test_models_cfg_qa_judge_roles():
+    # 2026-11-06 用户决定：装置期一律 deepseek 占位，models.json roles 为唯一切换点
+    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    roles = cfg["roles"]
+    for role in ("judge_a", "judge_b", "answer_open", "answer_closed"):
+        entry = roles[role]
+        assert entry["provider"] and entry["model"] and entry["base_url"]
+        assert entry["api_key_env"]
+        assert set(entry["prices"]) == {"in_per_1m", "out_per_1m"}
+    rr = roles["rerank_unified"]
+    assert rr["base_url"].startswith("http://localhost:")
+    assert rr["prices"] == {"in_per_1m": 0.0, "out_per_1m": 0.0}
+
+
+def test_judges_cfg_schema():
+    cfg = json.loads(Path("experiments/configs/judges.json").read_text(encoding="utf-8"))
+    assert cfg["deepeval_version"] and not cfg["deepeval_version"].startswith("FILL")
+    assert cfg["judges"] == ["judge_a", "judge_b"]
+    assert cfg["temperature"] == 0.0
+    assert cfg["thresholds"]["calibration_agreement"] == 0.85
+    assert cfg["thresholds"]["faithfulness"] == 0.5
+    assert cfg["dispute_score_gap"] == 0.5
+
+
 def test_fill_at_freeze_entries_frozen():
     # 2026-11-05 冻结：chat 统一 deepseek-flash（¥/1M in/out=2/8）；
-    # embed_unified=bge-m3 本机服务（免计费，0.0 即真实价）
+    # embed_unified=bge-m3 本机服务（免计费，0.0 即真实价）。
+    # 2026-11-06 计划 3 增补：judge/answer 四角色占位同价（切换点=roles，
+    # 终评前用户确认目标矩阵后仅改本文件并重冻结）
     frozen = {
         "roles.b01_main.model": "deepseek-flash",
         "roles.b01_main.prices.in_per_1m": 2.0,
@@ -32,6 +60,18 @@ def test_fill_at_freeze_entries_frozen():
         "roles.embed_unified.model": "bge-m3",
         "roles.embed_unified.prices.in_per_1m": 0.0,
         "roles.embed_unified.prices.out_per_1m": 0.0,
+        "roles.judge_a.model": "deepseek-flash",
+        "roles.judge_a.prices.in_per_1m": 2.0,
+        "roles.judge_a.prices.out_per_1m": 8.0,
+        "roles.judge_b.model": "deepseek-flash",
+        "roles.judge_b.prices.in_per_1m": 2.0,
+        "roles.judge_b.prices.out_per_1m": 8.0,
+        "roles.answer_open.model": "deepseek-flash",
+        "roles.answer_open.prices.in_per_1m": 2.0,
+        "roles.answer_open.prices.out_per_1m": 8.0,
+        "roles.answer_closed.model": "deepseek-flash",
+        "roles.answer_closed.prices.in_per_1m": 2.0,
+        "roles.answer_closed.prices.out_per_1m": 8.0,
     }
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     assert set(cfg["fill_at_freeze"]) == set(frozen)   # 冻结范围不变，防悄悄增删

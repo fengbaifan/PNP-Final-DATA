@@ -20,13 +20,18 @@ research = [
   "pdfplumber>=0.11",
   "requests>=2.31",
 ]
-experiments = ["requests>=2.31"]
+experiments = ["requests>=2.31", "numpy>=1.26"]
 # FILL_PIN 已回填：graphrag 3.3.0（Task 9）、lightrag-hku 1.5.7（Task 10，本机 pip 安装实录）
 frameworks = ["graphrag==3.3.0", "lightrag-hku==1.5.7"]
+# judge extra（计划 3 Task 1）：deepeval 4.3.3（2026-11-06 实测安装，Python 3.13 可用）
+judge = ["deepeval==4.3.3"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -p no:deepeval"
+# deepeval 随装的 pytest 插件会打印 teardown 输出，上面以 -p no:deepeval 隔离；
+# 随装的 pytest-asyncio 在 loop scope 未显式设置时报弃用告警，按其建议显式设置。
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.setuptools]
 # 本项目不是 Python 库（脚本经 sys.path/命名空间导入），禁止 flat-layout 自动发现，
