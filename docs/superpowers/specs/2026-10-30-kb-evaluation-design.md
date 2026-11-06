@@ -249,3 +249,5 @@ experiments/
 | 2026-10-30 | 执行原则：一切可自动化环节先真实完成再人工审定；系统运行金标无关、Phase 0 一次冻结，审定后仅重跑评分层（最小人工返工） |
 | 2026-10-30 | 加入 GraphRAG/LightRAG 双重对照：E1 作 B2/B3 现成图索引基线（指标适配见 §5.1），E3 作 C5/C6 检索条件（统一作答层，原生模式附参照行）；索引产物两处复用 |
 | 2026-11-06 | B2 产物边界定为 finalize_graph 产物：graphrag 3.3.0 社区报告步骤硬编码 pydantic response_format，litellm 无条件转 json_schema(strict) 型请求参数（enable_json_schema_validation 只管响应侧校验），DeepSeek 400 拒绝且配置/CLI 无规避开关；社区报告不在 B2 计分口径内，运行器对全部 ERROR 可归因社区报告链的索引失败受控容忍并双披露（index.log 标记行 + cost note），真实重跑冒烟 25 实体/40 关系、errors=[]（详见 experiments/runners/smoke.md 修复记录） |
+| 2026-11-06 | 装置期裁判（judge_a/judge_b）与作答（answer_open/answer_closed）、起草角色一律 deepseek 占位；models.json roles 为唯一模型切换点，代码不硬编码模型名；终评模型矩阵（裁判目标含 GPT，双裁判异源）在 Phase 0b 冻结时经用户确认后切换。实测 DeepEval 4.3.3 自定义模型契约为 `.generate(prompt, schema=Model)`（26 调用点核对），与 §7.2 设想一致，无版本出入；GEval 全部 async_mode=False（同步路径） |
+| 2026-11-06 | E3 C2/C4 重排用本机 vLLM bge-reranker（:8001，bge-reranker-v2-m3）：embed top-20 → rerank top-5；服务不可用自动降级 embed 序并在 contexts meta 与产物显式披露（`rerank: "skipped(…)"`），降级路径已实测（smoke-qa.md），不静默、不阻塞其余条件 |
