@@ -407,6 +407,7 @@ def main() -> None:
                     help="索引工作目录（默认 experiments/.work/b2/<run_id>，"
                          "gitignored：框架产物大，不入库）")
     args = ap.parse_args()
+    common.verify_inputs_manifest()    # CLI 预检：输入漂移显式失败（终审 Issue 6）
     models = llm.load_models(_MODELS_CFG)
     chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, out_root=Path(args.out_root),

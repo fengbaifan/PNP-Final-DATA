@@ -108,8 +108,9 @@ def main() -> None:
     ap.add_argument("--out-root", default="experiments/runs",
                     help="runs 根目录（cwd 相对路径）")
     args = ap.parse_args()
+    common.verify_inputs_manifest()    # CLI 预检：输入漂移显式失败（终审 Issue 6）
     models = llm.load_models(_MODELS_CFG)
-    client = llm.client_for_role(models, "b01_main")          # FILL_FREEZE 下照常构造，真实调用在冒烟任务
+    client = llm.client_for_role(models, "b01_main")          # 模型已冻结（2f3b85eb）；构造时自动装载 .env 密钥
     run_dir = run(chapter_text=common.load_chapter_text(args.chapter), client=client,
                   out_root=Path(args.out_root), run_id=args.run_id)
     print(f"B0 done: chapter {args.chapter} run {args.run_id} -> {run_dir}")

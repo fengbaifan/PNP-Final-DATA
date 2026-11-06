@@ -179,8 +179,9 @@ def main() -> None:
     ap.add_argument("--chunk-chars", type=int, default=3000,
                     help="分块字符窗大小（默认 3000，纯字符窗无语义感知）")
     args = ap.parse_args()
+    common.verify_inputs_manifest()    # CLI 预检：输入漂移显式失败（终审 Issue 6）
     models = llm.load_models(_MODELS_CFG)
-    client = llm.client_for_role(models, "b01_main")          # FILL_FREEZE 下照常构造，真实调用在冒烟任务
+    client = llm.client_for_role(models, "b01_main")          # 模型已冻结（2f3b85eb）；构造时自动装载 .env 密钥
     chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, client=client,
                   out_root=Path(args.out_root), run_id=args.run_id,

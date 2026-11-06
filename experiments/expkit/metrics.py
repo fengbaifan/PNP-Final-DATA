@@ -52,7 +52,8 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
     方向反转两级都不计 TP；dir 缺省按 "->" 处理（系统省略方向视为正向）。
     谓词错配在严格级计 fp+fn（与实体部分 type_errors 单列的口径不同，论文两表
     并读时注意）。同端点对多条系统关系可能对同一条金标重复计数，v1 已知
-    限制，计划 2 接线时如需逐条配对再改。"""
+    限制，守卫不改；同端点对拆键决策（键加谓词维度或裁决合并）留待计划 3/4
+    在真实审定金标首次流经评分时裁定（基础层计划接线备注⑤）。"""
     compat_classes = compat_classes or set()
 
     def _prf(tp: int) -> dict:

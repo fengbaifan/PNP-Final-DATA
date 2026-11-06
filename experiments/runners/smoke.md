@@ -10,14 +10,14 @@
 
 - 密钥：`experiments/configs/.env`（DEEPSEEK_API_KEY、EMB_API_KEY）。本次复验
   `envload.load_local_env()` 返回装载 `['EMB_API_KEY', 'DEEPSEEK_API_KEY']`，
-  ChatClient 构造前自动装载已接线（提交 5ffbc93e：构造与 check_models 前
+  ChatClient 构造前自动装载已接线（提交 822fab91：构造与 check_models 前
   load_local_env，setdefault 语义，真实环境变量优先）。全程未 export、未打印密钥值。
 - chat 端点：DeepSeek `https://api.deepseek.com/v1`；/v1/models 200，
-  `deepseek-flash`（DeepSeek-V4.1-Flash）在列。价格已冻结（提交 2f3b85eb）：
+  `deepseek-flash`（DeepSeek-V4.1-Flash）在列。价格已冻结（提交 47807cbd）：
   ¥/1M tokens in/out = 2/8；cost 行 usd 字段即按该价格计的计价数。
 - embedding 端点：本机 vLLM `http://localhost:8000/v1`，bge-m3，1024 维，
   max_model_len 8192，免计费。本次复验探针 200、dim=1024。
-- send_dimensions=false 修复（提交 5ffbc93e）：vLLM 对 bge-m3 拒绝 dimensions
+- send_dimensions=false 修复（提交 822fab91）：vLLM 对 bge-m3 拒绝 dimensions
   参数（非 Matryoshka），B3 已改为不传；models.json `embed_unified.send_dimensions=false`。
 - 框架版本（importlib.metadata 核实）：graphrag 3.3.0、lightrag-hku 1.5.7；Python 3.13.3。
 - 离线测试基线：131 passed（冒烟后已复跑确认，见文末）。
@@ -127,7 +127,7 @@
 
 证实（可直跑）：
 
-1. envload 自动装载（5ffbc93e）全程有效：四个真实调用步骤均未手动 export 密钥。
+1. envload 自动装载（822fab91）全程有效：四个真实调用步骤均未手动 export 密钥。
 2. deepseek-flash 端点稳定；B0/B1 提示→JSON 解析→runs 布局→runpack 校验
    （errors=[]）全链路通过；B0 空结果重试路径未触发（一次成功）。
 3. matching 单次调用路径（双侧 ≤200）、id/match_type/confidence 校验、
@@ -165,6 +165,19 @@
 
 - `python -m pytest tests/test_exp_*.py -q`：**131 passed**（与冒烟前基线一致，
   冒烟未改任何 runner/expkit 代码，仅新增本记录文件）。
+
+## 终审补充核对（计划 2 整计划终审，2026-11-06）
+
+Task 12 实现注记要求的重复端点对真实核对（离线、零 API）：
+
+- 真实金标 `04-knowledge/tables/relations.csv`（2,641 行）：全量 **126 组**重复
+  端点对（4.8%）；**formal 子集（2,589 行）= 121 组（4.7%）**——与基础层接线
+  备注的原读数 121 组完全一致（原口径为 formal-only），量级呼应成立。
+- 冒烟产物：B0 39 行 3 组、B1 17 行 0 组、B2-tol 40 行 0 组、B3 19 行 0 组
+  （B0 朴素一次成型无去重故有少量重复；两阶段/框架基线天然去重）。
+- 结论：匹配协议的重复端点裁决预备（scan_duplicate_endpoints）就位，真实
+  量级已锚定；分组不裁定合并/拆键，裁决属 Phase 1a（口径见 ANALYSIS-PLAN
+  分母节"决策悬置"条）。
 
 ## 修复记录：B2 受控容忍社区报告失败（2026-11-06，计划 2 遗留问题）
 

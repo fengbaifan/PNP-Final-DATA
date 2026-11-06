@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from experiments.runners import common
 
 
@@ -40,3 +42,17 @@ def test_slugify():
     assert common.slugify("A. D. Gabbiani") == "a-d-gabbiani"
     assert common.slugify("《赞助人与画家》") == "赞助人与画家"
     assert common.slugify("  ") == "entity"             # 兜底非空
+
+
+def test_verify_inputs_manifest_clean_passes(monkeypatch):
+    from experiments.expkit import inputs
+    monkeypatch.setattr(inputs, "verify_manifest", lambda manifest, base=None: [])
+    common.verify_inputs_manifest()                     # 干净：不抛
+
+
+def test_verify_inputs_manifest_drift_raises(monkeypatch):
+    from experiments.expkit import inputs
+    monkeypatch.setattr(inputs, "verify_manifest",
+                        lambda manifest, base=None: ["07_CHP-7.md: sha256 mismatch"])
+    with pytest.raises(SystemExit, match="sha256 mismatch"):
+        common.verify_inputs_manifest()

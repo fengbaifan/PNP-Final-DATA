@@ -10,8 +10,9 @@
    - S−ContextRules：使用 9 类词表但去掉 taxonomy-registry.md 的语境边界规则
      （REV-016/036 等），按字面类型分类。
 3. 产出：写 experiments/runs/<S-系统名>/<run_id>/（S-Full / S-S3 / S-NoEvidence /
-   S-ContextRules），布局与 B0–B3 一致（entities/relations/qualifiers/cost.jsonl
-   必备；evidence.csv 除 S-NoEvidence 外应提供——缺失 validate 仅记 warning，
+   S-ContextRules），布局与 B0–B3 一致（entities/relations/cost.jsonl 必备；
+   qualifiers 非空时写文件、空不写（write_run_dir 布局约定，validate 放行）；
+   evidence.csv 除 S-NoEvidence 外应提供——缺失 validate 仅记 warning，
    不阻断打包）。实体 id 用 KU 路径形式（units/<type>/<slug>）；direction 按谓词
    受控语义（同 goldadapt 派生口径，对称谓词按原文语义判断并记录）。
 4. 成本：每阶段一行 cost.jsonl（tokens 按代理上下文用量如实估算，usd 按
