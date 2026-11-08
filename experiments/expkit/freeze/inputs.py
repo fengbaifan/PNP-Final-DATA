@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 TABLES_DIR = REPO_ROOT / "04-knowledge" / "tables"
 MARKDOWN_DIR = REPO_ROOT / "02-sources" / "02-Markdown"
 

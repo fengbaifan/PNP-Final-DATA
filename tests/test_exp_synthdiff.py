@@ -2,9 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from experiments.expkit import synthdiff as sd
-
-
+from experiments.expkit.synth import synthdiff as sd
 def test_diff_audit_merged_and_disputes(tmp_path):
     for tag, verdict in (("a", "accept"), ("b", "reject")):
         (tmp_path / f"{tag}.csv").write_text(

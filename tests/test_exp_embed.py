@@ -1,7 +1,6 @@
 import pytest
 
-from experiments.expkit import embed
-
+from experiments.expkit.runtime import embed
 EMB_CFG = {"provider": "baai", "base_url": "http://localhost:8000/v1",
            "api_key_env": "EMB_API_KEY", "model": "bge-m3",
            "send_dimensions": False,

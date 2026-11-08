@@ -1,9 +1,7 @@
 import pytest
 import requests
 
-from experiments.expkit import llm
-
-
+from experiments.expkit.runtime import llm
 class FakeTransport:
     def __init__(self, responses):
         self.responses = list(responses)

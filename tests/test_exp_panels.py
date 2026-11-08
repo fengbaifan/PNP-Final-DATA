@@ -1,6 +1,4 @@
-from experiments.expkit import panels
-
-
+from experiments.expkit.synth import panels
 def test_select_panel_prefers_contiguous_reviewed(tmp_path):
     import csv
     f = tmp_path / "cov.csv"

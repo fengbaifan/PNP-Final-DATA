@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from experiments.expkit import jsonio, llm
+from experiments.expkit.runtime import jsonio, llm
 from experiments.runners import common
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"

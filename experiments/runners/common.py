@@ -11,9 +11,8 @@ import os
 import re
 from pathlib import Path
 
-from experiments.expkit import envload, inputs
-
-
+from experiments.expkit.runtime import envload
+from experiments.expkit.freeze import inputs
 def check_models(models_cfg: dict, roles: tuple[str, ...],
                  system: str) -> dict[str, dict]:
     """框架索引前的模型配置守卫（B2/B3 共用），返回 {role: 角色配置}。

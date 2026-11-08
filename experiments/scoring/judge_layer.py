@@ -84,11 +84,12 @@ class JudgeRuntime:
     def build(cls, name: str, models_path="experiments/configs/models.json",
               resolver=None):
         """真实路径：models.json 角色 → ChatClient → JudgeLLM → 全套指标。"""
-        from experiments.expkit import inputs, llm
+        from experiments.expkit.freeze import inputs
+        from experiments.expkit.runtime import llm
         models = llm.load_models(models_path)
         client = llm.client_for_role(models, name)
         if resolver is None:
-            from experiments.expkit import spans
+            from experiments.expkit.analysis import spans
             resolver = spans.make_resolver(inputs.REPO_ROOT)
         return cls(name=name, chat_client=client, evidence_resolver=resolver)
 
@@ -133,7 +134,7 @@ def score_e1(runs_root, systems: list[str], metric, resolver, out_dir) -> list[d
     - 输出/续写 evidence-support.csv（system/n/rate/wilson_lo/wilson_hi/note，
       已有系统的行被同系统新结果替换，跨调用按系统累积）。
     """
-    from experiments.expkit.stats import wilson_ci
+    from experiments.expkit.analysis.stats import wilson_ci
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -351,8 +352,7 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
 def main() -> None:
     import argparse
 
-    from experiments.expkit import inputs
-
+    from experiments.expkit.freeze import inputs
     ap = argparse.ArgumentParser(description="E3 裁判评分（多跳 GEval/限定/忠实/引证+双裁判）")
     ap.add_argument("--answers", required=True, help="<run>/answers.csv（带 condition 列）")
     ap.add_argument("--contexts", help="<run>/contexts.jsonl")

@@ -1,5 +1,4 @@
-from experiments.expkit import goldadapt
-
+from experiments.expkit.match import goldadapt
 TABLE = {"created_by": (["work"], ["person"]),
          "advised": (["person"], ["person"])}
 

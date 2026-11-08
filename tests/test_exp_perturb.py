@@ -1,5 +1,4 @@
-from experiments.expkit import perturb
-
+from experiments.expkit.stability import perturb
 BASE = ("The Cardinal Barberini commissioned three paintings.\n"
         "Guercino arrived in Rome in 1621.\n\n"
         "His patron died soon after [1]. The workshop continued.\n")

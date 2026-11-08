@@ -1,9 +1,7 @@
 import numpy as np
 import pytest
 
-from experiments.expkit import retrieval
-
-
+from experiments.expkit.qa import retrieval
 class FakeEmbed:
     """确定性假 embedding：文本首字符的码点决定方向。"""
     def embed(self, texts):

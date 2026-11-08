@@ -6,8 +6,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from experiments.expkit import inputs
-
+from experiments.expkit.freeze import inputs
 FROZEN_TABLES = [
     "relations.csv", "alignment.csv", "mentions.csv", "book-statements.jsonl",
     "entity-candidates.csv", "ku-manifest.csv", "enrichment.jsonl",

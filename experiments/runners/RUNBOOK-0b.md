@@ -11,13 +11,13 @@
    e4_cross 异源、answer_open/answer_closed、b01_main/index_cheap/match_assist；
    同步改 prices 并重冻结 fill_at_freeze（每 chat 角色 3 条）。
 2. main 打 `exp-v1.0` tag（实验输入冻结基线）。
-3. `python -m experiments.expkit.cli_freeze` 复验 inputs-manifest（哈希一致）。
+3. `python -m experiments.expkit.freeze.cli_freeze` 复验 inputs-manifest（哈希一致）。
 
 ## 2 金标合成链（gold_synth_a/b 双模型独立）
 
 ```bash
 # packets（已有）→ panels 包（每章 20 段）
-python -m experiments.expkit.panel_packets --tables 04-knowledge/tables \
+python -m experiments.expkit.synth.panel_packets --tables 04-knowledge/tables \
     --coverage 04-knowledge/tables/s2-coverage.csv --chapters 7,15 \
     --out experiments/gold/panels
 # preannotate ×2 角色 ×五审计层 + 两章 panels（fill_audit / extract_panels，
@@ -59,7 +59,7 @@ python -m experiments.expkit.panel_packets --tables 04-knowledge/tables \
 
 ## 7 收口
 
-1. `python -m experiments.expkit.phase0 --phase 0b` 全绿（退出码 0）。
+1. `python -m experiments.expkit.gate.phase0 --phase 0b` 全绿（退出码 0）。
 2. `runs/` 冻结：此后任何重跑用新 run_id、旧目录不改。
 3. 成本台账汇总：作答/检索（runs 下 cost.jsonl）、裁判（scores 下
    judge-cost.jsonl）、构建（preanno + 框架 usage.json 单列）三口径分列，

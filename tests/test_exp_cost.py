@@ -1,5 +1,4 @@
-from experiments.expkit import cost
-
+from experiments.expkit.runtime import cost
 LOGS = [
     {"system": "S-Full", "run_id": "r1", "stage": "S2", "tokens_in": 100, "tokens_out": 50,
      "calls": 3, "usd": 0.10, "seconds": 60},

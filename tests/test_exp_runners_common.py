@@ -45,13 +45,13 @@ def test_slugify():
 
 
 def test_verify_inputs_manifest_clean_passes(monkeypatch):
-    from experiments.expkit import inputs
+    from experiments.expkit.freeze import inputs
     monkeypatch.setattr(inputs, "verify_manifest", lambda manifest, base=None: [])
     common.verify_inputs_manifest()                     # 干净：不抛
 
 
 def test_verify_inputs_manifest_drift_raises(monkeypatch):
-    from experiments.expkit import inputs
+    from experiments.expkit.freeze import inputs
     monkeypatch.setattr(inputs, "verify_manifest",
                         lambda manifest, base=None: ["07_CHP-7.md: sha256 mismatch"])
     with pytest.raises(SystemExit, match="sha256 mismatch"):

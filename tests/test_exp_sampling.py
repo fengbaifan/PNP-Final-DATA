@@ -1,8 +1,6 @@
 import pytest
 
-from experiments.expkit import sampling
-
-
+from experiments.expkit.audit import sampling
 ROWS = ([{"id": f"r{i}", "chapter": "7", "kind": "a"} for i in range(30)]
         + [{"id": f"r{i}", "chapter": "15", "kind": "b"} for i in range(30, 50)])
 

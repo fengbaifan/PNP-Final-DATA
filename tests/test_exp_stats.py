@@ -1,8 +1,6 @@
 import pytest
 
-from experiments.expkit import stats
-
-
+from experiments.expkit.analysis import stats
 def test_wilson_known_value():
     lo, hi = stats.wilson_ci(8, 10)
     # 已知值（z=1.96, p̂=0.8, n=10）：约 (0.490, 0.943)

@@ -1,8 +1,6 @@
 import json
 
-from experiments.expkit import inputs
-
-
+from experiments.expkit.freeze import inputs
 def test_read_csv_strips_bom(tmp_path):
     f = tmp_path / "t.csv"
     f.write_bytes("﻿id,name\n1,a\n".encode("utf-8"))

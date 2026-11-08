@@ -19,9 +19,8 @@ import re
 import time
 from pathlib import Path
 
-from experiments.expkit import jsonio
-
-CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+from experiments.expkit.runtime import jsonio
+CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 PROMPTS = CONFIGS / "prompts" / "preannotate"
 
 EXTRACT_COLUMNS = {

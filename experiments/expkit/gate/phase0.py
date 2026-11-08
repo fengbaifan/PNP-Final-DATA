@@ -15,9 +15,8 @@ import argparse
 import json
 from pathlib import Path
 
-from experiments.expkit import runpack
-
-MANIFEST = Path(__file__).resolve().parents[1] / "configs" / "phase0-manifest.json"
+from experiments.expkit.gate import runpack
+MANIFEST = Path(__file__).resolve().parents[2] / "configs" / "phase0-manifest.json"
 
 
 def _load() -> dict:

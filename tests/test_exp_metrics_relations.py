@@ -1,5 +1,4 @@
-from experiments.expkit import metrics
-
+from experiments.expkit.analysis import metrics
 # 映射：gold_id -> sys_id（来自匹配协议产物）
 G2S = {"g-p1": "s-p1", "g-w1": "s-w1", "g-w2": "s-w2"}
 GOLD_REL = [
@@ -59,7 +58,7 @@ def test_duplicate_gold_endpoint_guard_and_unmapped_fn():
 
 
 def test_score_relations_predicate_split_key():
-    from experiments.expkit import metrics
+    from experiments.expkit.analysis import metrics
     g2s = {"g1": "s1", "g2": "s2"}
     gold = [{"id": "a", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "->"},
             {"id": "b", "subj": "g1", "obj": "g2", "pred": "taught_by", "dir": "->"},
@@ -74,7 +73,7 @@ def test_score_relations_predicate_split_key():
 
 
 def test_score_relations_no_more_duplicate_guard_raise():
-    from experiments.expkit import metrics
+    from experiments.expkit.analysis import metrics
     gold = [{"id": "a", "subj": "g", "obj": "h", "pred": "cites", "dir": "->"},
             {"id": "b", "subj": "g", "obj": "h", "pred": "cites", "dir": "<-"}]
     metrics.score_relations(gold, [], {})  # 同端点对异方向不 raise（旧守卫会炸）

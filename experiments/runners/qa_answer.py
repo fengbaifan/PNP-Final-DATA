@@ -14,8 +14,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from experiments.expkit import jsonio
-
+from experiments.expkit.runtime import jsonio
 CONDITIONS = ("C1", "C2", "C3", "C4", "C5", "C6")
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "qa_answer.md"
 
@@ -143,7 +142,7 @@ def run(questions: list[dict], condition: str, deps: Deps, out_root,
 
 def _npz_retriever(index_path, embed_client, rerank_client,
                    k_embed: int = 20, k_final: int = 5):
-    from experiments.expkit import retrieval
+    from experiments.expkit.qa import retrieval
     idx = retrieval.VectorIndex.load(index_path)
 
     def retriever(query):
@@ -155,7 +154,9 @@ def _npz_retriever(index_path, embed_client, rerank_client,
 def main() -> None:
     import argparse
 
-    from experiments.expkit import embed as embed_mod, inputs, llm, qa_gen  # noqa: F401
+    from experiments.expkit.runtime import embed as embed_mod, llm  # noqa: F401
+    from experiments.expkit.freeze import inputs  # noqa: F401
+    from experiments.expkit.qa import qa_gen  # noqa: F401
     ap = argparse.ArgumentParser(description="C1–C6 统一作答层运行器")
     ap.add_argument("--qa", required=True, help="qa.jsonl 路径")
     ap.add_argument("--condition", required=True, choices=CONDITIONS)

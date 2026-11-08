@@ -37,7 +37,7 @@ import shutil
 from functools import partial
 from pathlib import Path
 
-from experiments.expkit import jsonio, llm
+from experiments.expkit.runtime import jsonio, llm
 from experiments.runners import common
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"

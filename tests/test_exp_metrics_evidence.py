@@ -1,6 +1,4 @@
-from experiments.expkit import metrics
-
-
+from experiments.expkit.analysis import metrics
 SPANS = {("f.md", "L1-2"): "Guercino painted the altarpiece.",
          ("f.md", "L3"): "Clement XI commissioned the medallion."}
 

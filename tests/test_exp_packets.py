@@ -3,9 +3,7 @@ import json
 
 import pytest
 
-from experiments.expkit import packets
-
-
+from experiments.expkit.audit import packets
 def test_build_packets_writes_one_csv_per_layer(tmp_path):
     tables = tmp_path / "tables"; tables.mkdir()
     (tables / "relations.csv").write_text(

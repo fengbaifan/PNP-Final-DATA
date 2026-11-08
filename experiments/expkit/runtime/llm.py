@@ -12,9 +12,7 @@ from pathlib import Path
 
 import requests
 
-from experiments.expkit import envload
-
-
+from experiments.expkit.runtime import envload
 class LLMError(RuntimeError):
     pass
 

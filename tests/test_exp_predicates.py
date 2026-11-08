@@ -1,7 +1,6 @@
 import yaml
 
-from experiments.expkit import predicates
-
+from experiments.expkit.match import predicates
 YML = """
 version: 1
 domain_range:

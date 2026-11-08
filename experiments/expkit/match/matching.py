@@ -23,9 +23,8 @@ import csv
 import math
 from pathlib import Path
 
-from experiments.expkit import jsonio
-
-_PROMPT_PATH = (Path(__file__).resolve().parents[1] / "configs" / "prompts"
+from experiments.expkit.runtime import jsonio
+_PROMPT_PATH = (Path(__file__).resolve().parents[2] / "configs" / "prompts"
                 / "matching.md")
 
 #: 单侧全量注入上限（双侧 ≤ 此值时单次调用；分批复用同一预算约束合计注入量）

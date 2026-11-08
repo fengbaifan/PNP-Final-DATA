@@ -15,9 +15,9 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from experiments.expkit import cost, inputs, metrics, reportgen, spans
-
-
+from experiments.expkit.runtime import cost
+from experiments.expkit.freeze import inputs
+from experiments.expkit.analysis import metrics, reportgen, spans
 def _read_csv(path: Path) -> list[dict]:
     return inputs.read_csv_rows(path) if path.exists() else []
 

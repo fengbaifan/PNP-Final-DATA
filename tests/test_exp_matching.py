@@ -3,9 +3,7 @@ import json
 
 import pytest
 
-from experiments.expkit import matching
-
-
+from experiments.expkit.match import matching
 class FakeClient:
     def __init__(self, content):
         self.content = content

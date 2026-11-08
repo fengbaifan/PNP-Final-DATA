@@ -9,9 +9,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from experiments.expkit import inputs
-from experiments.expkit import panels
-
+from experiments.expkit.freeze import inputs
+from experiments.expkit.synth import panels
 GUIDE = "01-domain/taxonomy-registry.md"   # G-ENT 类型边界指南（spec §4.1 裁决依据）
 
 

@@ -2,9 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from experiments.expkit import preannotate as pa
-
-
+from experiments.expkit.synth import preannotate as pa
 class FakeClient:
     def __init__(self, replies):
         self.replies = list(replies); self.calls = []

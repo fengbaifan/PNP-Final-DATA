@@ -55,6 +55,6 @@ agreement < 0.85（judges.json 门槛）→ 改 rubric 或换裁判模型（spec
 ## 6 草表与收口
 
 - `reportgen.render_e3 / render_e4` 产草表（scores/v0 下）。
-- `python -m experiments.expkit.phase0 --phase 0c` 全绿（退出码 0）。
+- `python -m experiments.expkit.gate.phase0 --phase 0c` 全绿（退出码 0）。
 - 汇总本阶段装置异常与降级记录（rerank 降级、span 越界计数、枚举 invalid
   计数、disputes 规模），交 1a 排期参考；数字不进论文。

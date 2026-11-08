@@ -10,8 +10,8 @@ import hashlib
 import json
 from pathlib import Path
 
-from experiments.expkit import inputs, qa
-
+from experiments.expkit.freeze import inputs
+from experiments.expkit.qa import qa
 CONSUMED = ("relations.csv", "ku-manifest.csv", "mentions.csv",
             "entity-candidates.csv")
 

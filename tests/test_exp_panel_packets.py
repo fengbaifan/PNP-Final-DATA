@@ -1,9 +1,7 @@
 import json
 from pathlib import Path
 
-from experiments.expkit import panel_packets as pp
-
-
+from experiments.expkit.synth import panel_packets as pp
 def test_build_panel_packets(tmp_path):
     # 夹具：segments.jsonl 2 段（同章相邻）+ 源 md + s2-coverage 全 reviewed
     tables = tmp_path / "tables"; tables.mkdir()

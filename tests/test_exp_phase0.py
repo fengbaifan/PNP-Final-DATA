@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from experiments.expkit import phase0
+from experiments.expkit.gate import phase0
 
 
 def test_check_0b_missing_reported(tmp_path):

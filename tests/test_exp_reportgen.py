@@ -1,5 +1,5 @@
 def test_render_e3_and_e4():
-    from experiments.expkit import reportgen as rg
+    from experiments.expkit.analysis import reportgen as rg
     judge = {"C3": {"geval_multi": {"n": 35, "mean": 0.8}, "skipped": {"faithfulness": 0}}}
     # rule_summary 键与 qa_rule.score_rows 真实产出对齐（single: n/correct/rate/wilson95）
     md = rg.render_e3(judge_summary=judge, rule_summary={"C3": {"single": {"rate": 0.7}}})

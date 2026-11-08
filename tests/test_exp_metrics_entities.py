@@ -1,6 +1,4 @@
-from experiments.expkit import metrics
-
-
+from experiments.expkit.analysis import metrics
 GOLD = {"g1": {"type": "person"}, "g2": {"type": "work"}, "g3": {"type": "place"}}
 SYS = {"s1": {"type": "person"}, "s2": {"type": "work"}, "s3": {"type": "term"},
        "s4": {"type": "person"}}

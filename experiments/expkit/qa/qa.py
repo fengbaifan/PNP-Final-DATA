@@ -10,9 +10,9 @@ import random
 import unicodedata
 from pathlib import Path
 
-from experiments.expkit.retrieval import ku_display
+from experiments.expkit.qa.retrieval import ku_display
 
-TEMPLATE_PATH = Path(__file__).resolve().parents[1] / "configs" / "qa-templates.json"
+TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "configs" / "qa-templates.json"
 
 QTYPES = {"single", "multi", "qualifier", "unsupported"}
 

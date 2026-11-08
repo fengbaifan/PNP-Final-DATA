@@ -2,9 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from experiments.expkit import calibpack as cp
-
-
+from experiments.expkit.synth import calibpack as cp
 def test_build_pack_quotas_and_schema(tmp_path):
     merged = tmp_path / "merged-G-REL.csv"
     merged.write_text("relation_id,subject_ku_id,predicate,object_ku_id,source_file,"

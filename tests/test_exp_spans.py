@@ -1,6 +1,4 @@
-from experiments.expkit import spans
-
-
+from experiments.expkit.analysis import spans
 def test_normalize_span_variants():
     assert spans.normalize_span("L1-2") == (1, 2)
     assert spans.normalize_span("L295–306") == (295, 306)      # en-dash

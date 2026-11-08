@@ -12,8 +12,8 @@ import json
 import re
 from pathlib import Path
 
-from experiments.expkit import qa, stats
-
+from experiments.expkit.qa import qa
+from experiments.expkit.analysis import stats
 QTYPES = ("single", "multi", "qualifier", "unsupported")
 
 
@@ -116,8 +116,7 @@ def write_outputs(rows: list[dict], condition: str, answer_role: str, out_dir,
 def main() -> None:
     import argparse
 
-    from experiments.expkit import inputs
-
+    from experiments.expkit.freeze import inputs
     ap = argparse.ArgumentParser(description="E3 规则层评分（联金标 + 引用提取）")
     ap.add_argument("--answers", required=True, help="<run>/answers.csv")
     ap.add_argument("--contexts", help="<run>/contexts.jsonl")
@@ -156,7 +155,7 @@ def main() -> None:
                 continue
             rec = json.loads(line)
             contexts[rec["question_id"]] = rec.get("items", [])
-        from experiments.expkit import spans
+        from experiments.expkit.analysis import spans
         resolver = spans.make_resolver(inputs.REPO_ROOT)
 
     out_dir = Path(args.out) / f"{condition}-{answer_role}"

@@ -7,7 +7,7 @@
 - retrieve_c2：embed top-k_embed → rerank top-k_final；rerank 异常降级为 embed
   序并显式返回 skipped 原因（不静默）。
 
-CLI：python -m experiments.expkit.retrieval --mode book|kb --inputs <dir> --out <npz>
+CLI：python -m experiments.expkit.qa.retrieval --mode book|kb --inputs <dir> --out <npz>
 （0b 编排时对全书 markdown 与 exp-v1.0 tables 各建一次，交接见计划 3 备注节）。
 """
 from __future__ import annotations
@@ -17,9 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments.expkit import inputs
-
-
+from experiments.expkit.freeze import inputs
 def chunk_records(source_file: str, text: str, window: int = 1200,
                   overlap: int = 150) -> list[dict]:
     lines = text.splitlines()
@@ -161,7 +159,7 @@ def build_kb_index(tables_dir: Path, out_path: Path, embed_client) -> VectorInde
 def main() -> None:
     import argparse
 
-    from experiments.expkit import embed as embed_mod, llm as llm_mod
+    from experiments.expkit.runtime import embed as embed_mod, llm as llm_mod
     ap = argparse.ArgumentParser(description="构建 C2/C3 检索索引（.npz，.work 下）")
     ap.add_argument("--mode", choices=["book", "kb"], required=True)
     ap.add_argument("--inputs", required=True,

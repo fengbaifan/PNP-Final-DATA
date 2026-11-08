@@ -1,8 +1,6 @@
 import pytest
 
-from experiments.expkit import jsonio
-
-
+from experiments.expkit.runtime import jsonio
 def test_extract_json_array_fenced_and_raw():
     assert jsonio.extract_json_array('```json\n[{"a": 1}]\n```') == [{"a": 1}]
     assert jsonio.extract_json_array('前言 [{"a": 1}] 后缀') == [{"a": 1}]

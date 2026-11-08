@@ -11,9 +11,7 @@ import time
 
 import requests
 
-from experiments.expkit import envload, llm
-
-
+from experiments.expkit.runtime import envload, llm
 class EmbedError(RuntimeError):
     pass
 

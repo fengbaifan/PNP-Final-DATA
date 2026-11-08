@@ -35,9 +35,7 @@ import os
 from functools import partial
 from pathlib import Path
 
-from experiments.expkit import envload
-
-
+from experiments.expkit.runtime import envload
 # ---------------------------------------------------------------- C6 lightrag
 
 def make_lightrag_context(workdir, rag=None):
@@ -62,7 +60,7 @@ def _build_lightrag(workdir: Path):
     from lightrag.llm.openai import openai_complete_if_cache, openai_embed
     from lightrag.utils import EmbeddingFunc
 
-    from experiments.expkit import llm as llm_mod
+    from experiments.expkit.runtime import llm as llm_mod
     envload.load_local_env()
     models = llm_mod.load_models("experiments/configs/models.json")
     chat = models["roles"]["index_cheap"]   # 关键词抽取用（mix 模式必需）
@@ -135,7 +133,7 @@ def _build_graphrag(output_dir: Path):
         VectorStoreSearchResult,
     )
 
-    from experiments.expkit import embed as embed_mod, llm as llm_mod
+    from experiments.expkit.runtime import embed as embed_mod, llm as llm_mod
     envload.load_local_env()
     models = llm_mod.load_models("experiments/configs/models.json")
     embed_client = embed_mod.EmbedClient(models["roles"]["embed_unified"])

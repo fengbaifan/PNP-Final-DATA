@@ -2,9 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from experiments.expkit import qa, qa_gen
-
-
+from experiments.expkit.qa import qa, qa_gen
 def _rel(rid, subj, obj, pred, **kw):
     base = {"relation_id": rid, "subject_ku_id": subj, "object_ku_id": obj,
             "predicate": pred, "time": "", "role": "", "scope": "",

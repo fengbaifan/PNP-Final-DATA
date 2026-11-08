@@ -23,8 +23,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from experiments.expkit import inputs
-from experiments.expkit.cost import NUM
+from experiments.expkit.freeze import inputs
+from experiments.expkit.runtime.cost import NUM
 
 REQUIRED_CSV = {
     "entities.csv": ("entity_id",),

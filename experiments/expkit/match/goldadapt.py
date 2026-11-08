@@ -16,7 +16,7 @@ join key：裁决队列行的上下文经 relation_id 回连 04-knowledge/tables
 """
 from __future__ import annotations
 
-from experiments.expkit.predicates import Table, decide_direction
+from experiments.expkit.match.predicates import Table, decide_direction
 
 #: 合法的人工修正方向值
 _LEGAL_DIRECTIONS = ("->", "<-")

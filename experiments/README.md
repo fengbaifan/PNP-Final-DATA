@@ -5,12 +5,17 @@
 `gold/<version>/` 金标，`runs/` 系统输出（冻结一次），`scores/<version>/` 评分输出，
 `reports/` 论文表图。规则层测试：`pytest tests/test_exp_*.py`。
 
+expkit 九个功能子包：runtime（调用与计费）、freeze（输入冻结）、audit（E2 抽样
+裁决包）、synth（合成金标链）、match（端点匹配与金标适配）、qa（题集与检索索引）、
+analysis（指标与统计）、stability（E4 扰动）、gate（运行包校验与 0b/0c 门槛）；
+各包职责详见 `expkit/__init__.py` 导览。
+
 ## 用法
 
 装置级命令：
 
 ```bash
-python -m experiments.expkit.cli_freeze            # 冻结输入 manifest（真实运行前一次）
+python -m experiments.expkit.freeze.cli_freeze            # 冻结输入 manifest（真实运行前一次）
 python -m experiments.scoring.rule_layer --runs runs --gold gold/<v> --out scores/<v> [--sources <dir>]
 pytest tests/test_exp_*.py -v                       # 装置测试
 ```
@@ -31,18 +36,18 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
 - B2 受控容忍口径：DeepSeek 端点不支持 json_schema response_format，社区报告链失败
   且 finalize_graph 产物完整时按产物边界继续并在 cost note 与 index.log 双披露
   （详见 `runners/smoke.md` 修复记录节）。
-- LLM 辅助匹配（`expkit/matching.py`）与 S-Full/S 系代理运行无 CLI，按
+- LLM 辅助匹配（`expkit/match/matching.py`）与 S-Full/S 系代理运行无 CLI，按
   `protocols/agent-runs.md` 协议驱动（含重复端点对扫描与阶段→产物投影）；
   真实 API 冒烟记录见 `runners/smoke.md`。
 
 QA 题集与 C1–C6 作答（计划 3；题集生成需要 04-knowledge/tables）：
 
 ```bash
-python -m experiments.expkit.qa_gen --tables 04-knowledge/tables \
+python -m experiments.expkit.qa.qa_gen --tables 04-knowledge/tables \
     --out gold/qa/qa.jsonl [--counts single=50,multi=35,qualifier=15,unsupported=20] [--seed 7]
-python -m experiments.expkit.retrieval --mode book --inputs 02-sources/02-Markdown \
+python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Markdown \
     --out experiments/.work/index/book.npz        # C2/C4 书索引（全书）
-python -m experiments.expkit.retrieval --mode kb --inputs 04-knowledge/tables \
+python -m experiments.expkit.qa.retrieval --mode kb --inputs 04-knowledge/tables \
     --out experiments/.work/index/kb.npz          # C3/C4 KB 事实索引
 python -m experiments.runners.qa_answer --qa gold/qa/qa.jsonl --condition C3 \
     --answer-role answer_closed --kb-index experiments/.work/index/kb.npz \
@@ -82,13 +87,13 @@ E4 稳定性 + 合成金标 + Phase 0b/0c 装置（计划 4，全部离线可测
 ```bash
 python -m experiments.scoring.stability --runs runs/E4 --out scores/v0/e4 \
     [--groups "repeat/*,crossmodel/*"]   # 四集 Jaccard + 成本波动（稳定≠正确）
-python -m experiments.expkit.panel_packets --tables 04-knowledge/tables \
+python -m experiments.expkit.synth.panel_packets --tables 04-knowledge/tables \
     --coverage 04-knowledge/tables/s2-coverage.csv --chapters 7,15 --out gold/panels
-python -m experiments.expkit.phase0 --phase 0b --runs runs --scores scores \
+python -m experiments.expkit.gate.phase0 --phase 0b --runs runs --scores scores \
     --indexes .work/index --gold gold    # 0b/0c 完备性门槛（不全绿退出码非 0）
 ```
 
-- 扰动文本：`expkit/perturb.py`（reflow/headers/footnotes ×v1/v2，确定性、
+- 扰动文本：`expkit/stability/perturb.py`（reflow/headers/footnotes ×v1/v2，确定性、
   语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。
 - 合成金标链（0b 编排，RUNBOOK-0b 第 2 步）：`panel_packets` → `preannotate`
   （`fill_audit` 审计层填充 / `extract_panels` 穷尽层抽取，gold_synth_a/b 双

@@ -1,8 +1,6 @@
 import json
 
-from experiments.expkit import runpack
-
-
+from experiments.expkit.gate import runpack
 def _write_run(run, entities=True, relations=True, qualifiers=None,
                cost_system=None, ghost_endpoint=False, bad_qual_ref=False,
                evidence=True, cost_drop=()):

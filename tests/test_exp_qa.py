@@ -2,9 +2,7 @@ import json
 
 import pytest
 
-from experiments.expkit import qa
-
-
+from experiments.expkit.qa import qa
 def _rel(rid, subj, obj, pred, **kw):
     base = {"relation_id": rid, "subject_ku_id": subj, "object_ku_id": obj,
             "predicate": pred, "time": "", "role": "", "scope": "",

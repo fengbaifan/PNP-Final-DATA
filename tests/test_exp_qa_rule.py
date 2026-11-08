@@ -45,7 +45,7 @@ def test_mcnemar_paired_across_conditions():
     b = {"q1": 1, "q2": 1, "q3": 0}
     n_disagree = qa_rule.mcnemar_table(a, b)
     assert n_disagree == (1, 1)   # b=1（a对b错：q3）, c=1（a错b对：q2）
-    from experiments.expkit import stats
+    from experiments.expkit.analysis import stats
     assert 0.0 <= stats.mcnemar_exact(*n_disagree) <= 1.0
 
 

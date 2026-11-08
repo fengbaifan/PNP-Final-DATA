@@ -9,9 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from experiments.expkit import inputs
-
-
+from experiments.expkit.freeze import inputs
 def default_env_paths() -> tuple[Path, ...]:
     """候选 .env 路径，按装载顺序：experiments/configs/.env 优先，其次仓库根 .env。"""
     return (inputs.REPO_ROOT / "experiments" / "configs" / ".env",
