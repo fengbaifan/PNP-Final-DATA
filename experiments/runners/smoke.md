@@ -10,14 +10,14 @@
 
 - 密钥：`experiments/configs/.env`（DEEPSEEK_API_KEY、EMB_API_KEY）。本次复验
   `envload.load_local_env()` 返回装载 `['EMB_API_KEY', 'DEEPSEEK_API_KEY']`，
-  ChatClient 构造前自动装载已接线（提交 822fab91：构造与 check_models 前
+  ChatClient 构造前自动装载已接线（提交 ea2777bd：构造与 check_models 前
   load_local_env，setdefault 语义，真实环境变量优先）。全程未 export、未打印密钥值。
 - chat 端点：DeepSeek `https://api.deepseek.com/v1`；/v1/models 200，
-  `deepseek-flash`（DeepSeek-V4.1-Flash）在列。价格已冻结（提交 47807cbd）：
+  `deepseek-flash`（DeepSeek-V4.1-Flash）在列。价格已冻结（提交 0fb26f8f）：
   ¥/1M tokens in/out = 2/8；cost 行 usd 字段即按该价格计的计价数。
 - embedding 端点：本机 vLLM `http://localhost:8000/v1`，bge-m3，1024 维，
   max_model_len 8192，免计费。本次复验探针 200、dim=1024。
-- send_dimensions=false 修复（提交 822fab91）：vLLM 对 bge-m3 拒绝 dimensions
+- send_dimensions=false 修复（提交 ea2777bd）：vLLM 对 bge-m3 拒绝 dimensions
   参数（非 Matryoshka），B3 已改为不传；models.json `embed_unified.send_dimensions=false`。
 - 框架版本（importlib.metadata 核实）：graphrag 3.3.0、lightrag-hku 1.5.7；Python 3.13.3。
 - 离线测试基线：131 passed（冒烟后已复跑确认，见文末）。
@@ -127,7 +127,7 @@
 
 证实（可直跑）：
 
-1. envload 自动装载（822fab91）全程有效：四个真实调用步骤均未手动 export 密钥。
+1. envload 自动装载（ea2777bd）全程有效：四个真实调用步骤均未手动 export 密钥。
 2. deepseek-flash 端点稳定；B0/B1 提示→JSON 解析→runs 布局→runpack 校验
    （errors=[]）全链路通过；B0 空结果重试路径未触发（一次成功）。
 3. matching 单次调用路径（双侧 ≤200）、id/match_type/confidence 校验、

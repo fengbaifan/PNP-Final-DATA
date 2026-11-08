@@ -77,6 +77,32 @@ python -m experiments.scoring.judge_calibration --pack tests/fixtures/calibratio
 - 真实 API 冒烟记录见 `runners/smoke-qa.md`（裁判/检索/作答/C5/C6/校准全链，
   总花费 ≈¥0.05）。
 
+E4 稳定性 + 合成金标 + Phase 0b/0c 装置（计划 4，全部离线可测）：
+
+```bash
+python -m experiments.scoring.stability --runs runs/E4 --out scores/v0/e4 \
+    [--groups "repeat/*,crossmodel/*"]   # 四集 Jaccard + 成本波动（稳定≠正确）
+python -m experiments.expkit.panel_packets --tables 04-knowledge/tables \
+    --coverage 04-knowledge/tables/s2-coverage.csv --chapters 7,15 --out gold/panels
+python -m experiments.expkit.phase0 --phase 0b --runs runs --scores scores \
+    --indexes .work/index --gold gold    # 0b/0c 完备性门槛（不全绿退出码非 0）
+```
+
+- 扰动文本：`expkit/perturb.py`（reflow/headers/footnotes ×v1/v2，确定性、
+  语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。
+- 合成金标链（0b 编排，RUNBOOK-0b 第 2 步）：`panel_packets` → `preannotate`
+  （`fill_audit` 审计层填充 / `extract_panels` 穷尽层抽取，gold_synth_a/b 双
+  角色各跑一次，成本行 system="preanno"）→ `synthdiff`（`diff_audit` /
+  `diff_panels`：一致项 merged-* + 分歧 disputes-* 优先队列）→ `calibpack`
+  （裁判校准包 50 条候选，human_verdict 留空待用户前置裁决）。枚举值配置
+  `configs/preannotate.json`；非法值重试一次后留空计数，不中断。
+- 计划 4 占位角色：gold_synth_a / gold_synth_b（合成金标双模型）、e4_cross
+  （E4 跨模型）同为 deepseek 占位，唯一切换点同上；真实异源模型随终评矩阵
+  在 0b 冻结时确认。
+- 真实 0b/0c 执行手册：`runners/RUNBOOK-0b.md` / `RUNBOOK-0c.md`（模型切换
+  后才启动；0b 产物只冻结一次，0c 数字不进论文）。预标注小冒烟见
+  `runners/smoke-phase0.md`（¥0.10；含 extract 类型词表待裁决项）。
+
 ## 密钥与模型
 
 LLM 经 OpenAI 兼容接口调用（DeepSeek chat + 本机 bge-m3 embed），密钥只走环境变量：
