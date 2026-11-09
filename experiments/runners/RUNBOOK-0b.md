@@ -1,22 +1,46 @@
-# RUNBOOK-0b：Phase 0b 系统真实运行手册（模型切换后执行）
+# RUNBOOK-0b：系统真实运行手册（模型切换后执行）
 
-前置红线（spec §2）：**0b 系统输出只冻结一次**——全部产物落 `runs/` 后不再重跑；
-排期前先跑成本预估，占位模型跑 0b 会被换模型整体作废（双重成本），故本手册
-在用户切换目标模型并确认后才启动。
+## 这是什么
+
+实验分两步走：先用占位模型把整套装置建好、冒烟验通（已完成），再换成终评
+模型做一次真实全量运行。本手册管后者的**前一半：跑系统、收集输出**；后一半
+（评分空跑）见 RUNBOOK-0c.md。
+
+两条贯穿始终的红线：
+
+1. **系统输出只冻结一次**：本阶段全部产物落 `experiments/runs/` 后不再重跑；
+   此后任何重跑都换新 run_id，旧目录不动——评分可以反复跑，系统运行不可以。
+2. **先切模型再启动**：占位模型跑出来的输出，换模型后整体作废（双重成本），
+   所以本手册在用户切换目标模型并确认后才启动。
 
 ## 1 前置检查
 
-1. 用户切换 `experiments/configs/models.json` roles 为终评目标矩阵：
-   judge_a/judge_b 异源（裁判目标含 GPT）、gold_synth_a/gold_synth_b 异源、
-   e4_cross 异源、answer_open/answer_closed、b01_main/index_cheap/match_assist；
-   同步改 prices 并重冻结 fill_at_freeze（每 chat 角色 3 条）。
-2. main 打 `exp-v1.0` tag（实验输入冻结基线）。
-3. `python -m experiments.expkit.freeze.cli_freeze` 复验 inputs-manifest（哈希一致）。
+1. 切换 `experiments/configs/models.json`。这张表的 roles 是全装置**唯一的
+   模型切换点**——代码只认角色名（judge_a、b01_main……），没有硬编码模型名，
+   换模型只改这张表。需改为终评目标矩阵：
+   - judge_a / judge_b（双裁判）：**异源**，即两家不同厂商的模型（避免同源
+     偏好）；裁判目标含 GPT；
+   - gold_synth_a / gold_synth_b（合成金标预标注双模型）、e4_cross（稳定性
+     跨模型复制）：同样异源；
+   - answer_open / answer_closed（问答作答，开卷/闭卷）与 b01_main /
+     index_cheap / match_assist（基线构建主模型/索引用便宜模型/匹配辅助）：
+     按终评矩阵定。
+   同步更新各角色 prices（单价）。文件顶部的 `fill_at_freeze` 清单列出换
+   模型时必须逐项重冻结的字段（每个角色 3 条：模型名 + 输入/输出单价）。
+2. 在 main 分支打 `exp-v1.0` 标签：把全书知识表（04-knowledge/tables/）
+   钉成实验输入冻结基线，实验不再受后续构建进度影响。
+3. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算
+   输入文件哈希并与 manifest 比对，一致才继续。
 
-## 2 金标合成链（gold_synth_a/b 双模型独立）
+## 2 合成金标链（gold_synth_a/b 双模型独立预标注）
+
+目的：人工审定之前，先用两个模型**各自独立**预标注一份金标草稿；两模型
+一致的部分临时充当评分分母（合成金标 v0），分歧的部分排成队列、留给人工
+优先细审。
 
 ```bash
-# packets（已有）→ panels 包（每章 20 段）
+# 金标输入包 packets 已有 → 生成面板包（第 7/15 章各约 20 个连续段位；
+# 这些段位做穷尽式标注、支撑召回率统计，其余段落以后只做精确率样本）
 python -m experiments.expkit.synth.panel_packets --tables 04-knowledge/tables \
     --coverage 04-knowledge/tables/s2-coverage.csv --chapters 7,15 \
     --out experiments/gold/panels
@@ -26,32 +50,60 @@ python -m experiments.expkit.synth.panel_packets --tables 04-knowledge/tables \
 # calibpack → 校准包 50 条候选（交用户前置裁决填 human_verdict.score 0/1）
 ```
 
+三个后续步骤的名词解释：
+
+- `preannotate`：两个角色各跑一遍——填充五个金标审计层（实体、断言、关系、
+  对齐决定、字段，对应 gold/packets 下的 G-ENT/G-STMT/G-REL/G-DEC/G-FLD）
+  + 对两章面板段穷尽抽取；
+- `synthdiff`：比对两份预标注——一致项写 merged-*（即 v0 分母），分歧项写
+  disputes-*（人工细审的优先队列）；
+- `calibpack`：从结果中挑 50 条候选做裁判校准包（RUNBOOK-0c 第 5 步使用）。
+
 输出布局：`experiments/gold/preanno/{gold_synth_a,gold_synth_b}/`、
 `experiments/gold/synth/`（merged + disputes + pack）。分歧率与枚举 invalid
 计数如实记录，不静默。
 
-## 3 索引
+## 3 索引（问答实验的检索底座）
 
-- 全书书索引：`retrieval --mode book --inputs 02-sources/02-Markdown --out .work/index/book.npz`
-- KB 事实索引（exp-v1.0 快照表）：`retrieval --mode kb --inputs <快照 tables> --out .work/index/kb.npz`
-- B2/B3 全章索引：`b2_graphrag --chapter 7/15`、`b3_lightrag --chapter 7/15`
-  （复用 workdir LLM 缓存；成本三口径分列，LightRAG 按 usage.json 单列）。
+- **书索引**：全书原文的向量索引，供"查书"条件（C2/C4）检索：
+  `retrieval --mode book --inputs 02-sources/02-Markdown --out .work/index/book.npz`
+- **KB 事实索引**：知识表（exp-v1.0 快照）的向量索引，供"查知识库"条件
+  （C3/C4）：`retrieval --mode kb --inputs <快照 tables> --out .work/index/kb.npz`
+- **B2/B3 全章索引**：`b2_graphrag --chapter 7/15`、`b3_lightrag --chapter
+  7/15`——两个框架的图索引同时充当 E1 基线产物与 E3 检索条件（C5/C6），
+  两处复用；复用工作目录时保留 LLM 缓存省成本；成本三口径分列，LightRAG
+  按其 usage.json 单列。
 
-## 4 E1 系统运行
+## 4 六系统构建运行（E1 方法对照）
 
-- B0/B1 ×3：`--run-id r1-<date>` … `r3-<date>`（轮次递增）。
+- B0 / B1（两条脚本基线）各 3 轮：`--run-id r1-<date>` … `r3-<date>`
+  （轮次递增，供稳定性统计）；
 - S 系代理运行按 `protocols/agent-runs.md`：S-Full ×3、三消融（S-S3/
-  S-NoEvidence/S-ContextRules）×1；每 run `runpack.validate` 通过后冻结。
-- B2/B3 各 1 轮；B2 社区报告失败按受控容忍口径双披露。
+  S-NoEvidence/S-ContextRules）各 ×1；每 run `runpack.validate` 通过后冻结；
+- B2 / B3（两个框架基线）各 1 轮；B2 社区报告失败按受控容忍口径双披露
+  （该步骤在 DeepSeek 端点必然失败，属已冻结口径：按框架产物边界继续，
+  在成本备注与索引日志两处披露）。
 
-## 5 E3 作答
+## 5 问答作答（E3：同一题集、六种检索条件）
 
-- 题集一次生成：`qa_gen --tables <exp-v1.0 快照>`（seed=7，quota 50/35/15/20；
-  重生成=换题集，禁止）。
-- C1–C6 逐条件 `qa_answer`（C1=answer_closed，C2–C6=answer_open；C5 传
-  GraphRAG output 目录、C6 传 LightRAG workdir，见 README）。
+- 题集**一次生成、禁止重生成**（重新生成=换题集，前功尽弃）：
+  `qa_gen --tables <exp-v1.0 快照>`；随机种子 seed=7，题量配额冻结为
+  50/35/15/20（单跳/多跳/限定/无据，共 120 题）；
+- C1–C6 逐条件 `qa_answer`——同一题集、检索来源不同，作配对比较：
 
-## 6 E4 稳定性
+| 条件 | 检索来源 |
+|---|---|
+| C1 | 无检索（闭卷） |
+| C2 | 书索引 |
+| C3 | KB 事实索引 |
+| C4 | 书 + KB 双索引 |
+| C5 | GraphRAG 图索引（传其 output 目录） |
+| C6 | LightRAG 图索引（传其 workdir） |
+
+  作答模型：C1 用 answer_closed（闭卷），C2–C6 用 answer_open（开卷）；
+  命令与参数见 README「QA 题集与 C1–C6 作答」节。
+
+## 6 稳定性轮次（E4）
 
 按 `protocols/e4-runs.md`：repeat ×3（第 7 章 S2+S3）、perturb 3 变换 ×2 版本
 （`perturb.transform` 产扰动文本后跑 S2）、crossmodel ×1（e4_cross 角色）。
@@ -59,7 +111,8 @@ python -m experiments.expkit.synth.panel_packets --tables 04-knowledge/tables \
 
 ## 7 收口
 
-1. `python -m experiments.expkit.gate.phase0 --phase 0b` 全绿（退出码 0）。
+1. `python -m experiments.expkit.gate.phase0 --phase 0b` 全绿（退出码 0）——
+   完备性门槛，逐项核对上述所有产物是否齐全，任何缺失退出码非 0。
 2. `runs/` 冻结：此后任何重跑用新 run_id、旧目录不改。
 3. 成本台账汇总：作答/检索（runs 下 cost.jsonl）、裁判（scores 下
    judge-cost.jsonl）、构建（preanno + 框架 usage.json 单列）三口径分列，

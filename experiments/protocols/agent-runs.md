@@ -1,38 +1,86 @@
-# S-* 代理运行协议（Phase 0b 执行时遵守）
+# S 系代理运行协议（Phase 0b——模型切换后的系统真实运行阶段——执行时遵守）
 
-1. 输入：experiments/configs/inputs-manifest.json 冻结的第 7/15 章文本与契约
-   （执行前 `inputs.verify_manifest` 须复验通过，哈希不符即停，不得带病执行）。
-2. 执行：由代理（Claude Code，模型与 configs/models.json 的 b01_main 同族同款）按
-   .agents/skills 冻结版本完成 S-Full（完整 S0–S7 语义工作）或对应消融：
-   - S−S3：跳过 S3 身份对齐阶段，实体以名称精确匹配（casefold）去重；
-   - S−Evidence（目录名约定为 **S-NoEvidence**，避免与 "S-" 前缀规则混淆）：
-     S2 阶段不要求证据跨度绑定（evidence.csv 允许缺省），其余照常；
-   - S−ContextRules：使用 9 类词表但去掉 taxonomy-registry.md 的语境边界规则
-     （REV-016/036 等），按字面类型分类。
-3. 产出：写 experiments/runs/<S-系统名>/<run_id>/（S-Full / S-S3 / S-NoEvidence /
-   S-ContextRules），布局与 B0–B3 一致（entities/relations/cost.jsonl 必备；
-   qualifiers 非空时写文件、空不写（write_run_dir 布局约定，validate 放行）；
-   evidence.csv 除 S-NoEvidence 外应提供——缺失 validate 仅记 warning，
-   不阻断打包）。实体 id 用 KU 路径形式（units/<type>/<slug>）；direction 按谓词
-   受控语义（同 goldadapt 派生口径，对称谓词按原文语义判断并记录）。
-4. 成本：每阶段一行 cost.jsonl（tokens 按代理上下文用量如实估算，usd 按
-   models.json 价格；估算值在 note 字段标 "estimated"——如实呈现，不精确不虚报）。
-   system 字段必须等于 run 目录的父目录名（与 rule_layer 的 cost 守卫同口径）。
-5. 冻结：runpack.validate 通过后该 run 目录不再修改；重跑用新 run_id。
-6. 归档：执行记录（代理会话要点、规则快照 commit hash）写
-   experiments/runs/<sys>/<run_id>/_meta.json。
-7. 阶段→产物投影（Phase 0b 硬门槛）：
-   - 范围：仅处理 inputs-manifest 冻结的第 7/15 章（S2 语义工作限于该两章段落；
-     全书表不读入）。
-   - 实体：该两章产出的 KU（units/<type>/<slug>）；entities.csv 的 name 用 KU
-     中文名，type 用九类单数。
-   - 关系：仅 status=formal 的 S6 裁决结果入 relations.csv；origin 按
-     relations.csv 的 origin 值（book/external）；direction 派生口径同 goldadapt
-     （对称谓词由代理按原文语义定向并记录判断依据）。
-   - 限定：qualifiers.csv 取 S6 formal 关系的 time/role/scope 限定列（有值才
-     出行）——S2 断言级限定不进（那是断言层产物）。
-   - 证据：evidence.csv 每条 formal 关系对应 source_file/source_span
-     （S-NoEvidence 除外）。
-   - run_id 格式：r<N>-<yyyymmdd>（如 r1-20261101）；重复轮次递增 N。
-   - 对称谓词定向依据与消融差异说明写 _meta.json（键：direction_decisions /
-     ablation_delta）。
+## 这是什么
+
+论文的方法对照实验（E1）在同一冻结输入（第 7、15 两章原文）上比较多套构建
+系统的产出。其中四套是**基线**，都有命令行入口（见 experiments/README.md
+「用法」）：B0（朴素一次成型脚本）、B1（两阶段脚本）、B2（GraphRAG 框架）、
+B3（LightRAG 框架）。**另一套就是本项目自己的构建流水线本身**：它的工作方式
+是代理会话逐段阅读原文、做语义判断，没有可调用的程序入口，所以由一个代理
+会话（Claude Code）按本文件执行。本文件是该会话的操作规程，也是用户审计
+执行是否合规的依据。
+
+配套的稳定性轮次协议（第 7 章重复/扰动/跨模型）见 `e4-runs.md`，不归本文件。
+
+## 背景知识：流水线阶段与对象类型
+
+流水线分八个阶段（S0–S7）：S0 来源切分、S1 全书实体候选、S2 逐段语义处理
+（提及、断言、证据绑定）、S3 身份对齐（判断两个名称是否同一对象）、S4 知识元
+登记、S5 外部补足、S6 关系裁决、S7 发布验证。本协议的四种运行都只处理冻结的
+第 7/15 章。
+
+- **知识元（KU）**：流水线登记的知识对象，id 形如 `units/<type>/<slug>`。
+- **九类对象**：person（人物）、family（家族）、institution（机构与政治实体）、
+  place（地点与建筑空间）、work（作品）、archive（文献与档案）、term（概念
+  术语）、procedure（程序惯例）、event（事件）。
+- **formal 关系**：S6 裁决为"正式通过"的关系（相对待证/否决）；评分层只认
+  formal。
+
+## 四种运行
+
+| 运行名 | 与完整流水线的差异 | 检验什么 |
+|---|---|---|
+| S-Full | 无差异：完整执行 S0–S7（限于两章） | 完整方法的水平 |
+| S-S3 | 跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常 | 对齐阶段的贡献 |
+| S-NoEvidence | S2 不要求证据跨度绑定（evidence.csv 允许缺省），其余照常 | 证据绑定的贡献与代价 |
+| S-ContextRules | 保留九类词表，但去掉"按语境辨认边界"的规则，按名称字面分类 | 语境规则的贡献 |
+
+"按语境辨认边界"指 `01-domain/taxonomy-registry.md` 中的语境规则，例如：
+"威尼斯"指城市时是 place、"威尼斯共和国"作统治主体时是 institution；建筑
+空间（place）与其内部绘画雕塑（work）分开；家族（family）与单个人物
+（person）、家户组织（institution）的边界（治理记录 REV-016/036，规则正文
+以 taxonomy-registry.md 为准）。S-ContextRules 消融即不做这些语境判断。
+
+目录名约定：第三个消融用 **S-NoEvidence** 而非 "S-Evidence"，使"除
+S-NoEvidence 外应提供 evidence.csv"这类规则自明，代码无须特判。
+
+## 执行规程
+
+1. **输入与前置校验**：只使用 `experiments/configs/inputs-manifest.json`
+   登记并冻结哈希的第 7/15 章文本与字段契约。执行前先调
+   `experiments.expkit.freeze.inputs` 的 `verify_manifest` 复验；哈希不符
+   立即停止，不得带病执行。
+2. **执行者与依据**：代理会话（Claude Code），模型与 `configs/models.json`
+   中 `b01_main` 角色（基线 B0/B1 的主对话模型）同家族同型号；按
+   `.agents/skills/` 的冻结版本（指定 commit 的快照）完成语义工作。
+3. **产物落盘**：写 `experiments/runs/<运行名>/<run_id>/`（目录名即
+   S-Full / S-S3 / S-NoEvidence / S-ContextRules），文件布局与基线一致，
+   逐文件规则见下节"产物细则"。
+4. **成本记录**：cost.jsonl 每个阶段一行。tokens 按代理上下文用量如实估算，
+   note 字段标 `estimated`（是估算不是精确账单——如实呈现，不虚报）；金额按
+   models.json 价格计算（字段名 usd，实为人民币计价）。`system` 字段必须等于
+   run 目录的父目录名（评分层 cost 守卫同口径，此处提前到打包期拦截）。
+5. **校验与冻结**：调 `experiments.expkit.gate.runpack` 的 `validate`
+   （Python API，无命令行），返回的 errors 为空即通过；通过后该 run 目录
+   **不再修改**，重跑用新 run_id。validate 拦截（errors）：必备文件缺失、
+   id 重复、qualifiers/evidence 引用不存在的 relation_id、cost 行缺 stage
+   或数值键。仅提示（warnings，不阻断）：evidence.csv 缺失、关系端点未在
+   entities.csv 声明——幻觉端点的最终裁决属评分层指标，不在此拦截。
+6. **归档**：执行记录写 `runs/<运行名>/<run_id>/_meta.json`：代理会话要点、
+   规则快照的 commit hash、对称谓词的方向判断依据（键 `direction_decisions`）、
+   消融差异说明（键 `ablation_delta`）。
+7. **run_id 格式**：`r<N>-<yyyymmdd>`（如 r1-20261101）；重复轮次递增 N。
+
+## 产物细则：流水线产出 → run 文件的对应（硬门槛）
+
+评分层只读 run 目录里的表格；流水线的中间产物按下表投影，表外的中间状态留
+在过程记录里，不进 run 目录。S2 语义工作限于第 7/15 章段落，**全书表
+（04-knowledge/tables/）不读入**——防止用既有全书结果污染测试章运行。
+
+| 文件 | 必备性 | 内容与来源 |
+|---|---|---|
+| entities.csv | 必备 | 两章产出的 KU：name 用 KU 中文名，type 用九类单数形式，entity_id 用 KU 路径 |
+| relations.csv | 必备 | 只收 S6 裁决 formal 的关系；origin 列取流水线 relations.csv 的值（book/external）；direction 按谓词方向语义派生（与评分层金标适配 `expkit/match/goldadapt.py` 用同一函数 `predicates.decide_direction`，口径一致），对称谓词由代理按原文语义定向并记录依据 |
+| qualifiers.csv | 非空才写 | 取 S6 formal 关系的 time/role/scope 三个限定列，有值才出行；S2 断言级限定不进（那是断言层产物，不是关系限定） |
+| evidence.csv | 除 S-NoEvidence 外应提供 | 每条 formal 关系对应 source_file/source_span（指向冻结输入的原文位置）；缺失时 validate 仅记 warning |
+| cost.jsonl | 必备 | 见规程第 4 条 |

@@ -10,6 +10,41 @@ expkit 九个功能子包：runtime（调用与计费）、freeze（输入冻结
 analysis（指标与统计）、stability（E4 扰动）、gate（运行包校验与 0b/0c 门槛）；
 各包职责详见 `expkit/__init__.py` 导览。
 
+## 总览（先读这节）
+
+**两阶段执行**（spec §1–§2）：Phase 0 全量真实运行——系统输出与金标解耦，
+`runs/` 只冻结一次；用双模型合成金标 v0 跑通全评分链（0b 运行、0c 评分空跑，
+**数字不进论文**）→ Phase 1 人工审定金标 v1.0（分歧优先、不读系统输出）后
+**仅重跑评分层**出论文数字。人工触点最小集见 spec §1。
+
+**实验矩阵**：
+
+| 实验 | 内容 | 载体 |
+|---|---|---|
+| E1 | 构建方法对照+消融：B0/B1/B2/B3 四基线 + S-Full 与三消融（S-S3/S-NoEvidence/S-ContextRules），第 7+15 章冻结输入 | `runners/b0–b3` + `protocols/agent-runs.md` |
+| E2 | 建成 KB 五层金标（G-ENT/STMT/REL/DEC/FLD）分层抽样审计 | `expkit/audit` + `gold/packets/` |
+| E3 | 下游 QA：同一题集（单跳50/多跳35/限定15/无据20）在 C1–C6 六条件下配对比较 | `expkit/qa` + `runners/qa_answer` |
+| E4 | 稳定性：重复重跑 ×3、中性扰动、跨模型复制；**稳定≠正确** | `expkit/stability` + `scoring/stability` + `protocols/e4-runs.md` |
+
+**文档地图**（要什么信息看哪里）：
+
+| 要什么 | 看哪 |
+|---|---|
+| 设计、两阶段架构、完整性红线、决策记录 | `docs/superpowers/specs/2026-10-30-kb-evaluation-design.md` |
+| 指标族与分母口径（真实运行前冻结） | `ANALYSIS-PLAN.md` |
+| 真实执行步骤（模型切换后启动） | `runners/RUNBOOK-0b.md` / `runners/RUNBOOK-0c.md` |
+| S 系代理运行与 E4 轮次协议 | `protocols/agent-runs.md` / `protocols/e4-runs.md` |
+| 命令用法 | 本文件「用法」节 |
+| 四批实施过程与终审记录 | `docs/superpowers/plans/` 四份计划 |
+| 真实 API 冒烟记录 | `runners/smoke*.md` |
+
+**当前状态**（2026-11-09，随里程碑更新）：四批装置全部就绪（分支 21 个主题提交，
+HEAD `2c795aa4`；装置测试 2026-11-08 全量复跑 211 passed，其后 expkit 重组
+@2c795aa4 仅归组移动、模块名不变）；models.json 15 角色全 deepseek 占位。
+**下一步（用户驱动）**：切换 models.json 为终评矩阵 → main 打 `exp-v1.0` tag +
+`cli_freeze` 复验 → 按 RUNBOOK-0b 真实执行（runs 一次冻结）→ RUNBOOK-0c。
+待裁决：preannotate `extract.md` 是否注入九类类型词表。
+
 ## 用法
 
 装置级命令：
@@ -36,9 +71,17 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
 - B2 受控容忍口径：DeepSeek 端点不支持 json_schema response_format，社区报告链失败
   且 finalize_graph 产物完整时按产物边界继续并在 cost note 与 index.log 双披露
   （详见 `runners/smoke.md` 修复记录节）。
-- LLM 辅助匹配（`expkit/match/matching.py`）与 S-Full/S 系代理运行无 CLI，按
-  `protocols/agent-runs.md` 协议驱动（含重复端点对扫描与阶段→产物投影）；
-  真实 API 冒烟记录见 `runners/smoke.md`。
+- LLM 辅助匹配（`expkit/match/matching.py`）无 CLI，按 `protocols/agent-runs.md`
+  协议驱动（含重复端点对扫描与阶段→产物投影）；真实 API 冒烟记录见
+  `runners/smoke.md`。
+- **S 系（S-Full 与三消融）无 CLI——被评系统就是 S0–S7 语义流水线本身**：
+  由代理会话（模型与 models.json `b01_main` 同族同款）按 `protocols/agent-runs.md`
+  执行——复验冻结输入 → 按 .agents/skills 冻结版本完成第 7/15 章语义工作
+  （消融差异见协议第 2 条）→ 产物写 `runs/<S-名>/<run_id>/`（布局同 B 系，
+  实体 id 用 KU 路径，成本为代理上下文用量估算、note 标 estimated）→
+  `runpack.validate`（Python API，无 CLI）通过后冻结，重跑用新 run_id
+  （`r<N>-<yyyymmdd>`）；会话要点与消融差异写 `_meta.json`。轮次按
+  RUNBOOK-0b §4：S-Full ×3、三消融各 ×1。
 
 QA 题集与 C1–C6 作答（计划 3；题集生成需要 04-knowledge/tables）：
 
