@@ -68,7 +68,7 @@ GEval 同步路径（async_mode=False）与 FaithfulnessMetric(model=JudgeLLM) �
 
 agreement = 0.875（≥ 0.85 门槛，PASS；唯一分歧为 cal-004 裁判判 relevant、
 人判 0——边界样例）。judge 侧累计 14 次调用、¥0.0316。数字仅为装置验证，
-不进论文；真实 50 条校准包在 0c（计划 4）。
+不进论文；真实 50 条校准题集在 0c（计划 4）。
 
 ## 汇总
 

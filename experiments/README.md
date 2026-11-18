@@ -5,10 +5,11 @@
 `gold/<version>/` 金标，`runs/` 系统输出（冻结一次），`scores/<version>/` 评分输出，
 `reports/` 论文表图。规则层测试：`pytest tests/test_exp_*.py`。
 
-expkit 九个功能子包：runtime（调用与计费）、freeze（输入冻结）、audit（E2 抽样
-裁决包）、synth（合成金标链）、match（端点匹配与金标适配）、qa（题集与检索索引）、
-analysis（指标与统计）、stability（E4 扰动）、gate（运行包校验与 0b/0c 门槛）；
-各包职责详见 `expkit/__init__.py` 导览。
+expkit 九个功能子包：runtime（LLM 调用与计费）、freeze（输入冻结）、
+audit（审计抽样表）、synth（合成金标链）、match（端点匹配与金标适配）、
+qa（题集与检索索引）、analysis（指标与统计）、stability（E4 扰动）、
+gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
+`expkit/__init__.py`。
 
 ## 总览（先读这节）
 
@@ -22,7 +23,7 @@ analysis（指标与统计）、stability（E4 扰动）、gate（运行包校�
 | 实验 | 内容 | 载体 |
 |---|---|---|
 | E1 | 构建方法对照+消融：B0/B1/B2/B3 四基线 + S-Full 与三消融（S-S3/S-NoEvidence/S-ContextRules），第 7+15 章冻结输入 | `runners/b0–b3` + `protocols/agent-runs.md` |
-| E2 | 建成 KB 五层金标（G-ENT/STMT/REL/DEC/FLD）分层抽样审计 | `expkit/audit` + `gold/packets/` |
+| E2 | 建成 KB 五层金标（G-ENT/STMT/REL/DEC/FLD）分层抽样审计 | `expkit/audit` + `gold/audit/` |
 | E3 | 下游 QA：同一题集（单跳50/多跳35/限定15/无据20）在 C1–C6 六条件下配对比较 | `expkit/qa` + `runners/qa_answer` |
 | E4 | 稳定性：重复重跑 ×3、中性扰动、跨模型复制；**稳定≠正确** | `expkit/stability` + `scoring/stability` + `protocols/e4-runs.md` |
 
@@ -38,9 +39,24 @@ analysis（指标与统计）、stability（E4 扰动）、gate（运行包校�
 | 四批实施过程与终审记录 | `docs/superpowers/plans/` 四份计划 |
 | 真实 API 冒烟记录 | `runners/smoke*.md` |
 
-**当前状态**（2026-11-09，随里程碑更新）：四批装置全部就绪（分支 21 个主题提交，
-HEAD `2c795aa4`；装置测试 2026-11-08 全量复跑 211 passed，其后 expkit 重组
-@2c795aa4 仅归组移动、模块名不变）；models.json 15 角色全 deepseek 占位。
+## 术语表（表达必要但不通用的代号，首次使用处亦有随文解释）
+
+| 代号 | 一句话解释 |
+|---|---|
+| 0b / 0c | 两阶段执行的前后半：0b=切终评模型后真实跑全部被评系统、输出冻结进 runs/；0c=用合成金标 v0 把评分链空跑一遍验证装置（数字不进论文） |
+| 1a / 1b | 1a=人工审定金标（分歧优先、不读系统输出）→ 冻结 gold/v1.0；1b=审定后仅重跑金标依赖的评分层 |
+| v0 / v1.0 | 合成金标（双模型一致项草稿） / 人工审定的正式金标（论文数字唯一来源） |
+| G-ENT / G-STMT / G-REL / G-DEC / G-FLD | 五层金标层名：提及、断言、关系、对齐决定、字段 |
+| E1–E4 | 四组实验：E1 构建方法对照+消融、E2 建成 KB 审计、E3 下游问答、E4 稳定性 |
+| C1–C6 | 问答实验六种检索条件：闭卷 / 书 / KB / 书+KB / GraphRAG / LightRAG |
+| merged-* / disputes-* | 双模型草稿比对产物：一致项（=v0 分母） / 分歧优先队列（人工先看） |
+| gold_synth_a / gold_synth_b | 合成金标预标注双模型角色名（models.json 唯一切换点，终评须异源） |
+| judge_a / judge_b | 评分裁判双模型角色名 |
+| exp-v1.0 | main 上钉住全书知识表快照的 git tag（实验输入冻结基线） |
+
+**当前状态**（2026-11-18，随里程碑更新）：四批装置全部就绪；装置测试
+2026-11-18 全量复跑 216 passed（含合成金标链四步命令行入口 cli_synth
+的编排测试）；models.json 15 角色全 deepseek 占位。
 **下一步（用户驱动）**：切换 models.json 为终评矩阵 → main 打 `exp-v1.0` tag +
 `cli_freeze` 复验 → 按 RUNBOOK-0b 真实执行（runs 一次冻结）→ RUNBOOK-0c。
 待裁决：preannotate `extract.md` 是否注入九类类型词表。
@@ -112,7 +128,7 @@ python -m experiments.scoring.qa_rule --answers <run>/answers.csv \
     --contexts <run>/contexts.jsonl --qa gold/qa/qa.jsonl --out scores/<v>/rule/<COND>
 python -m experiments.scoring.judge_layer --answers <run>/answers.csv \
     --qa gold/qa/qa.jsonl --out scores/<v>/e3/judge [--judges judge_a,judge_b]
-python -m experiments.scoring.judge_calibration --pack tests/fixtures/calibration-pack-example.jsonl \
+python -m experiments.scoring.judge_calibration --set tests/fixtures/calibration-set-example.jsonl \
     --judges judge_a --out scores/<v>/calibration
 ```
 
@@ -125,25 +141,37 @@ python -m experiments.scoring.judge_calibration --pack tests/fixtures/calibratio
 - 真实 API 冒烟记录见 `runners/smoke-qa.md`（裁判/检索/作答/C5/C6/校准全链，
   总花费 ≈¥0.05）。
 
-E4 稳定性 + 合成金标 + Phase 0b/0c 装置（计划 4，全部离线可测）：
+E4 稳定性 + 合成金标 + Phase 0b/0c 装置（计划 4；除 preannotate 外全部离线可测）：
 
 ```bash
 python -m experiments.scoring.stability --runs runs/E4 --out scores/v0/e4 \
     [--groups "repeat/*,crossmodel/*"]   # 四集 Jaccard + 成本波动（稳定≠正确）
-python -m experiments.expkit.synth.panel_packets --tables 04-knowledge/tables \
-    --coverage 04-knowledge/tables/s2-coverage.csv --chapters 7,15 --out gold/panels
+# 合成金标链四步（RUNBOOK-0b 第 2 步逐条执行；除第 2 步外均离线）：
+python -m experiments.expkit.synth.cli_synth windows \
+    --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
+    --chapters 7,15 --out experiments/gold/windows        # 1) 抄各章 20 段原文
+python -m experiments.expkit.synth.cli_synth preannotate \
+    --audit experiments/gold/audit --windows experiments/gold/windows \
+    --chapters 7,15 --out experiments/gold/drafts          # 2) 双模型各预标注一遍
+python -m experiments.expkit.synth.cli_synth diff \
+    --drafts experiments/gold/drafts --chapters 7,15 \
+    --out experiments/gold/synth                           # 3) 比对：一致/分歧分堆
+python -m experiments.expkit.synth.cli_synth calibration \
+    --merged experiments/gold/synth --qa experiments/gold/qa/qa.jsonl \
+    --out experiments/gold/synth/calibration-set.jsonl     # 4) 挑 50 道校准题
 python -m experiments.expkit.gate.phase0 --phase 0b --runs runs --scores scores \
     --indexes .work/index --gold gold    # 0b/0c 完备性门槛（不全绿退出码非 0）
 ```
 
 - 扰动文本：`expkit/stability/perturb.py`（reflow/headers/footnotes ×v1/v2，确定性、
   语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。
-- 合成金标链（0b 编排，RUNBOOK-0b 第 2 步）：`panel_packets` → `preannotate`
-  （`fill_audit` 审计层填充 / `extract_panels` 穷尽层抽取，gold_synth_a/b 双
-  角色各跑一次，成本行 system="preanno"）→ `synthdiff`（`diff_audit` /
-  `diff_panels`：一致项 merged-* + 分歧 disputes-* 优先队列）→ `calibpack`
-  （裁判校准包 50 条候选，human_verdict 留空待用户前置裁决）。枚举值配置
-  `configs/preannotate.json`；非法值重试一次后留空计数，不中断。
+- 合成金标链 = AI 先写正确答案草稿、人工后审定：第 2 步 `preannotate`
+  （`fill_audit` 逐行填审计抽样表 + `extract_windows` 逐段穷尽抽取，唯一调
+  模型的一步）以 gold_synth_a/b 两角色各跑一遍（成本行 system="synth"，
+  落 gold/drafts/<role>/）；第 3 步 `diff` 比对两份草稿出 merged-*/disputes-*；
+  第 4 步 `calibration_set` 自一致项挑 50 道校准题（human_verdict 留空待
+  用户前置裁决）。枚举值配置 `configs/preannotate.json`；非法值重试一次后
+  留空计数，不中断。
 - 计划 4 占位角色：gold_synth_a / gold_synth_b（合成金标双模型）、e4_cross
   （E4 跨模型）同为 deepseek 占位，唯一切换点同上；真实异源模型随终评矩阵
   在 0b 冻结时确认。

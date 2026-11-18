@@ -13,7 +13,7 @@
 
 ## 1 金标适配（goldadapt v0）
 
-- v0 分母 = 双模型**一致项**（synthdiff merged-* 中 disagree_fields 为空的
+- v0 分母 = 双模型**一致项**（diff 步 merged-* 中 disagree_fields 为空的
   行）；分歧项排除并披露 disagreement_rate（各层分别报）。
 - 端点匹配机器半边：matches 草稿（"系统实体 ↔ 金标实体"的对应关系草稿）
   confirmed 预置 true + 「待人工」日志（1a/1b 复核）；匹配歧义（同端点对
@@ -52,13 +52,13 @@ python -m experiments.scoring.judge_layer --answers runs/qa/<COND>/<role>/<run_i
 - B2/B3 自由谓词映射（两框架输出的谓词是自由文本，映射到受控谓词表才能
   计分）：`judge_layer.map_predicates`（映射日志存档）。
 
-## 5 裁判校准（真实 50 条包；本手册唯一需要你动手的一步）
+## 5 裁判校准（真实 50 题校准题集；本手册唯一需要你动手的一步）
 
-先对 calibpack 产物（RUNBOOK-0b 第 2 步生成）做前置裁决：逐条填
-human_verdict.score（0 或 1），然后：
+先对校准题集（RUNBOOK-0b 第 2 步 `cli_synth calibration` 生成的
+calibration-set.jsonl）做前置裁决：逐条填 human_verdict.score（0 或 1），然后：
 
 ```bash
-python -m experiments.scoring.judge_calibration --pack gold/synth/pack.jsonl \
+python -m experiments.scoring.judge_calibration --set gold/synth/calibration-set.jsonl \
     --judges judge_a,judge_b --out scores/v0/calibration
 ```
 

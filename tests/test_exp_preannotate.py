@@ -26,10 +26,10 @@ def test_fill_audit_validates_enums(tmp_path):
     assert rows[0]["verdict"] == "accept"
 
 
-def test_extract_panels(tmp_path):
-    panel = tmp_path / "p.csv"
-    panel.write_text("segment_id,text\nchp-7:a:l1-3,\"Guercino painted for Barberini.\"\n",
-                     encoding="utf-8")
+def test_extract_windows(tmp_path):
+    window = tmp_path / "p.csv"
+    window.write_text("segment_id,text\nchp-7:a:l1-3,\"Guercino painted for Barberini.\"\n",
+                      encoding="utf-8")
     reply = json.dumps({"mentions": [{"text": "Guercino", "type": "person",
         "entity_group": "", "span": "L1-L1"}, {"text": "Barberini", "type": "family",
         "entity_group": "", "span": "L1-L1"}],
@@ -37,14 +37,14 @@ def test_extract_panels(tmp_path):
                         "span": "L1-L1"}],
         "relations": [{"subj": "Guercino", "predicate": "commissioned_by",
                        "obj": "Barberini", "span": "L1-L1"}]})
-    out = pa.extract_panels(panel, client=FakeClient([reply]), out_dir=tmp_path)
-    with open(out / "G-ENT-panels-extracted.csv", encoding="utf-8-sig") as fh:
+    out = pa.extract_windows(window, client=FakeClient([reply]), out_dir=tmp_path)
+    with open(out / "G-ENT-windows-extracted.csv", encoding="utf-8-sig") as fh:
         dr = csv.DictReader(fh)
         ent = list(dr)
         assert dr.fieldnames == ["segment_id", "mention_text", "mention_type",
                                  "entity_group", "span"]
     assert len(ent) == 2 and ent[0]["segment_id"] == "chp-7:a:l1-3"
-    with open(out / "G-REL-panels-extracted.csv", encoding="utf-8-sig") as fh:
+    with open(out / "G-REL-windows-extracted.csv", encoding="utf-8-sig") as fh:
         dr2 = csv.DictReader(fh)
         rel = list(dr2)
         assert dr2.fieldnames == ["segment_id", "subj", "predicate", "obj", "span"]

@@ -4,7 +4,7 @@ TABLE = {"created_by": (["work"], ["person"]),
 
 
 def test_adapt_grel_schema_and_direction():
-    packet_rows = [
+    sheet_rows = [
         {"relation_id": "rel-1", "subject_ku_id": "units/works/altarpiece",
          "object_ku_id": "units/persons/guercino", "predicate": "created_by",
          "endpoints_ok": "true", "predicate_ok": "true", "direction_ok": "",
@@ -14,7 +14,7 @@ def test_adapt_grel_schema_and_direction():
          "endpoints_ok": "true", "predicate_ok": "true", "direction_ok": "",
          "verdict": "formal", "audit_note": ""},
     ]
-    out = goldadapt.adapt_grel(packet_rows, TABLE)
+    out = goldadapt.adapt_grel(sheet_rows, TABLE)
     assert out[0] == {"id": "rel-1", "subj": "units/works/altarpiece",
                       "obj": "units/persons/guercino", "pred": "created_by",
                       "dir": "->", "direction_source": "derived"}

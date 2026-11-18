@@ -57,13 +57,13 @@ def _full_0b_tree(root):
     for name in ("book.npz", "kb.npz"):
         (idx / name).write_bytes(b"")
     for layer in ("G-ENT", "G-STMT", "G-REL", "G-DEC", "G-FLD"):
-        d = root / "gold" / "packets"
+        d = root / "gold" / "audit"
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{layer}.csv").write_text("id\n", encoding="utf-8")
     for ch in (7, 15):
-        d = root / "gold" / "panels"
+        d = root / "gold" / "windows"
         d.mkdir(parents=True, exist_ok=True)
-        (d / f"panels-ch{ch}.csv").write_text("segment_id\n", encoding="utf-8")
+        (d / f"windows-ch{ch}.csv").write_text("segment_id\n", encoding="utf-8")
     # —— 0c scores 清单（四族真实产物路径，逐项全建）——
     v0 = root / "scores" / "v0"
     v0.mkdir(parents=True)

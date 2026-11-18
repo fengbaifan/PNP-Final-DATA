@@ -2,8 +2,8 @@ import csv
 import json
 from pathlib import Path
 
-from experiments.expkit.synth import calibpack as cp
-def test_build_pack_quotas_and_schema(tmp_path):
+from experiments.expkit.synth import calibration_set as cs
+def test_build_calibration_set_quotas_and_schema(tmp_path):
     merged = tmp_path / "merged-G-REL.csv"
     merged.write_text("relation_id,subject_ku_id,predicate,object_ku_id,source_file,"
                       "source_span,verdict,disagree_fields\n" + "".join(
@@ -17,7 +17,7 @@ def test_build_pack_quotas_and_schema(tmp_path):
     qa.write_text("".join(json.dumps({"question_id": f"q{i}", "qtype": "multi",
         "question": "Q", "gold_answer": "G", "gold_aliases": []}) + "\n"
         for i in range(5)), encoding="utf-8")
-    out = cp.build_pack(merged_dir=tmp_path, qa=qa, out=tmp_path / "pack.jsonl",
+    out = cs.build_calibration_set(merged_dir=tmp_path, qa=qa, out=tmp_path / "calibration-set.jsonl",
                         quotas={"evidence_support": 4, "qualifier_preservation": 3,
                                 "geval_multi": 3})
     rows = [json.loads(x) for x in open(out, encoding="utf-8")]

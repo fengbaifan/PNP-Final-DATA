@@ -1,4 +1,4 @@
-"""裁决包 → gold/<version>/ 适配：列改名 + 方向合成（接线备注②）。
+"""审计抽样表行 → gold/<version>/ 评分格式适配：列改名 + 方向合成（接线备注②）。
 
 方向合成依据 configs/predicates.json 的 domain/range（predicates.decide_direction）；
 ambiguous/unknown/unconstrained 不静默定向，原样输出交匹配协议裁决。
@@ -25,9 +25,9 @@ _VERDICT_COLUMN_HINT = ("各层裁决列词表——G-REL/G-DEC: verdict；G-ENT
                         "G-STMT: claim_faithful；G-FLD: value_supported")
 
 
-def adapt_grel(packet_rows: list[dict], domain_range: Table) -> list[dict]:
+def adapt_grel(sheet_rows: list[dict], domain_range: Table) -> list[dict]:
     out = []
-    for r in packet_rows:
+    for r in sheet_rows:
         d = decide_direction(r["subject_ku_id"], r["object_ku_id"],
                              r["predicate"], domain_range)
         source = "derived" if d in _LEGAL_DIRECTIONS else "needs_adjudication"
@@ -43,27 +43,27 @@ def adapt_grel(packet_rows: list[dict], domain_range: Table) -> list[dict]:
     return out
 
 
-def adapt_gent(packet_rows: list[dict]) -> list[dict]:
+def adapt_gent(sheet_rows: list[dict]) -> list[dict]:
     out = []
-    for r in packet_rows:
+    for r in sheet_rows:
         corrected = str(r.get("corrected_type") or "").strip()
         out.append({"gold_id": r["candidate_id"],
                     "type": corrected or r["suggested_type"]})
     return out
 
 
-def adapt_gdec(packet_rows: list[dict]) -> list[dict]:
+def adapt_gdec(sheet_rows: list[dict]) -> list[dict]:
     return [{"gold_id": r["alignment_id"], "decision": r["decision"]}
-            for r in packet_rows]
+            for r in sheet_rows]
 
 
-def adapt_gfld(packet_rows: list[dict]) -> list[dict]:
+def adapt_gfld(sheet_rows: list[dict]) -> list[dict]:
     return [{"item_id": r["occurrence_id"], "origin": r["origin"]}
-            for r in packet_rows]
+            for r in sheet_rows]
 
 
-def adapt_gstmt(packet_rows: list[dict]) -> list[dict]:
-    return [{"gold_id": r["statement_id"]} for r in packet_rows]
+def adapt_gstmt(sheet_rows: list[dict]) -> list[dict]:
+    return [{"gold_id": r["statement_id"]} for r in sheet_rows]
 
 
 def filter_adjudicated(rows: list[dict], verdict_col: str,

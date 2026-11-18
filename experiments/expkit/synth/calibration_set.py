@@ -1,19 +1,23 @@
-"""裁判校准包构建（spec §7.3/§4.2）：自双模型一致项抽 ~50 条前置裁决候选。
+"""裁判校准题集构建（spec §7.3/§4.2）：自双模型一致项抽 ~50 条前置裁决
+候选——同一批题人和判卷 AI 各判一遍，吻合率不足 85% 则判卷 AI 不能上岗
+（consumed by scoring.judge_calibration）。
+
 human_verdict 留空（score=None）——由用户前置裁决填 0/1 后喂
 scoring.judge_calibration（0c 真实用，本装置只产候选与校验 schema）。
 适配器：
 - evidence_support ← merged-G-REL 一致且 verdict=accept 行：
-  fact=f"{subj} {pred} {obj}"、span_text 默认 ""（真实包生成时传 resolver 填）；
+  fact=f"{subj} {pred} {obj}"、span_text 默认 ""（真实题集生成时传 resolver 填）；
 - qualifier_preservation ← merged-G-STMT qualifiers 非空行：
   answer=original_quote、qualifiers=split("；")；
-- geval_multi ← qa.jsonl qtype=multi 行：question/gold_answer/actual_output=gold_answer
-  （装置自评用；真实包 0c 时换系统答案）；
+- geval_multi ← qa.jsonl qtype=multi 行：question/gold_answer/actual_output=
+  gold_answer（装置自评用；真题集 0c 时换系统答案）；
 - citation_validity ← merged-G-STMT span 可解析行：answer=original_quote、
   citations=[{n:1, source_file, source_span}]（同文件内逐行）。
 配额缺省 evidence 20 / qualifier 10 / citation 10 / geval 10 = 50；不足如实缩，
 meta 记 requested/actual。每行 schema = judge_calibration 消费口径：
 {"item_id"（必填、层内唯一）, "metric_type", "payload", "human_verdict":
-{"score": None, "note": ""}}——与 tests/fixtures/calibration-pack-example.jsonl 同构。
+{"score": None, "note": ""}}——与 tests/fixtures/calibration-set-example.jsonl
+同构。
 """
 from __future__ import annotations
 
@@ -31,11 +35,11 @@ def _read_csv(path: Path) -> list[dict]:
 
 
 def _agreed(rows: list[dict]) -> list[dict]:
-    """双模型一致项：disagree_fields 为空（synthdiff.diff_audit 口径）。"""
+    """双模型一致项：disagree_fields 为空（diff.diff_audit 口径）。"""
     return [r for r in rows if not (r.get("disagree_fields") or "").strip()]
 
 
-def build_pack(merged_dir, qa, out, quotas=None, resolver=None) -> Path:
+def build_calibration_set(merged_dir, qa, out, quotas=None, resolver=None) -> Path:
     """按配额从一致项抽候选写 JSONL；quota 未列的 metric_type 不抽（配额 0）。"""
     merged_dir, qa, out = Path(merged_dir), Path(qa), Path(out)
     quotas = dict(DEFAULT_QUOTAS if quotas is None else quotas)
@@ -91,6 +95,6 @@ def build_pack(merged_dir, qa, out, quotas=None, resolver=None) -> Path:
             fh.write(json.dumps(it, ensure_ascii=False) + "\n")
     meta = {"requested": quotas, "actual": {k: sum(
         1 for it in items if it["metric_type"] == k) for k in quotas}}
-    (out.parent / "pack-meta.json").write_text(
+    (out.parent / "calibration-meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return out

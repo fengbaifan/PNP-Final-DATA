@@ -1,7 +1,11 @@
-"""抽样审计层的裁决包生成：分层抽样→原行+空白裁决列→gold/packets/（spec §4.1、§6.1）。
+"""审计抽样表生成（E2 五层金标，spec §4.1、§6.1）：分层抽样 → 原行 +
+空白裁决列 → gold/audit/G-*.csv。
 
-盲裁边界：本模块产出的审计层裁决对象即 KB 事实本身（含系统输出列是审计任务）；
-panels 穷尽层由计划 4 另行生成，仅含原文与标注指南。
+每张表 = 从 04-knowledge/tables 某张知识表按层规格（configs/layers.json）
+分层抽出的一批 KB 事实行，行尾追加空的裁决列（如 type_ok、verdict），
+交给预标注模型与人工逐行填。盲裁边界：审计层裁决对象即 KB 事实本身
+（含系统产出列是审计任务）；原文窗口穷尽标注由 synth/text_windows.py
+另行生成，只含原文与标注指南。
 """
 from __future__ import annotations
 
@@ -53,7 +57,8 @@ def _strata_key(row: dict, strata: list[str]) -> str:
     return "|".join(str(row.get(c, "?")) for c in strata)
 
 
-def build_packets(tables_dir: Path, layers: dict, seed: int, out_dir: Path) -> Path:
+def build_sheets(tables_dir: Path, layers: dict, seed: int, out_dir: Path) -> Path:
+    """按 layers.json 层规格生成 G-<层>.csv + _meta.json（抽样元数据）。"""
     out_dir.mkdir(parents=True, exist_ok=True)
     meta: dict = {"seed": seed, "layers": {}}
     for name, spec in layers.items():

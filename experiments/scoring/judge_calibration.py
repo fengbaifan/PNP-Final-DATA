@@ -1,7 +1,7 @@
 """裁判校准装置：人机吻合率（0b 门槛，0c 前复测通过）。
 
-校准包格式（本 docstring 与 tests/fixtures/calibration-pack-example.jsonl
-双重记录；真实包约 50 条在 0c 由合成阶段双模型一致项前置裁决产生，计划 4）：
+校准题集格式（本 docstring 与 tests/fixtures/calibration-set-example.jsonl
+双重记录；真题集约 50 条在 0c 由合成阶段双模型一致项前置裁决产生，计划 4）：
 
     每行一个 JSON 对象：
     {"item_id": "…",
@@ -30,7 +30,7 @@ def _binarize(score) -> int | None:
     return 1 if score >= 0.5 else 0
 
 
-def calibrate(pack: list[dict], judge, judge_name: str, threshold: float,
+def calibrate(items: list[dict], judge, judge_name: str, threshold: float,
               out_dir) -> dict:
     """逐条 run_metric 与 human_verdict 比对（0/1 裁决），落报告并返回汇总。
 
@@ -41,7 +41,7 @@ def calibrate(pack: list[dict], judge, judge_name: str, threshold: float,
     out.mkdir(parents=True, exist_ok=True)
     rows, agree_n, n = [], 0, 0
     by_type: dict[str, dict] = {}
-    for item in pack:
+    for item in items:
         res = judge.run_metric(item["metric_type"], item["payload"])
         js = _binarize(res.get("score"))
         hv = int(item["human_verdict"]["score"])
@@ -74,7 +74,7 @@ def calibrate(pack: list[dict], judge, judge_name: str, threshold: float,
 
     lines = [f"# 裁判校准报告 — {judge_name}", "",
              f"- 吻合率：{agreement:.4f}（门槛 {threshold}，{'通过' if passed else '未通过'}）",
-             f"- 有效条目：{n} / {len(pack)}（None 裁决不计入）", "",
+             f"- 有效条目：{n} / {len(items)}（None 裁决不计入）", "",
              "| item | metric | human | judge | 一致 |",
              "|---|---|---|---|---|"]
     for r in rows:
@@ -92,7 +92,8 @@ def main() -> None:
     from experiments.scoring.judge_layer import JudgeRuntime
 
     ap = argparse.ArgumentParser(description="裁判校准（人机吻合率，0b 门槛）")
-    ap.add_argument("--pack", required=True, help="校准包 jsonl")
+    ap.add_argument("--set", required=True, dest="set_path",
+                    help="校准题集 jsonl（expkit.synth.calibration_set 生成）")
     ap.add_argument("--judges", default="judge_a,judge_b")
     ap.add_argument("--config", default="experiments/configs/judges.json")
     ap.add_argument("--out", required=True, help="输出目录（如 scores/<v>/calibration）")
@@ -100,11 +101,11 @@ def main() -> None:
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     threshold = cfg.get("thresholds", {}).get("calibration_agreement", 0.85)
-    pack = [json.loads(x) for x in
-            Path(args.pack).read_text(encoding="utf-8").splitlines() if x]
+    items = [json.loads(x) for x in
+             Path(args.set_path).read_text(encoding="utf-8").splitlines() if x]
     for name in args.judges.split(","):
         rt = JudgeRuntime.build(name)
-        s = calibrate(pack, judge=rt, judge_name=name, threshold=threshold,
+        s = calibrate(items, judge=rt, judge_name=name, threshold=threshold,
                       out_dir=Path(args.out) / name)
         print(f"{name}: agreement={s['agreement']:.4f} "
               f"{'PASS' if s['pass'] else 'FAIL'}")

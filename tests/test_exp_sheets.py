@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from experiments.expkit.audit import packets
-def test_build_packets_writes_one_csv_per_layer(tmp_path):
+from experiments.expkit.audit import sheets
+def test_build_sheets_writes_one_csv_per_layer(tmp_path):
     tables = tmp_path / "tables"; tables.mkdir()
     (tables / "relations.csv").write_text(
         "relation_id,predicate,origin,status,source_file,source_span\n"
@@ -40,7 +40,7 @@ def test_build_packets_writes_one_csv_per_layer(tmp_path):
                    "n": 4, "adjudication_fields": ["claim_faithful", "qualifiers_ok",
                                                     "span_ok", "audit_note"]},
     }
-    out = packets.build_packets(tables, layers, seed=7, out_dir=tmp_path / "packets")
+    out = sheets.build_sheets(tables, layers, seed=7, out_dir=tmp_path / "sheets")
     assert all((out / f"{n}.csv").exists()
                for n in ("G-REL", "G-DEC", "G-FLD", "G-STMT"))
     rel = list(csv.DictReader(open(out / "G-REL.csv", encoding="utf-8-sig")))
@@ -76,7 +76,7 @@ def test_filter_excludes_and_front_matter_derives_question(tmp_path):
                    "filter": {}, "strata": ["chapter"], "derive_chapter_from": "segment_id",
                    "n": 2, "adjudication_fields": ["claim_faithful", "audit_note"]},
     }
-    out = packets.build_packets(tables, layers, seed=3, out_dir=tmp_path / "packets")
+    out = sheets.build_sheets(tables, layers, seed=3, out_dir=tmp_path / "sheets")
     dec = list(csv.DictReader(open(out / "G-DEC.csv", encoding="utf-8-sig")))
     assert {r["alignment_id"] for r in dec} == {"aln-1", "aln-2"}  # undecided 被排除
     stmt = {r["statement_id"]: r for r in
@@ -97,8 +97,8 @@ def test_jsonl_union_column_order_and_missing_keys_blank(tmp_path):
     layers = {"G-FLD": {"file": "enrichment.jsonl", "id": "occurrence_id", "format": "jsonl",
                         "filter": {}, "strata": ["k"], "n": 2,
                         "adjudication_fields": ["value_supported", "audit_note"]}}
-    packets.build_packets(tables, layers, seed=1, out_dir=tmp_path / "packets")
-    got = list(csv.DictReader(open(tmp_path / "packets" / "G-FLD.csv",
+    sheets.build_sheets(tables, layers, seed=1, out_dir=tmp_path / "sheets")
+    got = list(csv.DictReader(open(tmp_path / "sheets" / "G-FLD.csv",
                                    encoding="utf-8-sig")))
     by = {r["occurrence_id"]: r for r in got}
     assert list(got[0]) == ["occurrence_id", "k", "shared", "only1", "only2",
@@ -114,4 +114,4 @@ def test_adjudication_field_clashing_with_source_column_raises(tmp_path):
                         "filter": {}, "strata": ["predicate"], "n": 1,
                         "adjudication_fields": ["note"]}}
     with pytest.raises(ValueError, match="裁决列与源列冲突"):
-        packets.build_packets(tables, layers, seed=1, out_dir=tmp_path / "packets")
+        sheets.build_sheets(tables, layers, seed=1, out_dir=tmp_path / "sheets")

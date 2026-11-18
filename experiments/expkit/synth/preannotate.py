@@ -1,13 +1,13 @@
 """合成金标预标注（spec §4.2 合成阶段）：双模型独立跑 = 同一函数以
-gold_synth_a / gold_synth_b 两角色各调一次，输出分目录（gold/preanno/<role>/）。
-- fill_audit：审计层裁决包逐行填充；输出经 preannotate.json 枚举校验，
-  非法值带错误反馈重试一次，仍非法该行裁决列留空并计 invalid（不中断整轮）；
-- extract_panels：panels 包逐段抽取，三份 CSV 列名钉死（Task 7 diff_panels
+gold_synth_a / gold_synth_b 两角色各调一次，输出分目录（gold/drafts/<role>/）。
+- fill_audit：审计抽样表逐行填充裁决字段；输出经 preannotate.json 枚举校验，
+  非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）；
+- extract_windows：原文窗口逐段穷尽抽取，三份 CSV 列名钉死（diff.diff_windows
   消费同一 schema）：G-ENT=[segment_id,mention_text,mention_type,entity_group,
   span]；G-STMT=[segment_id,text,qualifiers,span]；
   G-REL=[segment_id,subj,predicate,obj,span]。
   段内 span 越界（超段行数）按空串处理并计数。
-成本行写 out 同目录 cost.jsonl（system="preanno"）。
+成本行写 out 同目录 cost.jsonl（system="synth"）。
 JSON 解析：expkit/jsonio.py 的 extract_json_object（围栏容忍 + 首对象
 brace 匹配，与 scoring/judges.extract_json 同算法；不 import runners）。
 """
@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from experiments.expkit.runtime import jsonio
+
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 PROMPTS = CONFIGS / "prompts" / "preannotate"
 
@@ -34,55 +35,82 @@ def _enums() -> dict[str, dict[str, list[str]]]:
     return json.loads((CONFIGS / "preannotate.json").read_text(encoding="utf-8"))
 
 
+def diff_fields(layer: str) -> list[str]:
+    """该层参与双模型比对的裁决字段 = 枚举字段（自由文本字段不比对，
+    否则备注差异会虚增分歧数）。"""
+    return [f for f, v in _enums()[layer].items() if v != [""]]
+
+
 def _cost(client, usage, cost_path: Path, stage: str, seconds: float,
-          run_id: str = "preanno") -> None:
+          run_id: str = "synth") -> None:
     # 真实 ChatClient.cost_row 契约：(usage, system, run_id, stage, seconds)；
     # 测试 FakeClient 为 (usage, **kw)——关键字调用两侧兼容。
-    row = client.cost_row(usage, system="preanno", run_id=run_id,
+    row = client.cost_row(usage, system="synth", run_id=run_id,
                           stage=stage, seconds=round(seconds, 3))
-    row.setdefault("system", "preanno")
+    row.setdefault("system", "synth")
     with open(cost_path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def _ask_json(client, prompt: str, retries: int) -> tuple[dict, object, float]:
-    """chat → extract_json_object；解析失败带错误反馈重试。返回 (对象, usage, 秒)。"""
+def _chat_until_ok(client, prompt: str, check, retries: int):
+    """统一「带错误反馈重试」的调用：chat → 解析 JSON → check(obj)。
+
+    check(obj) 返回 (problems, accepted)：problems 为空列表表示通过，
+    accepted 为接受值；problems 每项一句话（用于反馈给模型）。
+    解析失败视作 problem。返回 (accepted, final_problems, usage, 秒)：
+    final_problems 为 None 表示通过（未耗尽重试）；非 None 表示重试
+    用尽后仍有问题，是否容忍由调用方决定。
+    """
     messages: list[dict] = [{"role": "user", "content": prompt}]
-    last_err: Exception | None = None
+    problems: list[str] | None = None
+    accepted = None
     usage = None
     elapsed = 0.0
-    for _ in range(retries + 1):
+    for attempt in range(retries + 1):
         t0 = time.monotonic()
         reply, usage = client.chat(messages)
         elapsed += time.monotonic() - t0
         try:
-            return jsonio.extract_json_object(reply), usage, elapsed
+            obj = jsonio.extract_json_object(reply)
         except (ValueError, json.JSONDecodeError) as exc:
-            last_err = exc
+            problems, accepted = [f"输出无法解析为 JSON 对象（{exc}）"], None
+        else:
+            problems, accepted = check(obj)
+        if not problems:
+            return accepted, None, usage, elapsed
+        if attempt < retries:
             messages = messages + [
                 {"role": "assistant", "content": reply},
                 {"role": "user", "content":
-                    f"上一次输出无法解析为 JSON 对象（{exc}）。只输出要求的 JSON，"
-                    "不要任何其他文字。"},
+                    "以下问题需修正：" + "；".join(problems)
+                    + "。只输出要求的 JSON，不要任何其他文字。"},
             ]
-    raise ValueError(f"JSON 解析重试用尽：{last_err}")
+    return accepted, problems, usage, elapsed
 
 
-def fill_audit(packet_csv, layer: str, client, out_csv, retries: int = 1) -> Path:
-    """审计层逐行填充：preannotate.json 枚举校验 + 非法重试一次（仍非法留空计数）。"""
-    packet_csv = Path(packet_csv)
+def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1) -> Path:
+    """审计抽样表逐行填充：枚举校验 + 非法重试一次（仍非法留空计数）。"""
+    sheet_csv = Path(sheet_csv)
     out_csv = Path(out_csv)
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
     enums = _enums()[layer]
     template = (PROMPTS / "audit.md").read_text(encoding="utf-8")
     fields_desc = "\n".join(
         f"- {f}: {' | '.join(v) if v != [''] else '（自由文本）'}"
         for f, v in enums.items())
 
-    with open(packet_csv, encoding="utf-8-sig", newline="") as fh:
+    def check(obj: dict) -> tuple[list[str], dict]:
+        got = obj.get("values") if isinstance(obj.get("values"), dict) else obj
+        bad = [f for f, v in got.items()
+               if f in enums and str(v) not in enums[f]]
+        valid = {f: str(v) for f, v in got.items() if f in enums and f not in bad}
+        return ([f"字段 {f} 取值非法" for f in bad], valid)
+
+    with open(sheet_csv, encoding="utf-8-sig", newline="") as fh:
         dr = csv.DictReader(fh)
-        packet_cols = list(dr.fieldnames or [])
+        sheet_cols = list(dr.fieldnames or [])
         rows = list(dr)
-    new_cols = [f for f in enums if f not in packet_cols]
+    new_cols = [f for f in enums if f not in sheet_cols]
 
     invalid_total = 0
     out_rows: list[dict] = []
@@ -90,40 +118,18 @@ def fill_audit(packet_csv, layer: str, client, out_csv, retries: int = 1) -> Pat
         prompt = (template.replace("{LAYER}", layer)
                   .replace("{FIELDS}", fields_desc)
                   .replace("{ROW_JSON}", json.dumps(row, ensure_ascii=False)))
-        valid: dict[str, str] = {}
-        usage = None
-        elapsed = 0.0
-        for attempt in range(retries + 1):
-            t0 = time.monotonic()
-            reply, usage = client.chat([{"role": "user", "content": prompt}]
-                                       if attempt == 0 else followup)
-            elapsed += time.monotonic() - t0
-            obj = jsonio.extract_json_object(reply)
-            got = obj.get("values") if isinstance(obj.get("values"), dict) else obj
-            bad = [f for f, v in got.items()
-                   if f in enums and str(v) not in enums[f]]
-            if not bad:
-                valid = {f: str(v) for f, v in got.items() if f in enums}
-                break
-            if attempt < retries:               # 带非法值反馈重试一次
-                followup = [
-                    {"role": "user", "content": prompt},
-                    {"role": "assistant", "content": reply},
-                    {"role": "user", "content":
-                     f"以下字段值非法：{', '.join(bad)}。请只输出合法值。"},
-                ]
-            else:                               # 重试用尽：非法字段留空并计数
-                invalid_total += len(bad)
-                valid = {f: str(v) for f, v in got.items()
-                         if f in enums and f not in bad}
+        valid, problems, usage, elapsed = _chat_until_ok(
+            client, prompt, check, retries)
+        if problems:
+            invalid_total += len(problems)
         _cost(client, usage, out_csv.parent / "cost.jsonl", stage="fill_audit",
               seconds=elapsed)
         out = dict(row)
-        out.update(valid)                       # 缺席/非法字段保持原值（新列即空）
+        out.update(valid or {})               # 缺席/非法字段保持原值（新列即空）
         out_rows.append(out)
 
     with open(out_csv, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=packet_cols + new_cols)
+        w = csv.DictWriter(fh, fieldnames=sheet_cols + new_cols)
         w.writeheader()
         w.writerows(out_rows)
     print(f"fill_audit[{layer}]: {len(out_rows)} 行，"
@@ -139,21 +145,24 @@ def _span_ok(span: str, n_lines: int) -> bool:
     return bool(m) and 1 <= int(m.group(1)) <= int(m.group(2)) <= n_lines
 
 
-def extract_panels(panel_csv, client, out_dir, retries: int = 1) -> Path:
-    """panels 包逐段抽取 → 三份钉死列名的 CSV（Task 7 diff_panels 消费）。"""
-    panel_csv = Path(panel_csv)
+def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
+    """原文窗口逐段穷尽抽取 → 三份钉死列名的 CSV（diff.diff_windows 消费）。"""
+    windows_csv = Path(windows_csv)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     template = (PROMPTS / "extract.md").read_text(encoding="utf-8")
-    with open(panel_csv, encoding="utf-8-sig", newline="") as fh:
-        panels = list(csv.DictReader(fh))
+    with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
+        windows = list(csv.DictReader(fh))
 
     bufs: dict[str, list[dict]] = {k: [] for k in EXTRACT_COLUMNS}
     span_out_of_range = 0
-    for row in panels:
-        obj, usage, elapsed = _ask_json(
-            client, template.replace("{TEXT}", row["text"]), retries)
-        _cost(client, usage, out_dir / "cost.jsonl", stage="extract_panels",
+    for row in windows:
+        obj, problems, usage, elapsed = _chat_until_ok(
+            client, template.replace("{TEXT}", row["text"]),
+            lambda o: ([], o), retries)
+        if problems:                          # 解析失败重试用尽：该段中止
+            raise ValueError(f"段 {row['segment_id']} JSON 解析重试用尽：{problems}")
+        _cost(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
               seconds=elapsed)
         n_lines = len(row["text"].splitlines())
         for key, layer, mk in (
@@ -179,13 +188,13 @@ def extract_panels(panel_csv, client, out_dir, retries: int = 1) -> Path:
                 bufs[layer].append({**mk(item), "span": span})
 
     for layer, cols in EXTRACT_COLUMNS.items():
-        with open(out_dir / f"{layer}-panels-extracted.csv", "w",
+        with open(out_dir / f"{layer}-windows-extracted.csv", "w",
                   encoding="utf-8-sig", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=cols)
             w.writeheader()
             w.writerows(bufs[layer])
     (out_dir / "_meta.json").write_text(json.dumps(
-        {"segments": len(panels), "span_out_of_range": span_out_of_range},
+        {"segments": len(windows), "span_out_of_range": span_out_of_range},
         ensure_ascii=False), encoding="utf-8")
-    print(f"extract_panels: {len(panels)} 段，span 越界 {span_out_of_range} 处")
+    print(f"extract_windows: {len(windows)} 段，span 越界 {span_out_of_range} 处")
     return out_dir

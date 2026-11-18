@@ -94,7 +94,7 @@ class JudgeRuntime:
         return cls(name=name, chat_client=client, evidence_resolver=resolver)
 
     def run_metric(self, metric_type: str, payload: dict) -> dict:
-        """校准包统一分派入口（judge_calibration 用；payload 即 measure 入参）。"""
+        """校准题集统一分派入口（judge_calibration 用；payload 即 measure 入参）。"""
         if metric_type == "evidence_support":
             return self.evidence_metric.measure(payload["fact"],
                                                 payload.get("span_text"))

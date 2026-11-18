@@ -5,7 +5,8 @@ check(phase, ...) 以 configs/phase0-manifest.json 为期待清单做存在性�
   runpack.validate（报错按 missing 计）；E4 三组（repeat r1–r3 / crossmodel
   r1 四集 CSV、perturb 六目录 agent 布局）与 C1–C6 作答目录只验产物存在
   （runpack 对 qa/E4 目录会误报：qa 无 entities.csv、cost system=条件名
-  ≠父目录名）；索引、gold packets 五层 + panels 两章。
+  ≠父目录名）；索引、审计抽样表五层（gold/audit）+ 原文窗口两章
+  （gold/windows）。
 - 0c：scores/<version>/ 下必备文件清单指向各评分器真实产物路径。
 输出 {"ok", "missing", "present_count"}；CLI 退出码非 0 当 ok=False。
 """
@@ -88,14 +89,14 @@ def _check_0b(cfg: dict, runs_root: Path, indexes_root: Path,
         checks += 1
         if not (indexes_root / name).exists():
             missing.append(f"索引 {name}: 缺失（{indexes_root}）")
-    for layer in cfg["gold_packets"]:
+    for layer in cfg["gold_layers"]:
         checks += 1
-        if not (gold_root / "packets" / f"{layer}.csv").exists():
-            missing.append(f"gold packets/{layer}.csv: 缺失（{gold_root}）")
-    for ch in cfg["panel_chapters"]:
+        if not (gold_root / "audit" / f"{layer}.csv").exists():
+            missing.append(f"gold audit/{layer}.csv: 缺失（{gold_root}）")
+    for ch in cfg["window_chapters"]:
         checks += 1
-        if not (gold_root / "panels" / f"panels-ch{ch}.csv").exists():
-            missing.append(f"gold panels/panels-ch{ch}.csv: 缺失（{gold_root}）")
+        if not (gold_root / "windows" / f"windows-ch{ch}.csv").exists():
+            missing.append(f"gold windows/windows-ch{ch}.csv: 缺失（{gold_root}）")
     return missing, checks
 
 

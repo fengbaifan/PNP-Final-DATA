@@ -2,7 +2,7 @@ import csv
 import json
 from pathlib import Path
 
-from experiments.expkit.synth import synthdiff as sd
+from experiments.expkit.synth import diff as sd
 def test_diff_audit_merged_and_disputes(tmp_path):
     for tag, verdict in (("a", "accept"), ("b", "reject")):
         (tmp_path / f"{tag}.csv").write_text(
@@ -21,14 +21,14 @@ def test_diff_audit_merged_and_disputes(tmp_path):
     assert dq[0]["relation_id"] == "r2"
 
 
-def test_diff_panels_normalized_keys(tmp_path):
+def test_diff_windows_normalized_keys(tmp_path):
     def mk(tag, names):
         d = tmp_path / tag; d.mkdir()
-        (d / "G-ENT-panels-extracted.csv").write_text(
+        (d / "G-ENT-windows-extracted.csv").write_text(
             "segment_id,mention_text,mention_type,entity_group,span\n" + "".join(
                 f"s1,{n},term,,L1-L1\n" for n in names), encoding="utf-8")
     mk("a", ["Guercino", "Barberini"])
     mk("b", ["guercino ", "Albani"])
-    res = sd.diff_panels(tmp_path / "a", tmp_path / "b", out_dir=tmp_path)
+    res = sd.diff_windows(tmp_path / "a", tmp_path / "b", out_dir=tmp_path)
     g = res["G-ENT"]
     assert g["agreed"] == 1 and g["only_a"] == 1 and g["only_b"] == 1

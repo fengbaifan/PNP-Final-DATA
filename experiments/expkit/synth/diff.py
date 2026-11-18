@@ -1,10 +1,11 @@
 """双模型预标注对齐（spec §4.2）：分歧项标记，优先人工裁决。
-- diff_audit：审计层按行键逐字段比对；merged-<layer>.csv（一致项填值，
+- diff_audit：审计抽样表按行键逐字段比对；merged-<层>.csv（一致项填值，
   分歧项裁决列留空 + disagree_fields；v0 评分只吃一致项，分歧计数披露）+
-  disputes-<layer>.csv（分歧优先队列：key/differing_fields/a/b 原值）。
-- diff_panels：panels 抽取按规范化键比对——G-ENT=NFKC casefold mention_text；
-  G-STMT=规范化 text；G-REL=(规范化 subj, predicate, 规范化 obj)。
-  交集=agreed，单侧独有=only_a/only_b（进 disputes-panels-<layer>.csv）。
+  disputes-<层>.csv（分歧优先队列：key/differing_fields/a/b 原值）。
+- diff_windows：原文窗口抽取按规范化键比对——G-ENT=NFKC casefold
+  mention_text；G-STMT=规范化 text；G-REL=(规范化 subj, predicate,
+  规范化 obj)。交集=agreed，单侧独有=only_a/only_b
+  （进 disputes-windows-<层>.csv）。
 返回计数 dict；disagreement_rate = disputed / (agreed + disputed)。
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ import csv
 import unicodedata
 from pathlib import Path
 
-PANEL_LAYERS = ("G-ENT", "G-STMT", "G-REL")
+WINDOW_LAYERS = ("G-ENT", "G-STMT", "G-REL")
 
 
 def _norm(s) -> str:
@@ -33,7 +34,7 @@ def _write(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
 
 
 def diff_audit(a_csv, b_csv, key, fields, layer, out_dir) -> dict:
-    """审计层双模型对齐：merged 一致项草稿 + 分歧优先队列。"""
+    """审计抽样表双模型对齐：merged 一致项草稿 + 分歧优先队列。"""
     a_csv, b_csv, out_dir = Path(a_csv), Path(b_csv), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     a_rows = _read(a_csv)
@@ -83,27 +84,27 @@ def diff_audit(a_csv, b_csv, key, fields, layer, out_dir) -> dict:
             "disagreement_rate": round(disputed / total, 6) if total else None}
 
 
-_PANEL_KEY = {
+_WINDOW_KEY = {
     "G-ENT": lambda r: _norm(r["mention_text"]),
     "G-STMT": lambda r: _norm(r["text"]),
     "G-REL": lambda r: (_norm(r["subj"]), r["predicate"], _norm(r["obj"])),
 }
 
 
-def diff_panels(a_dir, b_dir, out_dir) -> dict[str, dict]:
-    """panels 抽取双模型对齐：规范化键交集/单侧独有，独有项进分歧队列。"""
+def diff_windows(a_dir, b_dir, out_dir) -> dict[str, dict]:
+    """原文窗口抽取双模型对齐：规范化键交集/单侧独有，独有项进分歧队列。"""
     a_dir, b_dir, out_dir = Path(a_dir), Path(b_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     res: dict[str, dict] = {}
-    for layer in PANEL_LAYERS:
-        fname = f"{layer}-panels-extracted.csv"
+    for layer in WINDOW_LAYERS:
+        fname = f"{layer}-windows-extracted.csv"
         a_rows = _read(a_dir / fname) if (a_dir / fname).exists() else []
         b_rows = _read(b_dir / fname) if (b_dir / fname).exists() else []
         if not a_rows and not b_rows:
             res[layer] = {"agreed": 0, "only_a": 0, "only_b": 0,
                           "disagreement_rate": None}
             continue
-        keyfn = _PANEL_KEY[layer]
+        keyfn = _WINDOW_KEY[layer]
         a_keys = {keyfn(r): r for r in a_rows}
         b_keys = {keyfn(r): r for r in b_rows}
         agreed = len(set(a_keys) & set(b_keys))
@@ -112,7 +113,7 @@ def diff_panels(a_dir, b_dir, out_dir) -> dict[str, dict]:
         cols = list(a_rows[0].keys()) if a_rows else list(b_rows[0].keys())
         side_rows = ([{**r, "side": "a"} for r in only_a]
                      + [{**r, "side": "b"} for r in only_b])
-        _write(out_dir / f"disputes-panels-{layer}.csv", cols + ["side"], side_rows)
+        _write(out_dir / f"disputes-windows-{layer}.csv", cols + ["side"], side_rows)
         total = agreed + len(only_a) + len(only_b)
         res[layer] = {"agreed": agreed, "only_a": len(only_a), "only_b": len(only_b),
                       "disagreement_rate": round(

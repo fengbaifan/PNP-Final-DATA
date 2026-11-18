@@ -54,7 +54,7 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
 ## 分母口径
 - [E1 v0 合成口径·计划 4] 合成金标 v0（Phase 0c 评分用）分母 = 双模型
   （gold_synth_a/b）合成**一致项**（disagree_fields 为空）；分歧项排除出
-  分母并披露 disagreement_rate（synthdiff 逐层），不冒充人工审定金标。
+  分母并披露 disagreement_rate（expkit.synth.diff 逐层），不冒充人工审定金标。
   matches 草稿在 v0 下 confirmed 预置 true（待 1a 人工复核，仅装置走通用；
   v1.0 审定后重算）——0c 数字不进论文，论文数字只来自审定 gold/v1.0。
 - [E4 分母·计划 4] 四集 Jaccard 分母=两轮首列 ID 键并集（空并集记 1.0，
