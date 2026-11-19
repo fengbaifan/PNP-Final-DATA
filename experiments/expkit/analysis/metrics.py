@@ -54,7 +54,7 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
     "->" 处理。谓词错配在严格级计 fp+fn（与实体部分 type_errors 单列的口径
     不同，论文两表并读时注意）。端点未映射的金标不参与配对、自动计入 fn。
     金标分母 = 去重后映射键数 + 未映射行数（精确重复合并不重复计分母）。
-    2026-11-06 计划 4 落地（ANALYSIS-PLAN 悬置②）：旧的同端点对重复 raise
+    （ANALYSIS-PLAN 悬置②，2026-11-06 落地）：旧的同端点对重复 raise
     守卫移除。"""
     compat_classes = compat_classes or set()
 
@@ -107,9 +107,9 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
 
 def qualification_accuracy(matched: list[dict]) -> dict:
     """条目级：gold 的全部限定字段都被系统正确给出才算全对（overall）；
-    fieldwise 按字段统计正确率；系统多出的限定键不判错（另行报告由计划 3 扩展）。
+    fieldwise 按字段统计正确率；系统多出的限定键不判错（另行报告由裁判层扩展）。
     限定值比较经 str() 强转（int 1665 与 "1665" 视为相等；gold 值为 None 时按
-    字面 "None" 比较；JSON 浮点 1665.0 与 "1665" 不等）——计划 3 裁判层扩展时
+    字面 "None" 比较；JSON 浮点 1665.0 与 "1665" 不等）——裁判层扩展时
     沿用此约定。"""
     from collections import defaultdict
     hits: dict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -133,7 +133,7 @@ def qualification_accuracy(matched: list[dict]) -> dict:
 def evidence_localization_rate(evidence: list[dict], resolver) -> dict:
     """resolver(source_file, span) -> str|None：跨度可解析出原文则定位成功。
 
-    语义支持率（跨度是否语义支持该事实）属裁判层（计划 3），此处只算定位率。
+    语义支持率（跨度是否语义支持该事实）属裁判层（judge_layer），此处只算定位率。
     """
     localized = sum(1 for e in evidence if resolver(e["source_file"], e["source_span"]))
     total = len(evidence)

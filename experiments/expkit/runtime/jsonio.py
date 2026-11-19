@@ -1,6 +1,6 @@
 """LLM 输出 JSON 数组提取 + 计时小工具（自 runners/common.py 上移，依赖反转）。
 
-层级方向必须是 runners→expkit 单向：expkit/matching.py 需要数组提取与计时，
+层级方向必须是 runners→expkit 单向：expkit/match/matching.py 需要数组提取与计时，
 故两者自 runners/common.py 移入 expkit（对象版三件套 parse_object/
 require_list/json_object_snippet 仍留 runners/common.py——仅运行器使用）。
 runners 侧（b0-b3）改从本模块 import Timer。
@@ -37,10 +37,10 @@ def extract_json_array(text: str) -> list:
 def extract_json_object(text: str) -> dict:
     """从模型输出提取首个 JSON 对象：优先 ```json 围栏内容，其次首个平衡 { } 段。
 
-    算法与 scoring/judges.extract_json 相同（围栏整体取用后做 brace 深度扫描，
-    非贪婪围栏不会在嵌套内层 } 截断）；expkit 不得 import scoring/runners，
-    故此处独立实现。括号扫描不感知字符串内的 { }；JSON 损坏抛
-    json.JSONDecodeError（ValueError 子类）。
+    围栏整体取用后做 brace 深度扫描（非贪婪围栏不会在嵌套内层 } 截断）——
+    本函数是该算法的单一来源，scoring/judges.extract_json 委托于此。
+    括号扫描不感知字符串内的 { }；JSON 损坏抛 json.JSONDecodeError
+    （ValueError 子类）。
     """
     s = str(text).strip()
     m = re.search(r"```(?:json)?\s*(.+?)\s*```", s, re.S)

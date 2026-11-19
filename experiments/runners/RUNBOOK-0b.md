@@ -48,7 +48,7 @@
 python -m experiments.expkit.synth.cli_synth windows \
     --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
     --chapters 7,15 --n-segments 20,17 --out experiments/data/drafting/windows
-#    自查：experiments/data/drafting/windows/windows-ch7.csv 20 行、windows-ch15.csv 17 行，
+#    自查：windows-ch7.csv 20 行、windows-ch15.csv 17 行，
 #    _meta.json 有 texts_sha256
 
 # 2) 双模型预标注（唯一调模型的一步）：逐行填审计抽样表（experiments/data/audit/ 五层
@@ -132,7 +132,8 @@ seed 20261030 生成入库，0b 直接使用；如需重建：
 
 按 `protocols/e4-runs.md`：repeat ×3（第 7 章 S2+S3）、perturb 3 变换 ×2 版本
 （`perturb.transform` 产扰动文本后跑 S2）、crossmodel ×1（e4_cross 角色）。
-评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/v0/e4`。
+评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
+--out experiments/data/output/scores/v0/e4`。
 
 ## 7 收口
 
@@ -140,5 +141,5 @@ seed 20261030 生成入库，0b 直接使用；如需重建：
    完备性门槛，逐项核对上述所有产物是否齐全，任何缺失退出码非 0。
 2. `experiments/data/runs/` 冻结：此后任何重跑用新 run_id、旧目录不改。
 3. 成本台账汇总：作答/检索（runs 下 cost.jsonl）、裁判（scores 下
-   judge-cost.jsonl）、构建（experiments/data/drafting/drafts 下 cost.jsonl（system=synth）+
+   judge-cost.jsonl）、构建（data/drafting/drafts 下 cost.jsonl（system=synth）+
    框架 usage.json 单列）三口径分列，不得混算；计价货币 CNY。

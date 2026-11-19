@@ -128,7 +128,7 @@ def test_cmd_calibration(tmp_path):
     cli_synth.main(["calibration", "--merged", str(merged), "--qa", str(qa),
                     "--out", str(out)])
     rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 2                             # evidence 1 + geval 1
+    assert len(rows) == 2                             # evidence 1 + multi-hop 1
     meta = json.loads((tmp_path / "calibration-meta.json").read_text(encoding="utf-8"))
     assert meta["actual"]["evidence_support"] == 1
 

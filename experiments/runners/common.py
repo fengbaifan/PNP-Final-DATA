@@ -22,7 +22,7 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
     经继承的环境变量拿到 ${ENV} 替换源，B3 直读 os.environ 同样覆盖。
 
     - 任一角色的 model 仍为 FILL_FREEZE 占位 → ValueError（占位模型不得
-      进真实索引，Task 14 冻结后方可）；
+      进真实索引，模型冻结后方可）；
     - 任一角色的密钥环境变量缺失 → ValueError（带 system 前缀与变量名，
       预检而非索引中途才炸）。
     """
@@ -32,7 +32,7 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
         cfg = models_cfg["roles"][role]
         if "FILL_FREEZE" in str(cfg.get("model", "")):
             raise ValueError(f"models.json 角色 {role} 的 model 仍为 FILL_FREEZE 占位"
-                             "——Task 14 冻结真实模型后方可真实索引")
+                             "——models.json 冻结真实模型后方可真实索引")
         if not os.environ.get(cfg["api_key_env"]):
             raise ValueError(f"{system} 框架索引缺环境变量 {cfg['api_key_env']}"
                              f"（角色 {role}）")
@@ -47,8 +47,7 @@ def load_chapter_text(chapter: int) -> str:
 def verify_inputs_manifest() -> None:
     """CLI 入口预检：冻结 manifest 与当前输入文件一致才放行真实运行。
 
-    S 系协议第 1 条强制 verify_manifest，B0–B3 CLI 对齐同一口径（计划 2
-    终审 Issue 6）；不一致即 SystemExit——输入漂移必须显式处置（核明改动
+    S 系协议第 1 条强制 verify_manifest，B0–B3 CLI 对齐同一口径（终审 Issue 6）；不一致即 SystemExit——输入漂移必须显式处置（核明改动
     后重跑 cli_freeze 冻结新版），不得静默带过。
     """
     manifest = json.loads((inputs.REPO_ROOT / "experiments" / "configs"

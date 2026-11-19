@@ -1,4 +1,4 @@
-"""从 scores JSON 生成 markdown 摘要表（论文表图由 reports/ 再加工）。"""
+"""从 scores JSON 生成 markdown 摘要表（论文表图由 data/output/reports/ 再加工）。"""
 from __future__ import annotations
 
 

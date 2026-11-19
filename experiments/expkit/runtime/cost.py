@@ -1,4 +1,4 @@
-"""成本核算（spec §5.4）：按系统/阶段聚合 tokens、调用、美元、时间。"""
+"""成本核算（spec §5.4）：按系统/阶段聚合 tokens、调用、金额、时间（金额字段名 usd，实为 CNY 计价）。"""
 from __future__ import annotations
 
 NUM = ("tokens_in", "tokens_out", "calls", "usd", "seconds")

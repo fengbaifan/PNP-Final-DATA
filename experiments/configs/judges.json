@@ -3,7 +3,7 @@
   "deepeval_version": "4.3.3",
   "judges": ["judge_a", "judge_b"],
   "temperature": 0.0,
-  "thresholds": {"calibration_agreement": 0.85, "faithfulness": 0.5, "geval": 0.5},
+  "thresholds": {"calibration_agreement": 0.85, "faithfulness": 0.5, "multi_hop_correctness": 0.5},
   "dispute_score_gap": 0.5,
   "pinned_at": "2026-11-06"
 }

@@ -2,8 +2,7 @@
 
 两层结构：
 - adapt()：框架产物行 → runs 布局行的纯适配，无框架依赖，离线可测
-  （tests/test_exp_b3.py 只测这层与 run 编排；框架层真实调用在 Task 14
-  冒烟，届时 models.json 的 embed_unified 占位值已冻结）。
+  （tests/test_exp_b3.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md，届时 models.json 的 embed_unified 占位值已冻结）。
 - _build_index()：对照已安装 lightrag-hku 1.5.7 实装（本机 site-packages
   源码逐一核实，见各处"lightrag-hku 1.5.7:"注释），Python API 路线（与
   B2 的 CLI 路线不同）：LightRAG(working_dir=…, llm_model_func=…,
@@ -171,7 +170,7 @@ def _build_index(chapter_text: str, workdir: Path,
     调用线程无运行中的事件循环，Jupyter 等已在循环内的环境会 RuntimeError
     （同 lightrag 自家同步包装 _run_sync 的限制），须改用 ainsert 系
     异步入口自行编排。
-    lightrag-hku 1.5.7 路线（本函数不在本任务测试中真实调用，Task 14 冒烟；
+    lightrag-hku 1.5.7 路线（本函数不在装置测试中真实调用，冒烟记录见 runners/smoke.md；
     全部接口经本机 site-packages 源码 + mock 探针实测核实）：
     1. 重建 workdir（_reset_workdir：无 CLI、无分目录，全量重建防陈旧，
        带工件特征护栏防误删无关目录）。
@@ -391,7 +390,7 @@ def run(chapter_text: str, out_root: Path, run_id: str,
     N/A）；qualifiers 恒空（框架无 qualifier 概念）。workdir 缺省
     experiments/.work/b3/<run_id>（gitignored；索引含 LLM 缓存/向量库/
     graphml 大产物，不入库，runs 布局产物才入库）。真实 API 冒烟在
-    Task 14。
+    runners/smoke.md。
     """
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)

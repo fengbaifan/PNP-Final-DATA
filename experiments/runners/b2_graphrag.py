@@ -2,7 +2,7 @@
 
 两层结构：
 - adapt()：框架产物行 → runs 布局行的纯适配，无框架依赖，离线可测
-  （tests/test_exp_b2.py 只测这层与 run 编排；框架层真实调用在 Task 14 冒烟，
+  （tests/test_exp_b2.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md，
   届时 models.json 的 embed_unified 占位值已冻结）。
 - _build_index()：对照已安装 graphrag 3.3.0 实装（本机 site-packages 源码逐一
   核实，见各处"graphrag 3.3.0:"注释），官方 CLI 路线：代码生成 settings.yaml
@@ -199,7 +199,7 @@ def _build_index(chapter_text: str, workdir: Path,
     notes 为 None（正常）或受控容忍披露文本（社区报告链失败但产物边界
     finalize_graph 已达成，见模块 docstring 与 _tolerable_community_failure）。
 
-    graphrag 3.3.0 路线（本函数不在本任务测试中真实调用，Task 14 冒烟）：
+    graphrag 3.3.0 路线（本函数不在装置测试中真实调用，冒烟记录见 runners/smoke.md）：
     1. workdir/input/chapter.txt 放全章文本（input.type=text 时框架默认
        扫描 input/ 下 *.txt，file_pattern 默认见 graphrag_input）。
     2. settings.yaml 由 _write_settings 从 models_cfg 生成；不跑 `graphrag
@@ -378,7 +378,7 @@ def run(chapter_text: str, out_root: Path, run_id: str,
     B2 适配口径见模块 docstring（实体免类型、谓词 freeform、证据 N/A）；
     qualifiers 恒空（框架无 qualifier 概念）。workdir 缺省
     experiments/.work/b2/<run_id>（gitignored；索引含 LLM 缓存/向量库/parquet
-    大产物，不入库，runs 布局产物才入库）。真实 API 冒烟在 Task 14。
+    大产物，不入库，runs 布局产物才入库）。真实 API 冒烟记录见 runners/smoke.md。
     """
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)

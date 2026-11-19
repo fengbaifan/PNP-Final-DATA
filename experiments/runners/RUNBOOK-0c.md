@@ -24,8 +24,10 @@
 ## 2 规则层（E1 构建质量，确定性重算）
 
 ```bash
-python -m experiments.scoring.rule_layer --runs experiments/data/runs --gold experiments/data/drafting/adapted-v0 \
-    --out experiments/data/output/scores/v0/e1 --sources 02-sources/02-Markdown --grounded-refine
+python -m experiments.scoring.rule_layer --runs experiments/data/runs \
+    --gold experiments/data/drafting/adapted-v0 \
+    --out experiments/data/output/scores/v0/e1
+    --sources 02-sources/02-Markdown --grounded-refine
 ```
 
 - 幻觉端点率（hallucinated_endpoints）**双口径并读**：raw（grounded =
@@ -37,8 +39,10 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs --gold exp
 ## 3 裁判层（E3 问答 ×C1–C6 六条件）
 
 ```bash
-python -m experiments.scoring.judge_layer --answers experiments/data/runs/qa/<COND>/<role>/<run_id>/answers.csv \
-    --contexts .../contexts.jsonl --qa experiments/data/gold/qa/qa.jsonl --out experiments/data/output/scores/v0/e3/judge/<COND>
+python -m experiments.scoring.judge_layer \
+    --answers experiments/data/runs/qa/<COND>/<role>/<run_id>/answers.csv \
+    --contexts .../contexts.jsonl --qa experiments/data/gold/qa/qa.jsonl \
+    --out experiments/data/output/scores/v0/e3/judge/<COND>
 ```
 
 - faithfulness（忠实度）对**该条件检索到的上下文**判定：空上下文一律跳过
@@ -50,7 +54,7 @@ python -m experiments.scoring.judge_layer --answers experiments/data/runs/qa/<CO
 ## 4 E1 裁判补充与谓词映射（Python 入口，0c 编排调用）
 
 - 证据支持率（所引原文是否真的支持该事实——论文头条指标，S 系）：
-  `judge_layer.score_e1` → `experiments/data/output/scores/v0/e1/evidence-support.csv`。
+  `judge_layer.score_e1` → `data/output/scores/v0/e1/evidence-support.csv`。
 - B2/B3 自由谓词映射（两框架输出的谓词是自由文本，映射到受控谓词表才能
   计分）：`judge_layer.map_predicates`（映射日志存档）。
 
@@ -60,7 +64,8 @@ python -m experiments.scoring.judge_layer --answers experiments/data/runs/qa/<CO
 calibration-set.jsonl）做前置裁决：逐条填 human_verdict.score（0 或 1），然后：
 
 ```bash
-python -m experiments.scoring.judge_calibration --set experiments/data/drafting/synth/calibration-set.jsonl \
+python -m experiments.scoring.judge_calibration \
+    --set experiments/data/drafting/synth/calibration-set.jsonl \
     --judges judge_a,judge_b --out experiments/data/output/scores/v0/calibration
 ```
 
@@ -69,7 +74,8 @@ agreement < 0.85（judges.json 冻结的门槛）→ 改 rubric（评分说明�
 
 ## 6 草表与收口
 
-- `reportgen.render_e3 / render_e4` 产草表（experiments/data/output/scores/v0 下，仅供装置检视）。
+- `reportgen.render_e3 / render_e4` 产草表（data/output/scores/v0 下，
+  仅供装置检视）。
 - `python -m experiments.expkit.gate.phase0 --phase 0c` 全绿（退出码 0）。
 - 汇总本阶段装置异常与降级记录（rerank 降级、span 越界计数、枚举 invalid
   计数、disputes 规模），交 1a 排期参考；数字不进论文。

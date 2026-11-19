@@ -7,15 +7,14 @@ spec §5.3：系统输出与金标的实体对齐不用名称匹配，采用"LLM
   逐项校验 id 与 match_type，不合法项静默丢弃（LLM 输出噪声是预期，不值得
   中断整轮）；确认全部留给人工——本模块不产生任何最终对齐决定。
 - write_match_draft：候选配对落两份 CSV——主表（confirmed 列全空，留人工
-  确认）与歧义队列（低置信 + 同侧多配对落败对）。多配对裁决（T11 质量审查
+  确认）与歧义队列（低置信 + 同侧多配对落败对）。多配对裁决（质量审查
   修正确认的口径）：任一侧多配对时该侧最优保留、落败对入队；金标侧先裁、
   系统侧在后（先出局者不再参与另一侧竞争，避免已落败对继续压制存留对）；
   同侧最优 = 分组内 confidence 最高，并列取首见。
 - scan_duplicate_endpoints：金标内同一 (subj, obj) 端点对挂多条关系的分组
-  扫描——基础层接线备注③（121 组重复端点对）的裁决预备，交匹配协议/
-  Task 13 方向口径人工裁决，本模块只聚合不裁定。
+  扫描——基础层接线备注③（121 组重复端点对）的裁决预备，交匹配协议方向口径人工裁决，本模块只聚合不裁定。
 
-真实 LLM 调用（match_assist 角色）在 Task 14 冒烟；离线测试注入假 client。
+真实 LLM 调用（match_assist 角色）冒烟记录见 runners/smoke.md；离线测试注入假 client。
 """
 from __future__ import annotations
 
@@ -200,7 +199,7 @@ def scan_duplicate_endpoints(gold_rels: list[dict]) -> list[dict]:
     """按 (subj, obj) 聚合金标关系中挂多条关系的端点对（保持首见顺序）。
 
     接线备注③（金标 121 组重复端点对）的裁决预备：只聚合分组，不裁定
-    合并/拆键——该决定属匹配协议/Task 13 方向口径的人工裁决。
+    合并/拆键——该决定属匹配协议方向口径的人工裁决。
     """
     groups: dict[tuple[str, str], list[str]] = {}
     for r in gold_rels:

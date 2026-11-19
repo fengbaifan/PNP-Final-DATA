@@ -1,10 +1,11 @@
-"""规则层评分入口：runs/<system>/<run_id>/ × gold/<version>/ → scores/<version>/。
+"""规则层评分入口：data/runs/<system>/<run_id>/ × 答案键目录 →
+data/output/scores/<version>/。
 
 仅计算金标无关可确定的部分（实体/关系/幻觉率/成本）；定位率需 --sources 提供
 源文目录（如 02-sources/02-Markdown）接真实解析器——缺省时 span_resolver 为
 None（桩），evidence_localization 键不写，避免占位值被当真。限定正确率待
-gold 限定接线（计划 3）后启用，gold 无 qualifiers 时同样不写。语义支持率与
-限定判分中需裁判的成分由计划 3 的裁判层补充写入同一输出目录。评分开始前先
+答案键限定接线后启用，gold 无 qualifiers 时同样不写。语义支持率与
+限定判分中需裁判的成分由裁判层补充写入同一输出目录。评分开始前先
 删除 --out 下旧的 rule_layer.json 与 summary.md（防陈旧产物冒充新结果）；
 中途任一 run 异常则整体失败，不写部分结果。
 """
@@ -59,7 +60,7 @@ def score_run(run_dir: Path, gold: dict, grounded_texts: list[str] | None = None
     result["relation"] = metrics.score_relations(gold_rels, sys_rels, g2s)
     sys_q = _sys_qualifiers(run_dir)   # 无论 gold 是否接限定都校验输入合法性
     gold_q = {r["id"]: r.get("qualifiers") or {} for r in gold["relations"]}
-    if any(gold_q.values()):   # gold 限定接线（计划 3）落地后才输出限定正确率
+    if any(gold_q.values()):   # 答案键限定接线落地后才输出限定正确率
         result["qualification"] = metrics.qualification_accuracy(
             _qualifier_pairs(gold["relations"], gold_q, relations, g2s, sys_q))
     if gold.get("span_resolver") is not None:   # None 即桩：--sources 缺省时不输出定位率
@@ -68,7 +69,7 @@ def score_run(run_dir: Path, gold: dict, grounded_texts: list[str] | None = None
             evidence, resolver=gold["span_resolver"])
     grounded = set(gold["entities"]) | set(entities)
     result["hallucinated_endpoints"] = metrics.hallucinated_endpoint_rate(sys_rels, grounded)
-    # refined 口径（ANALYSIS-PLAN 悬置①已决，2026-11-06 计划 4）：grounded =
+    # refined 口径（ANALYSIS-PLAN 悬置①已决，2026-11-06）：grounded =
     # 金标实体 ∪ {系统实体：confirmed 匹配金标 或 name.casefold() 见于章文本
     # corpus.casefold()}——B0 幽灵实体由此入分母；raw 口径保留同报（gold∪自声明）。
     if grounded_texts is not None:

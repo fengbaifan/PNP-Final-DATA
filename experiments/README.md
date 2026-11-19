@@ -1,12 +1,15 @@
 # 实验装置（experiments 分支）
 
 依据 spec：`docs/superpowers/specs/2026-10-30-kb-evaluation-design.md`。
-本目录为论文实验工件：`expkit/` 共享库，`scoring/` 评分入口，`configs/` 冻结配置，
+本目录为论文实验工件：`expkit/` 共享库，`scoring/` 评分层（6 个 CLI 入口 + 两件仅评分层使用的库件：
+judges.py 的 DeepEval 适配器与 judge_metrics.py 的自定义指标类），`configs/` 冻结配置，
 `experiments/data/gold/` 金标（qa/ 题集与 v1.0/ 审定答案键——**金标 = 直接给出标准答案的答案键**），
-`experiments/data/drafting/` 金标草稿审定链（链上产物都不是金标），`experiments/data/audit/` E2 审计抽样表
-（从系统输出抽样判对错，非金标），`experiments/data/runs/` 系统输出（冻结一次），
-`experiments/data/output/scores/<version>/` 评分输出，`experiments/data/output/reports/` 论文表图
-（以上数据产物统一住 `data/`，data/ 之外是装置）。规则层测试：`pytest tests/test_exp_*.py`。
+`experiments/data/drafting/` 金标草稿审定链（链上产物都
+不是金标），`experiments/data/audit/` E2 审计抽样表（从系统输出
+抽样判对错，非金标），`experiments/data/runs/` 系统输出（冻结一次），
+`experiments/data/output/scores/<version>/` 评分输出，
+`experiments/data/output/reports/` 论文表图（以上数据产物统一住
+`data/`，data/ 之外是装置）。规则层测试：`pytest tests/test_exp_*.py`。
 
 expkit 九个功能子包：runtime（LLM 调用与计费）、freeze（输入冻结）、
 audit（审计抽样表）、synth（草稿审定链）、match（端点匹配与答案键适配）、
@@ -42,6 +45,10 @@ gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
 | 四批实施过程与终审记录 | `docs/superpowers/plans/` 四份计划 |
 | 真实 API 冒烟记录 | `runners/smoke*.md` |
 
+文档分工（目录语义）：`runners/` 里的 RUNBOOK 与冒烟记录是**给人看的**操作
+手册与核验记录——跑系统要看的一切都在 runners/；`protocols/` 是**给代理会话的**
+执行规程（S 系沙箱运行、E4 轮次）。
+
 ## 术语表（表达必要但不通用的代号，首次使用处亦有随文解释）
 
 | 代号 | 一句话解释 |
@@ -61,8 +68,10 @@ gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
 **当前状态**（2026-11-19，随里程碑更新）：四批装置全部就绪；装置测试
 2026-11-18 全量复跑 216 passed（含草稿审定链四步命令行入口 cli_synth
 的编排测试；2026-11-19 术语收窄与目录重构后复跑 217 passed：金标仅指
-experiments/data/gold/ 下答案键，审计抽样表迁 experiments/data/audit/、草稿链迁 experiments/data/drafting/、层码 G-* 改全词、
-模型角色 gold_synth_a/b 改 draft_a/draft_b）；models.json 12 角色：10 个 chat 角色（基线/裁判/作答/草稿/跨模型）全 deepseek 占位，
+data/gold/ 下答案键，审计抽样表迁 data/audit/、草稿链迁
+data/drafting/、层码 G-* 改全词、模型角色 gold_synth_a/b 改
+draft_a/draft_b）；models.json 12 角色：10 个 chat 角色（基线/
+裁判/作答/草稿/跨模型）全 deepseek 占位，
 embed/rerank 为本机 bge（免计费）。S 系沙箱执行机制就绪（`runners/prepare_srun`，
 钉定 commit provisional 待 exp-v1.0 tag，见 `protocols/agent-runs.md`
 「沙箱执行环境」节）。
@@ -76,7 +85,9 @@ embed/rerank 为本机 bge（免计费）。S 系沙箱执行机制就绪（`run
 
 ```bash
 python -m experiments.expkit.freeze.cli_freeze            # 冻结输入 manifest（真实运行前一次）
-python -m experiments.scoring.rule_layer --runs experiments/data/runs --gold experiments/data/gold/<v> --out experiments/data/output/scores/<v> [--sources <dir>]
+python -m experiments.scoring.rule_layer --runs experiments/data/runs \
+    --gold experiments/data/gold/<v>
+    --out experiments/data/output/scores/<v> [--sources <dir>]
 pytest tests/test_exp_*.py -v                       # 装置测试
 ```
 
@@ -127,7 +138,8 @@ python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Mar
     --out experiments/.work/index/book.npz        # C2/C4 书索引（全书）
 python -m experiments.expkit.qa.retrieval --mode kb --inputs 04-knowledge/tables \
     --out experiments/.work/index/kb.npz          # C3/C4 KB 事实索引
-python -m experiments.runners.qa_answer --qa experiments/data/gold/qa/qa.jsonl --condition C3 \
+python -m experiments.runners.qa_answer \
+    --qa experiments/data/gold/qa/qa.jsonl --condition C3 \
     --answer-role answer_closed --kb-index experiments/.work/index/kb.npz \
     [--run-id r1] [--out-root experiments/data/runs/qa]
 ```
@@ -144,10 +156,13 @@ python -m experiments.runners.qa_answer --qa experiments/data/gold/qa/qa.jsonl -
 
 ```bash
 python -m experiments.scoring.qa_rule --answers <run>/answers.csv \
-    --contexts <run>/contexts.jsonl --qa experiments/data/gold/qa/qa.jsonl --out experiments/data/output/scores/<v>/rule/<COND>
+    --contexts <run>/contexts.jsonl --qa experiments/data/gold/qa/qa.jsonl \
+    --out experiments/data/output/scores/<v>/rule/<COND>
 python -m experiments.scoring.judge_layer --answers <run>/answers.csv \
-    --qa experiments/data/gold/qa/qa.jsonl --out experiments/data/output/scores/<v>/e3/judge [--judges judge_a,judge_b]
-python -m experiments.scoring.judge_calibration --set tests/fixtures/calibration-set-example.jsonl \
+    --qa experiments/data/gold/qa/qa.jsonl \
+    --out experiments/data/output/scores/<v>/e3/judge [--judges judge_a,judge_b]
+python -m experiments.scoring.judge_calibration \
+    --set tests/fixtures/calibration-set-example.jsonl \
     --judges judge_a --out experiments/data/output/scores/<v>/calibration
 ```
 
@@ -163,7 +178,8 @@ python -m experiments.scoring.judge_calibration --set tests/fixtures/calibration
 E4 稳定性 + 合成草稿 + Phase 0b/0c 装置（计划 4；除 preannotate 外全部离线可测）：
 
 ```bash
-python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/v0/e4 \
+python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
+    --out experiments/data/output/scores/v0/e4 \
     [--groups "repeat/*,crossmodel/*"]   # 四集 Jaccard + 成本波动（稳定≠正确）
 # 草稿审定链四步（RUNBOOK-0b 第 2 步逐条执行；除第 2 步外均离线）：
 python -m experiments.expkit.synth.cli_synth windows \
@@ -180,8 +196,10 @@ python -m experiments.expkit.synth.cli_synth diff \
 python -m experiments.expkit.synth.cli_synth calibration \
     --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
     --out experiments/data/drafting/synth/calibration-set.jsonl  # 4) 挑 50 道校准题
-python -m experiments.expkit.gate.phase0 --phase 0b --runs experiments/data/runs --scores experiments/data/output/scores \
-    --indexes .work/index --audit experiments/data/audit --drafting experiments/data/drafting  # 0b/0c 门槛（不全绿退出码非 0）
+python -m experiments.expkit.gate.phase0 --phase 0b \
+    --runs experiments/data/runs --scores experiments/data/output/scores \
+    --indexes .work/index --audit experiments/data/audit \
+    --drafting experiments/data/drafting      # 0b/0c 门槛（不全绿退出码非 0）
 ```
 
 - 扰动文本：`expkit/stability/perturb.py`（reflow/headers/footnotes ×v1/v2，确定性、

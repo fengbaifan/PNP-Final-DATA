@@ -1,5 +1,5 @@
 {
-  "comment": "预标注裁决字段合法值枚举（计划 4 Task 6）。每层字段 → 合法值列表；[\"\"] 表自由文本（audit_note 类）。fill_audit 输出逐字段校验，非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）。值域与 04-knowledge 裁决台账口径对应，Phase 0b 前由用户复核后冻结。",
+  "comment": "预标注裁决字段合法值枚举。每层字段 → 合法值列表；[\"\"] 表自由文本（audit_note 类）。fill_audit 输出逐字段校验，非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）。值域与 04-knowledge 裁决台账口径对应，Phase 0b 前由用户复核后冻结。",
   "entities": {
     "type_ok": [
       "ok",

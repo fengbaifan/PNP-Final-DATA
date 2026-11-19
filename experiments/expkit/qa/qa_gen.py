@@ -1,7 +1,7 @@
 """QA 题集生成 CLI（全确定性：种子可复现、零 LLM 成本）。
 
-正式题集在计划 4 锚定 exp-v1.0 快照一次生成；本 CLI 的干跑产物只写 .work
-（不入库、不进 gold/）。KU→candidate 映射按 canonical_name 精确匹配，
+正式题集锚定 exp-v1.0 快照一次生成；本 CLI 的干跑产物只写 .work
+（不入库、不进 data/gold/）。KU→candidate 映射按 canonical_name 精确匹配，
 歧义（同名多候选）与缺失保守跳过并在 meta 记数，无 fallback 猜测。
 """
 from __future__ import annotations

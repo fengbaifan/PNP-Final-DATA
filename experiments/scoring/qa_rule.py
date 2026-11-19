@@ -121,7 +121,7 @@ def main() -> None:
     ap.add_argument("--answers", required=True, help="<run>/answers.csv")
     ap.add_argument("--contexts", help="<run>/contexts.jsonl")
     ap.add_argument("--qa", required=True, help="qa.jsonl（金标题集）")
-    ap.add_argument("--out", required=True, help="输出根（如 scores/<v>/e3/rule）")
+    ap.add_argument("--out", required=True, help="输出根（如 experiments/data/output/scores/<v>/e3/rule）")
     args = ap.parse_args()
 
     answers_path = Path(args.answers)

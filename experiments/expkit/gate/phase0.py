@@ -1,4 +1,4 @@
-"""Phase 0b/0c 完备性检查器（计划 4 Task 11）：真实执行前的编排门槛。
+"""Phase 0b/0c 完备性检查器：真实执行前的编排门槛。
 
 check(phase, ...) 以 configs/phase0-manifest.json 为期待清单做存在性检查：
 - 0b：S/B 系每系统期待轮数（run_id 首段 r<N> 计轮），run 目录走

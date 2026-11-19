@@ -1,7 +1,8 @@
 """OpenAI 兼容 embeddings 与本机 vLLM rerank 客户端（C2/C3 检索装置）。
 
 密钥与环境装载同 llm.ChatClient；transport 可注入以便离线测试。
-rerank 端点按 vLLM /rerank（Cohere 兼容）契约实现，Task 14 冒烟对照真实服务核实；
+rerank 端点按 vLLM /rerank（Cohere 兼容）契约实现，对照真实服务冒烟核实
+（runners/smoke-qa.md）；
 路径经 rerank_path 可配（/rerank 与 /v1/rerank 皆可）。
 """
 from __future__ import annotations

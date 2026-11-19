@@ -1,6 +1,6 @@
 """S-* 代理运行产物的打包校验（协议见 experiments/protocols/agent-runs.md）。
 
-validate(run_dir) 检查 runs/<system>/<run_id>/ 布局的可打包性：errors 即
+validate(run_dir) 检查 data/runs/<system>/<run_id>/ 布局的可打包性：errors 即
 Phase 0b 打包阻断，warnings 不阻断。与指标层的分工：
 
 - 关系端点未在 entities.csv 声明 → 仅 warnings。幻觉端点的最终裁决属

@@ -1,7 +1,8 @@
-"""E3 裁判评分编排：多跳 GEval、限定保留、无据断言、引证有效 + 双裁判分歧队列。
+"""E3 裁判评分编排：多跳正确率（GEval 判分）、限定保留、无据断言、引证有效 +
+双裁判分歧队列。
 
 另含 E1 侧两件：score_e1（证据支持率批量）与 map_predicates（自由谓词→
-受控谓词映射日志；宽松 F1 消费接线属计划 4）。
+受控谓词映射日志；宽松 F1 消费接线在 0c 编排补上）。
 
 编排口径（与 ANALYSIS-PLAN 披露一致）：
 - single/unsupported 的正确性与拒答以规则层为准（judgements 不产生行）；
@@ -34,7 +35,7 @@ class JudgeRuntime:
     """一个裁判的全部依赖（真实构造或离线注入）。"""
 
     def __init__(self, name: str, chat_client=None,
-                 geval_factory=None, faith_factory=None,
+                 multihop_factory=None, faith_factory=None,
                  qualifier_metric=None, citation_metric=None,
                  evidence_metric=None, evidence_resolver=None):
         self.name = name
@@ -54,17 +55,17 @@ class JudgeRuntime:
             if citation_metric is None:
                 citation_metric = jm.CitationValidityMetric(
                     self.judge_llm, evidence_resolver)
-            if geval_factory is None:
-                geval_factory = self._real_geval_factory
+            if multihop_factory is None:
+                multihop_factory = self._real_multihop_factory
             if faith_factory is None:
                 faith_factory = self._real_faith_factory
-        self.geval_factory = geval_factory
+        self.multihop_factory = multihop_factory
         self.faith_factory = faith_factory
         self.qualifier_metric = qualifier_metric
         self.citation_metric = citation_metric
         self.evidence_metric = evidence_metric
 
-    def _real_geval_factory(self):
+    def _real_multihop_factory(self):
         from deepeval.metrics import GEval
         from deepeval.test_case import SingleTurnParams
         return GEval(
@@ -104,9 +105,9 @@ class JudgeRuntime:
         if metric_type == "qualifier_preservation":
             return self.qualifier_metric.measure(payload["answer"],
                                                  payload.get("qualifiers", []))
-        if metric_type == "geval_multi":
+        if metric_type == "multi_hop_correctness":
             from deepeval.test_case import LLMTestCase
-            m = self.geval_factory()
+            m = self.multihop_factory()
             m.measure(LLMTestCase(input=payload.get("question", ""),
                                   expected_output=payload.get("gold_answer", ""),
                                   actual_output=payload.get("actual_output", "")))
@@ -247,13 +248,13 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
 
             if qtype == "multi":
                 from deepeval.test_case import LLMTestCase
-                m = j.geval_factory()
+                m = j.multihop_factory()
                 case = LLMTestCase(input=gold.get("question", ""),
                                    expected_output=gold.get("gold_answer", ""),
                                    actual_output=a.get("answer", ""))
                 m.measure(case)
                 judg_rows.append({"judge": j.name, "condition": cond,
-                                  "question_id": qid, "metric": "geval_multi",
+                                  "question_id": qid, "metric": "multi_hop_correctness",
                                   "score": float(m.score),
                                   "reason": str(getattr(m, "reason", ""))[:500]})
             elif qtype == "qualifier":
@@ -357,7 +358,7 @@ def main() -> None:
     ap.add_argument("--answers", required=True, help="<run>/answers.csv（带 condition 列）")
     ap.add_argument("--contexts", help="<run>/contexts.jsonl")
     ap.add_argument("--qa", required=True, help="qa.jsonl（金标题集）")
-    ap.add_argument("--out", required=True, help="输出目录（如 scores/<v>/e3/judge）")
+    ap.add_argument("--out", required=True, help="输出目录（如 experiments/data/output/scores/<v>/e3/judge）")
     ap.add_argument("--judges", default="judge_a,judge_b")
     ap.add_argument("--config", default="experiments/configs/judges.json")
     args = ap.parse_args()

@@ -55,11 +55,11 @@ def test_e3_flow_two_judges_and_dispute(tmp_path):
             return {"score": 1.0, "verdicts": []}
 
     # 双裁判对 q1 的 GEval 给出 1.0 与 0.2 → 分歧入队
-    geval_seq = [FakeGEval(1.0), FakeGEval(0.2)]
-    j1 = jl.JudgeRuntime(name="judge_a", geval_factory=lambda: geval_seq.pop(0),
+    multihop_seq = [FakeGEval(1.0), FakeGEval(0.2)]
+    j1 = jl.JudgeRuntime(name="judge_a", multihop_factory=lambda: multihop_seq.pop(0),
                          faith_factory=lambda: FakeFaith(1.0),
                          qualifier_metric=FakeQual())
-    j2 = jl.JudgeRuntime(name="judge_b", geval_factory=lambda: FakeGEval(0.2),
+    j2 = jl.JudgeRuntime(name="judge_b", multihop_factory=lambda: FakeGEval(0.2),
                          faith_factory=lambda: FakeFaith(1.0),
                          qualifier_metric=FakeQual())
     jl.score_e3(answers=answers, qa=qa, contexts=contexts, judges=[j1, j2],
@@ -68,7 +68,7 @@ def test_e3_flow_two_judges_and_dispute(tmp_path):
     judg = [json.loads(x) for x in
             (out / "judgements.jsonl").read_text(encoding="utf-8").splitlines()]
     metrics = {(j["judge"], j["question_id"], j["metric"]) for j in judg}
-    assert ("judge_a", "q1", "geval_multi") in metrics
+    assert ("judge_a", "q1", "multi_hop_correctness") in metrics
     assert ("judge_b", "q2", "qualifier_preservation") in metrics
     # 空上下文：faithfulness 一律跳过；引证虽有标记但上下文为空也不判
     assert not any(j["metric"] == "faithfulness" for j in judg)

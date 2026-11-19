@@ -73,7 +73,7 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
     # 幽灵实体，故 rule_layer 的 grounded=gold∪run声明 口径下
     # hallucinated_endpoint_rate 结构性为 0；B0 的幻觉信号改由实体侧 fp/spurious
     # 承载。grounded 口径的精化（端点须有来源提及支撑：匹配金标或名称见于章节
-    # 文本）留待计划 3/4 接线时裁决（已记 ANALYSIS-PLAN 分母口径待填节）。
+    # 文本）留待评分层接线时裁决（已记 ANALYSIS-PLAN）。
     relations: list[dict] = []
     qualifiers: list[dict] = []
     for i, r in enumerate(rels_raw, 1):

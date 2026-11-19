@@ -19,14 +19,14 @@ def test_build_calibration_set_quotas_and_schema(tmp_path):
         for i in range(5)), encoding="utf-8")
     out = cs.build_calibration_set(merged_dir=tmp_path, qa=qa, out=tmp_path / "calibration-set.jsonl",
                         quotas={"evidence_support": 4, "qualifier_preservation": 3,
-                                "geval_multi": 3})
+                                "multi_hop_correctness": 3})
     rows = [json.loads(x) for x in open(out, encoding="utf-8")]
     assert len(rows) == 10
     assert all(r["item_id"] and r["human_verdict"] == {"score": None, "note": ""}
                for r in rows)   # schema 与 judge_calibration 消费口径一致（item_id 必填）
     from collections import Counter
     assert Counter(r["metric_type"] for r in rows) == {
-        "evidence_support": 4, "qualifier_preservation": 3, "geval_multi": 3}
+        "evidence_support": 4, "qualifier_preservation": 3, "multi_hop_correctness": 3}
     assert all(r["human_verdict"] == {"score": None, "note": ""} for r in rows)
     ev = next(r for r in rows if r["metric_type"] == "evidence_support")
     assert "cites" in ev["payload"]["fact"] and ev["payload"]["span_text"] == ""

@@ -2,7 +2,7 @@
 
 - generate 支持 schema（pydantic）：JSON 指令注入 + 解析 + 校验，
   失败带错误反馈重试一次，两次失败抛错（不静默降级）；
-- 成本行写入 cost_sink（调用方落盘 scores/<v>/judge-cost.jsonl）；
+- 成本行写入 cost_sink（调用方落盘 data/output/scores/<v>/judge-cost.jsonl）；
 - DEEPEVAL_TELEMETRY_OPT_OUT 在 import deepeval 前置位（禁止遥测外呼）。
 
 接口契约（2026-11-06 对照 deepeval 4.3.3 实测核实）：基类为 ABC 非 pydantic
@@ -16,29 +16,17 @@ import os
 import re
 import time
 
+from experiments.expkit.runtime import jsonio
+
 os.environ.setdefault("DEEPEVAL_TELEMETRY_OPT_OUT", "YES")
 
 from deepeval.models import DeepEvalBaseLLM  # noqa: E402
 
 
 def extract_json(text: str) -> dict:
-    """从裁判输出提取首个 JSON 对象（容忍 ```json 围栏与前后缀文字）。"""
-    s = str(text).strip()
-    m = re.search(r"```(?:json)?\s*(.+?)\s*```", s, re.S)
-    if m:
-        s = m.group(1)
-    start = s.find("{")
-    if start < 0:
-        raise ValueError("输出无 JSON 对象")
-    depth = 0
-    for i in range(start, len(s)):
-        if s[i] == "{":
-            depth += 1
-        elif s[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return json.loads(s[start:i + 1])
-    raise ValueError("JSON 对象未闭合")
+    """从裁判输出提取首个 JSON 对象：委托 expkit.runtime.jsonio.extract_json_object
+    （围栏容忍 + brace 深度扫描的算法只维护一份；本包装保留 scoring 侧调用名）。"""
+    return jsonio.extract_json_object(text)
 
 
 class JudgeLLM(DeepEvalBaseLLM):

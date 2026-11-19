@@ -98,7 +98,7 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
   - models.json roles 增 judge_a/judge_b/answer_open/answer_closed（deepseek
     占位，¥/1M in/out=2/8）+ rerank_unified（本机 bge-reranker :8001，0 价）。
   - judges.json：双裁判、temperature 0、阈值（校准 0.85/faithfulness 0.5/
-    geval 0.5）、分歧 gap 0.5；裁判校准装置 threshold 取自此。
+    multi_hop_correctness 0.5）、分歧 gap 0.5；裁判校准装置 threshold 取自此。
   - qa-templates.json 9 谓词单跳模板 + 多跳/限定/无据生成口径；题集 seed=7
     干跑 120/120（meta 含 tables_sha256 与映射 skips：7 歧义、2,352 未匹配）。
   - 真实 API 冒烟（runners/smoke-qa.md）：全链 ≈¥0.05，C5 契约=GraphRAG

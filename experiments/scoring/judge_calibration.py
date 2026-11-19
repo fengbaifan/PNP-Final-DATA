@@ -1,11 +1,11 @@
 """裁判校准装置：人机吻合率（0b 门槛，0c 前复测通过）。
 
 校准题集格式（本 docstring 与 tests/fixtures/calibration-set-example.jsonl
-双重记录；真题集约 50 条在 0c 由合成阶段双模型一致项前置裁决产生，计划 4）：
+双重记录；真题集约 50 条在 0c 由合成阶段双模型一致项前置裁决产生）：
 
     每行一个 JSON 对象：
     {"item_id": "…",
-     "metric_type": "evidence_support|citation_validity|qualifier_preservation|geval_multi",
+     "metric_type": "evidence_support|citation_validity|qualifier_preservation|multi_hop_correctness",
      "payload": <按对应指标 measure 入参组织的字典>,
      "human_verdict": {"score": 0|1, "note": "…"}}
 
@@ -13,7 +13,7 @@ payload 按 metric_type：
 - evidence_support: {"fact", "span_text"}
 - citation_validity: {"answer", "citations": [{"n", "source_file", "source_span"}]}
 - qualifier_preservation: {"answer", "qualifiers": ["k=v", …]}
-- geval_multi: {"question", "gold_answer", "actual_output"}
+- multi_hop_correctness: {"question", "gold_answer", "actual_output"}
 
 中英混合（中文问题 + 英文证据）必须覆盖。裁判侧统一入口
 JudgeRuntime.run_metric（judge_layer），按 metric_type 分派。
@@ -96,7 +96,7 @@ def main() -> None:
                     help="校准题集 jsonl（expkit.synth.calibration_set 生成）")
     ap.add_argument("--judges", default="judge_a,judge_b")
     ap.add_argument("--config", default="experiments/configs/judges.json")
-    ap.add_argument("--out", required=True, help="输出目录（如 scores/<v>/calibration）")
+    ap.add_argument("--out", required=True, help="输出目录（如 experiments/data/output/scores/<v>/calibration）")
     args = ap.parse_args()
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))

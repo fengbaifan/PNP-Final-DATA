@@ -8,7 +8,7 @@
   序并显式返回 skipped 原因（不静默）。
 
 CLI：python -m experiments.expkit.qa.retrieval --mode book|kb --inputs <dir> --out <npz>
-（0b 编排时对全书 markdown 与 exp-v1.0 tables 各建一次，交接见计划 3 备注节）。
+（0b 编排时对全书 markdown 与 exp-v1.0 tables 各建一次，见 RUNBOOK-0b 第 3 步）。
 """
 from __future__ import annotations
 
