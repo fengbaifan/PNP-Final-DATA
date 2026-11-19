@@ -100,8 +100,11 @@ seed 20261030 生成入库，0b 直接使用；如需重建：
 
 - B0 / B1（两条脚本基线）各 3 轮：`--run-id r1-<date>` … `r3-<date>`
   （轮次递增，供稳定性统计）；
-- S 系代理运行按 `protocols/agent-runs.md`：S-Full ×3、三消融（S-S3/
-  S-NoEvidence/S-ContextRules）各 ×1；每 run `runpack.validate` 通过后冻结；
+- S 系代理运行按 `protocols/agent-runs.md`（含「沙箱执行环境」节）：先
+  `python -m experiments.runners.prepare_srun` 生成沙箱（每轮一个，重跑生成新
+  run_id 的沙箱），代理会话 cwd = 沙箱运行目录、读取权限仅限该目录；S-Full ×3、
+  三消融（S-S3/S-NoEvidence/S-ContextRules）各 ×1；每 run 在主仓库侧
+  `runpack.validate` 通过后拷入正式 `experiments/data/runs/` 冻结；
 - B2 / B3（两个框架基线）各 1 轮；B2 社区报告失败按受控容忍口径双披露
   （该步骤在 DeepSeek 端点必然失败，属已冻结口径：按框架产物边界继续，
   在成本备注与索引日志两处披露）。

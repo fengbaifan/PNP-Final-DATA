@@ -63,7 +63,9 @@ gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
 的编排测试；2026-11-19 术语收窄与目录重构后复跑 217 passed：金标仅指
 experiments/data/gold/ 下答案键，审计抽样表迁 experiments/data/audit/、草稿链迁 experiments/data/drafting/、层码 G-* 改全词、
 模型角色 gold_synth_a/b 改 draft_a/draft_b）；models.json 12 角色：10 个 chat 角色（基线/裁判/作答/草稿/跨模型）全 deepseek 占位，
-embed/rerank 为本机 bge（免计费）。
+embed/rerank 为本机 bge（免计费）。S 系沙箱执行机制就绪（`runners/prepare_srun`，
+钉定 commit provisional 待 exp-v1.0 tag，见 `protocols/agent-runs.md`
+「沙箱执行环境」节）。
 **下一步（用户驱动）**：切换 models.json 为终评矩阵 → main 打 `exp-v1.0` tag +
 `cli_freeze` 复验 → 按 RUNBOOK-0b 真实执行（runs 一次冻结）→ RUNBOOK-0c。
 待裁决：preannotate `extract.md` 是否注入九类类型词表。
@@ -98,13 +100,22 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
   协议驱动（含重复端点对扫描与阶段→产物投影）；真实 API 冒烟记录见
   `runners/smoke.md`。
 - **S 系（S-Full 与三消融）无 CLI——被评系统就是 S0–S7 语义流水线本身**：
-  由代理会话（模型与 models.json `b01_main` 同族同款）按 `protocols/agent-runs.md`
-  执行——复验冻结输入 → 按 .agents/skills 冻结版本完成第 7/15 章语义工作
-  （消融差异见协议第 2 条）→ 产物写 `experiments/data/runs/<S-名>/<run_id>/`（布局同 B 系，
-  实体 id 用 KU 路径，成本为代理上下文用量估算、note 标 estimated）→
-  `runpack.validate`（Python API，无 CLI）通过后冻结，重跑用新 run_id
-  （`r<N>-<yyyymmdd>`）；会话要点与消融差异写 `_meta.json`。轮次按
-  RUNBOOK-0b §4：S-Full ×3、三消融各 ×1。
+  执行环境用 `prepare_srun` 生成自包含沙箱（白名单只含两章冻结原文与规则快照，
+  裁剪 diff 与取材 commit 随沙箱留痕，详见 `protocols/agent-runs.md`
+  「沙箱执行环境」节）：
+
+  ```bash
+  python -m experiments.runners.prepare_srun   # 四条件各生成 r1-<今日>；重跑指定 <S-名> <新run_id>
+  ```
+
+  随后由代理会话（模型与 models.json `b01_main` 同族同款；cwd = 沙箱运行目录，
+  读取权限仅限该目录）按 `protocols/agent-runs.md` 执行——复验冻结输入 →
+  按 .agents/skills 冻结版本完成第 7/15 章语义工作（消融差异见协议第 2 条）→
+  产物写沙箱运行目录根（布局同 `experiments/data/runs/<S-名>/<run_id>/`，即
+  B 系布局，实体 id 用 KU 路径，成本为代理上下文用量估算、note 标 estimated）→
+  主仓库侧 `runpack.validate`（Python API，无 CLI）通过后拷入正式
+  `experiments/data/runs/` 冻结，重跑用新 run_id（`r<N>-<yyyymmdd>`）；
+  会话要点与消融差异写 `_meta.json`。轮次按 RUNBOOK-0b §4：S-Full ×3、三消融各 ×1。
 
 QA 题集与 C1–C6 作答（计划 3；题集生成需要 04-knowledge/tables）：
 

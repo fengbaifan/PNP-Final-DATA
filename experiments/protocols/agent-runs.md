@@ -44,6 +44,33 @@ B3（LightRAG 框架）。**另一套就是本项目自己的构建流水线本�
 目录名约定：第三个消融用 **S-NoEvidence** 而非 "S-Evidence"，使"除
 S-NoEvidence 外应提供 evidence.csv"这类规则自明，代码无须特判。
 
+## 沙箱执行环境（prepare_srun）
+
+S 系运行在自包含沙箱目录中执行，用白名单机制防止读到全书表、金标或历史产物。
+准备命令（仓库根）：
+
+```bash
+python -m experiments.runners.prepare_srun                   # 四条件各生成 r1-<今日>
+python -m experiments.runners.prepare_srun S-S3 r2-20261201  # 指定条件与 run_id
+```
+
+沙箱位置 `experiments/.work/sruns/<运行名>/<run_id>/`（gitignored，随用随生成，
+不入库），内容：沙箱版 `AGENTS.md`（入口规则：只读本目录、产物只写本目录、
+优先级声明）、本协议副本 `PROTOCOL.md`、`ABLATION.md`（消融定义）、
+`ablation.patch`（相对钉定 commit 的规则裁剪 diff，消融审计依据）、
+`PROVENANCE.json`（取材 commit 与冻结哈希复验记录）、冻结原文（保持
+02-sources 原路径）与 `.agents/`、`01-domain/` 规则快照（按条件裁剪）。
+白名单只含两章原文与规则快照；全书知识表、金标、其余章节、原书索引一概不进沙箱
+（S1 候选来自两章阅读本身，不使用索引种子）。
+
+执行方式：代理会话 cwd = 沙箱运行目录，读取权限仅限该目录。运行目录根即产物
+落盘处（布局同正式 `experiments/data/runs/`，`system` 字段=条件目录名，
+自明一致），中间产物写 `work/`。校验（`runpack.validate`）与拷入正式
+`experiments/data/runs/<运行名>/<run_id>/` 在主仓库侧执行；重跑用 prepare_srun
+生成新 run_id 的沙箱，各轮互不可见前一轮产物。钉定 commit 记录在各沙箱
+`PROVENANCE.json`（当前 provisional，以 main 的 exp-v1.0 tag 为正式钉定；
+tag 后哈希不符须重建沙箱）。
+
 ## 执行规程
 
 1. **输入与前置校验**：只使用 `experiments/configs/inputs-manifest.json`
@@ -55,7 +82,8 @@ S-NoEvidence 外应提供 evidence.csv"这类规则自明，代码无须特判�
    `.agents/skills/` 的冻结版本（指定 commit 的快照）完成语义工作。
 3. **产物落盘**：写 `experiments/data/runs/<运行名>/<run_id>/`（目录名即
    S-Full / S-S3 / S-NoEvidence / S-ContextRules），文件布局与基线一致，
-   逐文件规则见下节"产物细则"。
+   逐文件规则见下节"产物细则"。沙箱执行时产物先写沙箱运行目录根，校验通过后
+   由主仓库侧拷入正式 experiments/data/runs/（见上节）。
 4. **成本记录**：cost.jsonl 每个阶段一行。tokens 按代理上下文用量如实估算，
    note 字段标 `estimated`（是估算不是精确账单——如实呈现，不虚报）；金额按
    models.json 价格计算（字段名 usd，实为人民币计价）。`system` 字段必须等于

@@ -1,0 +1,323 @@
+"""S 系运行沙箱组装脚本（E1 消融，agent-runs.md「沙箱执行环境」节的实现）。
+
+用法（仓库根）：
+    python -m experiments.runners.prepare_srun                  # 组装全部四条件 r1-<今日>
+    python -m experiments.runners.prepare_srun S-S3 r2-20261201 # 组装单个运行
+
+沙箱布局（自包含，代理会话 cwd = 运行目录，权限只开放本目录）：
+    experiments/.work/sruns/<S-名>/<run_id>/
+      AGENTS.md            沙箱专用入口（最高优先级）
+      PROTOCOL.md          agent-runs.md 冻结副本（逐字复制）
+      ABLATION.md          本条件消融定义与优先级声明
+      ablation.patch       相对钉定快照的规则裁剪 diff（S-Full 为空文件）
+      PROVENANCE.json      取材 commit、冻结哈希、裁剪清单、状态
+      manifest.sandbox.json  仅含沙箱内文件的冻结子清单（已复验）
+      inputs-manifest.json   全量冻结登记副本（仅参考）
+      .agents/ 01-domain/    钉定 commit 快照 + 按条件裁剪
+      02-sources/02-Markdown/07_CHP-7.md、15_CHP-15.md（冻结原文，路径保持原样）
+      work/                代理中间产物（不拷回正式 data/runs/）
+    运行目录根 = 代理写最终投影产物处（entities.csv 等，布局同正式
+    experiments/data/runs/<S-名>/<run_id>/）。
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tarfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SRUNS = REPO / "experiments" / ".work" / "sruns"
+BASE = SRUNS / "_base"  # 钉定快照的原始抽取（生成 diff 的基准）
+
+# 钉定 commit：main HEAD（与 experiments 分支在白名单路径上完全一致）。
+# 状态：provisional——正式钉定以 main 打 exp-v1.0 tag 为准；tag 后若哈希不同须重建沙箱。
+PIN = "0908338be8fa8364767387896bc167e5c5ba6b66"
+
+WHITELIST = [".agents", "01-domain",
+             "02-sources/02-Markdown/07_CHP-7.md",
+             "02-sources/02-Markdown/15_CHP-15.md"]
+# 沙箱内实际复验冻结哈希的文件（其余全量登记项按协议不进沙箱）
+SANDBOX_INPUTS = ["01-domain/taxonomy-registry.md",
+                  "01-domain/relation-domain-range.yml",
+                  "02-sources/02-Markdown/07_CHP-7.md",
+                  "02-sources/02-Markdown/15_CHP-15.md"]
+
+FULL_MANIFEST = REPO / "experiments" / "configs" / "inputs-manifest.json"
+PROTO_SRC = REPO / "experiments" / "protocols" / "agent-runs.md"
+
+CONDITIONS = ["S-Full", "S-S3", "S-NoEvidence", "S-ContextRules"]
+
+ABLATION_DEF = {
+    "S-Full": "无差异：完整执行 S0–S7（限于第 7/15 章）。",
+    "S-S3": "跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常。",
+    "S-NoEvidence": "S2 不要求证据跨度绑定（evidence.csv 允许缺省），其余照常。",
+    "S-ContextRules": "保留九类词表，但去掉“按语境辨认边界”的规则，按名称字面分类。",
+}
+
+EVIDENCE_CLAUSE = {
+    "S-Full": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "S-S3": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "S-NoEvidence": "evidence.csv 不产出（本消融允许缺省）",
+    "S-ContextRules": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+}
+
+
+def sha256_file(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def replace_once(text: str, old: str, new: str, where: str) -> str:
+    """单点替换；兼容 CRLF。找不到即中止（防钉定快照漂移后静默漏裁）。"""
+    for old_v, new_v in ((old, new), (old.replace("\n", "\r\n"), new.replace("\n", "\r\n"))):
+        if text.count(old_v) == 1:
+            return text.replace(old_v, new_v)
+    sys.exit(f"[abort] 裁剪锚点未唯一命中：{where}")
+
+
+# ---------------- 裁剪实现（S-Full 不裁） ----------------
+
+VERIFY_ABLATED = """---
+name: verify
+kind: leaf
+phase: current
+triggers:
+  - verify
+  - 知识元对齐
+  - 验证知识元
+  - 冲突裁决
+description: 【S-S3 消融】不执行 S3 身份对齐；实体仅按名称 casefold 精确匹配去重，仍产出 alignment.csv。
+---
+
+# verify（S-S3 消融版）
+
+本运行跳过 S3 身份对齐（agent-runs.md 消融定义）。规则：
+
+1. 不做任何身份语义比较：不比较别名、身份、年代、作品或外部记录；“同名不等于同一对象”的判断、跨名称消歧一律不执行。
+2. 同一性唯一判据：名称精确匹配——casefold 后字符串一致即 same，否则 new。
+3. 仍产出 `alignment.csv`，decision 只取 same/new：same 仅当 casefold 名称一致；其余一律 new。不使用 external_source/external_id，不做任何外部核对。
+4. 遇明显同指（同一人物的不同译名、别名等）也不合并——这正是被消融的能力；保持 new 并照常进入 S4。
+5. 冲突处理最小化：仅记录字面异常，不触发身份复核回环。
+"""
+
+PIPELINE_S3_OLD = ("| S3 身份对齐 | `alignment.csv` | 全局按类型对齐；**只做身份**，不注入内容事实 | "
+                   "每候选有 same/new/conflict/excluded/undecided 决定及证据；new 可待 S4 登记，"
+                   "same 指向已有 KU，外部标识按对象实际适用性填写 |")
+PIPELINE_S3_NEW = ("| S3 身份对齐（S-S3 消融） | `alignment.csv` | 不做身份对齐；仅按名称 casefold 精确匹配去重 | "
+                   "每候选有 same/new 决定；same 仅当 casefold 名称一致；不做外部核对 |")
+
+PIPELINE_S6_OLD = "主客体类型过域值域矩阵；每条`formal`至少1条证据"
+PIPELINE_S6_NEW = "主客体类型过域值域矩阵（S-NoEvidence 消融：formal 不要求绑定证据）"
+
+INGEST_TYPE_OLD = ("类型边界以 `01-domain/taxonomy-registry.md` 为准，按原文指称的对象判断，"
+                   "不能按名字或文件后缀机械归类。")
+INGEST_TYPE_NEW = ("本运行为 S-ContextRules 消融：类型按名称字面归类（九类词表见 "
+                   "`01-domain/taxonomy-registry.md`），不做语境边界判断；语境规则已从词表移除。")
+
+TAXO_CTX_START = "## 按语境辨认边界（REV-016）"
+TAXO_TAIL = "类型数量不是提取配额"
+TAXO_NOTE = ("## 语境边界规则（S-ContextRules 消融：已移除）\n\n"
+             "本运行按名称字面分类，不执行“按语境辨认边界”的判断（REV-016/036 原文已删除，"
+             "完整规则见主仓库钉定快照）。\n\n")
+
+
+def override_section(cond: str) -> str:
+    return (f"\n\n## {cond} 消融覆盖（优先级高于上文）\n\n"
+            f"本运行为 agent-runs.md 定义的 {cond} 消融：{ABLATION_DEF[cond]}\n"
+            "本节与上文冲突时以本节为准，其余规则照常执行。\n")
+
+
+def apply_trim(cond: str, box: Path) -> list[str]:
+    """在沙箱快照上执行裁剪，返回裁剪清单（供 PROVENANCE）。"""
+    trimmed: list[str] = []
+    if cond == "S-Full":
+        return trimmed
+
+    if cond == "S-S3":
+        (box / ".agents/skills/verify/SKILL.md").write_text(VERIFY_ABLATED, encoding="utf-8")
+        trimmed.append(".agents/skills/verify/SKILL.md（整文件替换为消融版）")
+        pipe = box / ".agents/pipeline.md"
+        pipe.write_text(replace_once(pipe.read_text(encoding="utf-8"),
+                                     PIPELINE_S3_OLD, PIPELINE_S3_NEW, "pipeline S3 行"),
+                        encoding="utf-8")
+        trimmed.append(".agents/pipeline.md（S3 行改消融口径）")
+
+    elif cond == "S-NoEvidence":
+        for rel in (".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md"):
+            p = box / rel
+            p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + override_section(cond),
+                         encoding="utf-8")
+            trimmed.append(f"{rel}（追加消融覆盖节：断言与 formal 关系均不绑定证据跨度）")
+        pipe = box / ".agents/pipeline.md"
+        pipe.write_text(replace_once(pipe.read_text(encoding="utf-8"),
+                                     PIPELINE_S6_OLD, PIPELINE_S6_NEW, "pipeline S6 行"),
+                        encoding="utf-8")
+        trimmed.append(".agents/pipeline.md（S6 放行条件改消融口径）")
+
+    elif cond == "S-ContextRules":
+        taxo = box / "01-domain/taxonomy-registry.md"
+        text = taxo.read_text(encoding="utf-8")
+        i1, i2 = text.find(TAXO_CTX_START), text.find(TAXO_TAIL)
+        if i1 < 0 or i2 < 0 or i1 >= i2:
+            sys.exit("[abort] taxonomy 语境规则节定位失败")
+        taxo.write_text(text[:i1] + TAXO_NOTE + text[i2:], encoding="utf-8")
+        trimmed.append("01-domain/taxonomy-registry.md（删除 REV-016/036 语境规则两节，留词表）")
+        ing = box / ".agents/skills/ingest/SKILL.md"
+        ing.write_text(replace_once(ing.read_text(encoding="utf-8"),
+                                     INGEST_TYPE_OLD, INGEST_TYPE_NEW, "ingest 类型边界句"),
+                       encoding="utf-8")
+        trimmed.append(".agents/skills/ingest/SKILL.md（类型判断句改字面归类）")
+    return trimmed
+
+
+# ---------------- 文档 ----------------
+
+def agents_md(cond: str, run_id: str) -> str:
+    return f"""# {cond} 冻结实验运行沙箱（run_id {run_id}）
+
+这是 E1 方法对照实验的 S 系运行沙箱，不是主仓库工作区。本文件是本目录内的最高入口规则。
+
+## 边界（硬约束）
+
+1. 只读本目录内的文件，不得访问目录外任何路径（包括主仓库与本沙箱的兄弟目录）。
+2. 输入只有：`02-sources/02-Markdown/07_CHP-7.md`、`02-sources/02-Markdown/15_CHP-15.md`
+   （冻结哈希见 `manifest.sandbox.json`，组装时已复验），以及 `.agents/`、`01-domain/`
+   规则快照（钉定 commit 与裁剪清单见 `PROVENANCE.json`）。
+3. 全书知识表、金标、其他章节、历史运行产物、原书索引一概不存在也不得引用；
+   S1 候选来自两章阅读本身，不使用索引种子（索引不在冻结输入内）。
+4. 所有产物只写本目录：最终投影文件写运行目录根，中间产物写 `work/`。
+5. 执行规程见 `PROTOCOL.md`；消融差异见 `ABLATION.md`。
+6. 优先级：本文件 > ABLATION.md > PROTOCOL.md 与 skills/规则快照。
+
+## 任务
+
+按 PROTOCOL.md 执行 {cond} 运行（{ABLATION_DEF[cond]}）：
+
+- 最终投影（运行目录根）：`entities.csv`、`relations.csv`、`qualifiers.csv`（非空才写）、
+  {EVIDENCE_CLAUSE[cond]}、`cost.jsonl`、`_meta.json`（含 ablation_delta、direction_decisions、会话要点）。
+- 流水线中间状态（切分、提及、断言等）与过程记录放 `work/`。
+- cost.jsonl 每阶段一行；tokens 按上下文用量如实估算，note 标 `estimated`；
+  `system` 字段 = `{cond}`。
+- 完成后停止：不自行校验（主仓库侧执行 runpack.validate），不修改本文件与规则快照。
+"""
+
+
+def ablation_md(cond: str) -> str:
+    body = (f"本运行与完整流水线**无差异**：完整执行 S0–S7（限于第 7/15 章）。规则快照未做任何裁剪。"
+            if cond == "S-Full" else
+            f"与完整流水线的差异：{ABLATION_DEF[cond]}\n\n具体裁剪见 `ablation.patch`；"
+            f"被裁规则的位置以主仓库钉定快照（PROVENANCE.json 的 pin_commit）为准。")
+    return f"""# {cond} 消融定义
+
+{body}
+
+本文件对消融范围内的规则有最高解释优先级（仅次于沙箱 AGENTS.md）；与 PROTOCOL.md、
+skills 或 pipeline 快照冲突时，按本文件的消融口径执行。
+"""
+
+
+def make_diff(cond: str, box: Path) -> None:
+    """对白名单路径生成 base→sandbox 的裁剪 diff，拼接为 ablation.patch。"""
+    parts = []
+    for rel in WHITELIST:
+        a, b = BASE / rel, box / rel
+        if not a.exists():
+            continue
+        r = subprocess.run(["git", "diff", "--no-index", "--", str(a), str(b)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.stdout.strip():
+            parts.append(r.stdout)
+    (box / "ablation.patch").write_text("".join(parts) if parts else "", encoding="utf-8")
+
+
+# ---------------- 组装 ----------------
+
+def extract_base() -> None:
+    if BASE.exists():
+        shutil.rmtree(BASE)
+    r = subprocess.run(["git", "-C", str(REPO), "archive", PIN, "--", *WHITELIST],
+                       capture_output=True)
+    if r.returncode != 0:
+        sys.exit(f"[abort] git archive 失败：{r.stderr.decode(errors='replace')}")
+    BASE.mkdir(parents=True)
+    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
+        tf.extractall(BASE, filter="data")
+
+
+def verify_inputs(box: Path, full: dict) -> None:
+    problems = []
+    for entry in full["files"]:
+        if entry["path"] not in SANDBOX_INPUTS:
+            continue
+        p = box / entry["path"]
+        if not p.exists() or sha256_file(p) != entry["sha256"]:
+            problems.append(entry["path"])
+    if problems:
+        sys.exit(f"[abort] 冻结哈希不符：{problems}")
+
+
+def assemble(cond: str, run_id: str, full: dict) -> Path:
+    box = SRUNS / cond / run_id
+    if box.exists():
+        sys.exit(f"[abort] 已存在：{box}（重跑用新 run_id）")
+    shutil.copytree(BASE, box)
+    verify_inputs(box, full)  # 复验必须在裁剪前（S-ContextRules 会改 taxonomy，属预期内差异）
+
+    trimmed = apply_trim(cond, box)
+    make_diff(cond, box)
+    (box / "work").mkdir(exist_ok=True)
+
+    (box / "AGENTS.md").write_text(agents_md(cond, run_id), encoding="utf-8")
+    shutil.copy(PROTO_SRC, box / "PROTOCOL.md")
+    (box / "ABLATION.md").write_text(ablation_md(cond), encoding="utf-8")
+    shutil.copy(FULL_MANIFEST, box / "inputs-manifest.json")
+    (box / "manifest.sandbox.json").write_text(
+        json.dumps({"frozen_at": full["frozen_at"],
+                    "note": "仅含沙箱内文件的冻结子清单；全量登记见 inputs-manifest.json",
+                    "files": [e for e in full["files"] if e["path"] in SANDBOX_INPUTS]},
+                   ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    (box / "PROVENANCE.json").write_text(
+        json.dumps({
+            "run": {"condition": cond, "run_id": run_id},
+            "pin_commit": PIN,
+            "pin_status": ("provisional——正式钉定以 main 打 exp-v1.0 tag 为准；"
+                           "tag 后若白名单路径哈希不同须重建沙箱"),
+            "extracted_from": "git archive <pin> -- " + " ".join(WHITELIST),
+            "protocol_copy": {"source": "experiments/protocols/agent-runs.md",
+                              "sha256": sha256_file(PROTO_SRC)},
+            "full_manifest_copy": {"source": "experiments/configs/inputs-manifest.json",
+                                   "sha256": sha256_file(FULL_MANIFEST)},
+            "sandbox_inputs_verified": SANDBOX_INPUTS,
+            "trims": trimmed,
+            "prepared_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return box
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    full = json.loads(FULL_MANIFEST.read_text(encoding="utf-8"))
+    today = datetime.now().strftime("%Y%m%d")
+    if not args:
+        plan = [(c, f"r1-{today}") for c in CONDITIONS]
+    elif len(args) == 2 and args[0] in CONDITIONS:
+        plan = [(args[0], args[1])]
+    else:
+        sys.exit(__doc__)
+    extract_base()
+    for cond, run_id in plan:
+        box = assemble(cond, run_id, full)
+        n_files = sum(1 for _ in box.rglob("*") if _.is_file())
+        print(f"ok  {box.relative_to(REPO)}  ({n_files} files)")
+    shutil.rmtree(BASE)
+    print("done")
+
+
+if __name__ == "__main__":
+    main()
