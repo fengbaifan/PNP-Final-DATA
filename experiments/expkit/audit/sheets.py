@@ -1,5 +1,5 @@
-"""审计抽样表生成（E2 五层金标，spec §4.1、§6.1）：分层抽样 → 原行 +
-空白裁决列 → gold/audit/G-*.csv。
+"""审计抽样表生成（E2 审计五层样本，spec §4.1、§6.1）：分层抽样 → 原行 +
+空白裁决列 → audit/<层>.csv。
 
 每张表 = 从 04-knowledge/tables 某张知识表按层规格（configs/layers.json）
 分层抽出的一批 KB 事实行，行尾追加空的裁决列（如 type_ok、verdict），
@@ -58,7 +58,7 @@ def _strata_key(row: dict, strata: list[str]) -> str:
 
 
 def build_sheets(tables_dir: Path, layers: dict, seed: int, out_dir: Path) -> Path:
-    """按 layers.json 层规格生成 G-<层>.csv + _meta.json（抽样元数据）。"""
+    """按 layers.json 层规格生成 <层>.csv + _meta.json（抽样元数据）。"""
     out_dir.mkdir(parents=True, exist_ok=True)
     meta: dict = {"seed": seed, "layers": {}}
     for name, spec in layers.items():

@@ -19,7 +19,7 @@ _MODELS_CFG = _CONFIGS / "models.json"
 
 def run(chapter_text: str, client, out_root: Path, run_id: str,
         prompt_path: Path = PROMPT) -> Path:
-    """单提示全章抽取，写 runs/B0/<run_id> 布局；返回 run 目录。
+    """单提示全章抽取，写 experiments/data/runs/B0/<run_id> 布局；返回 run 目录。
 
     entities/relations 均空时按同一提示重试一次，仍空抛 ValueError；
     两次调用的成本行都进 cost.jsonl（第二行 stage=oneshot-retry）。
@@ -105,7 +105,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="B0 朴素基线：单提示全章抽取")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
-    ap.add_argument("--out-root", default="experiments/runs",
+    ap.add_argument("--out-root", default="experiments/data/runs",
                     help="runs 根目录（cwd 相对路径）")
     args = ap.parse_args()
     common.verify_inputs_manifest()    # CLI 预检：输入漂移显式失败（终审 Issue 6）

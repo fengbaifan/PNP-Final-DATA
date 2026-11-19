@@ -1,0 +1,12 @@
+{
+ "windows": {
+  "7": {
+   "segments": 20
+  },
+  "15": {
+   "segments": 17
+  }
+ },
+ "texts_sha256": "69d5202b36801d767be7b7dd8ee8185fae4c8d20bdc7560a5646533b86edbd00",
+ "guide": "01-domain/taxonomy-registry.md"
+}

@@ -2,7 +2,7 @@
 
 日期：2026-11-06。驱动脚本 `experiments/.work/smoke/run_phase0_smoke.py`
 （不入库，gitignored）；产物在 `experiments/.work/smoke/phase0/`。角色
-gold_synth_a（deepseek 占位）。预算 ≤¥1，实际 **¥0.1006**。密钥只走环境
+draft_a（deepseek 占位）。预算 ≤¥1，实际 **¥0.1006**。密钥只走环境
 变量（configs/.env 经 envload 物化；脚本不打印密钥值）。
 
 ## 步骤与结果
@@ -10,8 +10,8 @@ gold_synth_a（deepseek 占位）。预算 ≤¥1，实际 **¥0.1006**。密钥
 | 步骤 | 内容 | 结果 |
 |---|---|---|
 | 1 原文窗口 | `text_windows` 第 7 章 n_segments=1（离线） | 段 `chp-7:07_CHP-7_intro:l11-15`，374 字符 |
-| 2 窗口抽取 | `extract_windows` 真跑该段 | G-ENT 21 行 / G-STMT 2 行 / G-REL 8 行；span 越界 0；1 次调用 |
-| 3 审计填充 | `fill_audit` 真跑 gold/audit/G-REL.csv 前 2 行 | 2 行全部一次通过枚举校验（verdict=accept ×2），重试用尽后仍非法字段 0；2 次调用 |
+| 2 窗口抽取 | `extract_windows` 真跑该段 | mentions 21 行 / statements 2 行 / relations 8 行；span 越界 0；1 次调用 |
+| 3 审计填充 | `fill_audit` 真跑 audit/relations.csv 前 2 行 | 2 行全部一次通过枚举校验（verdict=accept ×2），重试用尽后仍非法字段 0；2 次调用 |
 
 成本：extract ¥0.0947（316 in / 11,753 out——大 JSON 输出主导）、audit
 ¥0.0060（1,185 / 450）、合计 ¥0.1006。全程无异常、无重试触发。
@@ -27,11 +27,11 @@ gold_synth_a（deepseek 占位）。预算 ≤¥1，实际 **¥0.1006**。密钥
 
 1. **类型词表未注入 extract 提示词**：模型自由输出 PER/DATE/MISC 等
    CoNLL 风格类型，非本项目九类词表（person/institution/family/place/
-   work/event/term/archive/procedure）。diff_windows 的 G-ENT 规范化键只用
+   work/event/term/archive/procedure）。diff_windows 的 mentions 规范化键只用
    mention_text，不影响对齐；但转正式金标前需二选一：extract.md 注入
    九类词表，或加类型映射层。RUNBOOK-0b 第 2 步执行前裁决。
 2. **窗口抽取的关系谓词为自由文本**（"of"/"reported to" 等）：符合穷尽层
-   设计（G-REL 审计层的 predicate_ok 裁决即为此设），与 E1 的
+   设计（relations 审计层的 predicate_ok 裁决即为此设），与 E1 的
    predicates.json 映射口径分离，无需改。
 3. **输出 token 主导成本**：单段抽取 11,753 out tokens（¥0.095）——
    0b 全量两章 ×40 段 ×双模型 ×（抽取+五层审计）成本预估须按此量级

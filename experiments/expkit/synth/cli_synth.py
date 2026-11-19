@@ -1,24 +1,24 @@
-"""合成金标链命令行入口（RUNBOOK-0b 第 2 步逐条可复制执行）：
+"""草稿审定链命令行入口（RUNBOOK-0b 第 2 步逐条可复制执行）：
 
     # 1) 生成原文窗口（离线，不调模型）
     python -m experiments.expkit.synth.cli_synth windows \
         --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
-        --chapters 7,15 --out experiments/gold/windows
+        --chapters 7,15 --out experiments/data/drafting/windows
     # 2) 双模型独立预标注（调模型；每行/每段一次调用）
     python -m experiments.expkit.synth.cli_synth preannotate \
-        --audit experiments/gold/audit --windows experiments/gold/windows \
-        --chapters 7,15 --out experiments/gold/drafts
+        --audit experiments/data/audit --windows experiments/data/drafting/windows \
+        --chapters 7,15 --out experiments/data/drafting/drafts
     # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*)（离线）
     python -m experiments.expkit.synth.cli_synth diff \
-        --drafts experiments/gold/drafts --chapters 7,15 --out experiments/gold/synth
+        --drafts experiments/data/drafting/drafts --chapters 7,15 --out experiments/data/drafting/synth
     # 4) 生成裁判校准题集 ~50 条（离线）
     python -m experiments.expkit.synth.cli_synth calibration \
-        --merged experiments/gold/synth --qa experiments/gold/qa/qa.jsonl \
-        --out experiments/gold/synth/calibration-set.jsonl
+        --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
+        --out experiments/data/drafting/synth/calibration-set.jsonl
 
-角色（gold_synth_a/gold_synth_b）读 configs/models.json，为唯一模型切换点。
+角色（draft_a/draft_b）读 configs/models.json，为唯一模型切换点。
 审计抽样表（--audit 目录）由 expkit.audit.sheets.build_sheets 预先生成
-（gold/audit/ 已入库，0b 直接用）。
+（experiments/data/audit/ 已入库，0b 直接用）。
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from experiments.expkit.synth import calibration_set, diff, preannotate, text_wi
 
 DEFAULT_MODELS = "experiments/configs/models.json"
 DEFAULT_LAYERS = "experiments/configs/layers.json"
-AUDIT_LAYERS = ("G-ENT", "G-STMT", "G-REL", "G-DEC", "G-FLD")
+AUDIT_LAYERS = ("entities", "statements", "relations", "decisions", "fields")
 
 
 def _chapters(s: str) -> list[str]:
@@ -38,9 +38,16 @@ def _chapters(s: str) -> list[str]:
 
 
 def cmd_windows(args) -> None:
+    # --n-segments 单值或与 --chapters 等长的逗号列表（某章整章段数不足时显式逐章指定）
+    n_raw = str(args.n_segments)
+    n_segments: int | list[int]
+    n_segments = ([int(x) for x in n_raw.split(",")]
+                  if "," in n_raw else int(n_raw))
+    if isinstance(n_segments, list) and len(n_segments) != len(_chapters(args.chapters)):
+        raise SystemExit("--n-segments 逗号列表须与 --chapters 一一对应")
     out = text_windows.build_text_windows(
         args.tables, args.coverage, _chapters(args.chapters), args.out,
-        n_segments=args.n_segments)
+        n_segments=n_segments)
     meta = json.loads((Path(out) / "_meta.json").read_text(encoding="utf-8"))
     for ch, m in meta["windows"].items():
         print(f"OK windows-ch{ch}.csv：{m['segments']} 段")
@@ -85,7 +92,7 @@ def cmd_diff(args) -> None:
         for layer, m in res.items():
             print(f"windows-ch{ch}/{layer}: agreed={m['agreed']} "
                   f"only_a={m['only_a']} only_b={m['only_b']}")
-    print(f"自查：{args.out}/merged-*.csv（一致项=v0 分母）、"
+    print(f"自查：{args.out}/merged-*.csv（一致项=合成草稿 v0 分母）、"
           f"disputes-*.csv（分歧优先队列，1a 人工先看）")
 
 
@@ -101,7 +108,7 @@ def cmd_calibration(args) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog="python -m experiments.expkit.synth.cli_synth",
-        description="合成金标链：windows 原文窗口 → preannotate 双模型预标注 "
+        description="草稿审定链：windows 原文窗口 → preannotate 双模型预标注 "
                     "→ diff 比对 → calibration 校准题集")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -109,25 +116,26 @@ def main(argv=None) -> None:
     p.add_argument("--tables", required=True, help="04-knowledge/tables 目录")
     p.add_argument("--coverage", required=True, help="s2-coverage.csv 路径")
     p.add_argument("--chapters", required=True, help="章号逗号分隔，如 7,15")
-    p.add_argument("--out", required=True, help="输出目录（如 experiments/gold/windows）")
-    p.add_argument("--n-segments", type=int, default=20, help="每章段数（默认 20）")
+    p.add_argument("--out", required=True, help="输出目录（如 experiments/data/drafting/windows）")
+    p.add_argument("--n-segments", default="20",
+                   help="每章段数：单值或与 --chapters 等长的逗号列表（默认 20）")
     p.set_defaults(fn=cmd_windows)
 
     p = sub.add_parser("preannotate", help="双模型独立预标注（调模型）")
     p.add_argument("--models", default=DEFAULT_MODELS)
-    p.add_argument("--roles", default="gold_synth_a,gold_synth_b")
-    p.add_argument("--audit", required=True, help="审计抽样表目录（gold/audit）")
-    p.add_argument("--windows", required=True, help="原文窗口目录（gold/windows）")
+    p.add_argument("--roles", default="draft_a,draft_b")
+    p.add_argument("--audit", required=True, help="审计抽样表目录（experiments/data/audit/）")
+    p.add_argument("--windows", required=True, help="原文窗口目录（experiments/data/drafting/windows）")
     p.add_argument("--chapters", required=True)
-    p.add_argument("--out", required=True, help="草稿输出根（gold/drafts）")
+    p.add_argument("--out", required=True, help="草稿输出根（experiments/data/drafting/drafts）")
     p.add_argument("--retries", type=int, default=1)
     p.set_defaults(fn=cmd_preannotate)
 
     p = sub.add_parser("diff", help="比对两份草稿（离线）")
-    p.add_argument("--drafts", required=True, help="草稿根（gold/drafts）")
-    p.add_argument("--roles", default="gold_synth_a,gold_synth_b")
+    p.add_argument("--drafts", required=True, help="草稿根（experiments/data/drafting/drafts）")
+    p.add_argument("--roles", default="draft_a,draft_b")
     p.add_argument("--chapters", required=True)
-    p.add_argument("--out", required=True, help="比对结果目录（gold/synth）")
+    p.add_argument("--out", required=True, help="比对结果目录（experiments/data/drafting/synth）")
     p.add_argument("--layers-config", default=DEFAULT_LAYERS)
     p.set_defaults(fn=cmd_diff)
 

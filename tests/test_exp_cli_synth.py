@@ -12,15 +12,15 @@ class FakeClient:
     """按 audit.md 提示词中的「层级：X」回对应合法 JSON；原文段回抽取 JSON。"""
 
     AUDIT = {
-        "G-ENT": {"type_ok": "ok", "boundary_verdict": "ok", "gold_entity": "",
+        "entities": {"type_ok": "ok", "boundary_verdict": "ok", "merge_target": "",
                   "corrected_type": "", "audit_note": ""},
-        "G-STMT": {"claim_faithful": "yes", "qualifiers_ok": "na",
+        "statements": {"claim_faithful": "yes", "qualifiers_ok": "na",
                    "span_ok": "ok", "audit_note": ""},
-        "G-REL": {"endpoints_ok": "ok", "predicate_ok": "ok", "direction_ok": "ok",
+        "relations": {"endpoints_ok": "ok", "predicate_ok": "ok", "direction_ok": "ok",
                   "corrected_direction": "", "qualifiers_ok": "na",
                   "evidence_ok": "ok", "verdict": "accept", "audit_note": ""},
-        "G-DEC": {"identity_ok": "ok", "verdict": "agree", "audit_note": ""},
-        "G-FLD": {"value_supported": "yes", "origin_correct": "yes",
+        "decisions": {"identity_ok": "ok", "verdict": "agree", "audit_note": ""},
+        "fields": {"value_supported": "yes", "origin_correct": "yes",
                   "audit_note": ""},
     }
     EXTRACT = {"mentions": [{"text": "X", "type": "person", "entity_group": "",
@@ -81,10 +81,10 @@ def test_cmd_preannotate(tmp_path, monkeypatch):
     cli_synth.main(["preannotate", "--models", str(models),
                     "--audit", str(audit), "--windows", str(windows),
                     "--chapters", "7", "--out", str(drafts)])
-    for role in ("gold_synth_a", "gold_synth_b"):
+    for role in ("draft_a", "draft_b"):
         for layer in cli_synth.AUDIT_LAYERS:
             assert (drafts / role / f"{layer}.csv").exists()
-        assert (drafts / role / "windows-ch7" / "G-ENT-windows-extracted.csv").exists()
+        assert (drafts / role / "windows-ch7" / "mentions.csv").exists()
         cost = (drafts / role / "cost.jsonl").read_text(encoding="utf-8")
         assert '"system": "synth"' in cost            # 成本行口径
     assert fake.n == 2 * (5 + 1)                      # 2 角色 ×（5 层 1 行 + 1 段）
@@ -101,23 +101,23 @@ def test_cmd_diff(tmp_path):
             (d / f"{layer}.csv").write_text(
                 f"id,verdict\n{layer}-1,{verdict}\n", encoding="utf-8")
         w = d / "windows-ch7"; w.mkdir()
-        (w / "G-ENT-windows-extracted.csv").write_text(
+        (w / "mentions.csv").write_text(
             "segment_id,mention_text,mention_type,entity_group,span\n"
             "s1,X,person,,L1-L1\n", encoding="utf-8")
-        for layer in ("G-STMT", "G-REL"):
+        for layer in ("statements", "relations"):
             (w / f"{layer}-windows-extracted.csv").write_text("id\n", encoding="utf-8")
     out = tmp_path / "synth"
     cli_synth.main(["diff", "--drafts", str(drafts), "--roles", "a,b",
                     "--chapters", "7", "--out", str(out),
                     "--layers-config", str(layers_cfg)])
-    assert (out / "merged-G-ENT.csv").exists()
-    assert (out / "windows-ch7" / "disputes-windows-G-ENT.csv").exists()
+    assert (out / "merged-entities.csv").exists()
+    assert (out / "windows-ch7" / "disputes-windows-mentions.csv").exists()
 
 
 def test_cmd_calibration(tmp_path):
     merged = tmp_path / "merged"
     merged.mkdir()
-    (merged / "merged-G-REL.csv").write_text(
+    (merged / "merged-relations.csv").write_text(
         "relation_id,subject_ku_id,predicate,object_ku_id,verdict,disagree_fields\n"
         "r1,units/a,cites,units/b,accept,\n", encoding="utf-8")
     qa = tmp_path / "qa.jsonl"

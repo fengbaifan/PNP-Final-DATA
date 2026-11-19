@@ -163,7 +163,7 @@ def main() -> None:
     ap.add_argument("--answer-role", required=True,
                     help="models.json 角色名（answer_open|answer_closed）")
     ap.add_argument("--run-id", default="r1")
-    ap.add_argument("--out-root", default="experiments/runs/qa")
+    ap.add_argument("--out-root", default="experiments/data/runs/qa")
     ap.add_argument("--book-index", help="C2/C4 书索引 .npz")
     ap.add_argument("--kb-index", help="C3/C4 KB 索引 .npz")
     ap.add_argument("--b2-index-dir", help="C5 GraphRAG 索引目录")

@@ -1,7 +1,7 @@
 {
   "seed": 20261030,
   "layers": {
-    "G-ENT": {
+    "entities": {
       "file": "entity-candidates.csv",
       "sha256": "2e1f34010177664b7e68f75187dc312813d71eee157adc68ce3a44dbf3bc76b7",
       "requested": 200,
@@ -33,7 +33,7 @@
       },
       "report": {}
     },
-    "G-STMT": {
+    "statements": {
       "file": "book-statements.jsonl",
       "sha256": "3db71376a40a77ae4074dcd90b43515b14ab351e6b7d4b2b8255d03f9f7becf6",
       "requested": 300,
@@ -85,7 +85,7 @@
       },
       "report": {}
     },
-    "G-REL": {
+    "relations": {
       "file": "relations.csv",
       "sha256": "5cfda985b85bec22f3950b42a8c798552b14737378c8d94cd6b3ce3c72f486bc",
       "requested": 300,
@@ -296,7 +296,7 @@
       },
       "report": {}
     },
-    "G-DEC": {
+    "decisions": {
       "file": "alignment.csv",
       "sha256": "3aad9f94a70b0ff1ff73e63b91426ebf652e1d512de974f07fbddb6ed831aa31",
       "requested": 200,
@@ -314,7 +314,7 @@
       },
       "report": {}
     },
-    "G-FLD": {
+    "fields": {
       "file": "enrichment.jsonl",
       "sha256": "31ae4c4a67563ce58288b606cae3e6f913daede6f9b568f5014734062bbb1846",
       "requested": 250,

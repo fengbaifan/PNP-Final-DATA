@@ -8,7 +8,7 @@
 
 两条贯穿始终的红线：
 
-1. **系统输出只冻结一次**：本阶段全部产物落 `experiments/runs/` 后不再重跑；
+1. **系统输出只冻结一次**：本阶段全部产物落 `experiments/data/runs/` 后不再重跑；
    此后任何重跑都换新 run_id，旧目录不动——评分可以反复跑，系统运行不可以。
 2. **先切模型再启动**：占位模型跑出来的输出，换模型后整体作废（双重成本），
    所以本手册在用户切换目标模型并确认后才启动。
@@ -20,8 +20,8 @@
    换模型只改这张表。需改为终评目标矩阵：
    - judge_a / judge_b（双裁判）：**异源**，即两家不同厂商的模型（避免同源
      偏好）；裁判目标含 GPT；
-   - gold_synth_a / gold_synth_b（合成金标预标注双模型）、e4_cross（稳定性
-     跨模型复制）：同样异源；
+   - draft_a / draft_b（合成草稿双模型）、e4_cross（稳定性跨模型复制）：
+     同样异源；
    - answer_open / answer_closed（问答作答，开卷/闭卷）与 b01_main /
      index_cheap / match_assist（基线构建主模型/索引用便宜模型/匹配辅助）：
      按终评矩阵定。
@@ -32,53 +32,57 @@
 3. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算
    输入文件哈希并与 manifest 比对，一致才继续。
 
-## 2 合成金标链（gold_synth_a/b 双模型独立预标注）
+## 2 草稿审定链（draft_a/b 双模型独立预标注）
 
-目的：人工审定之前，先让两个**异源**模型各自独立预标注一份金标草稿——
-即"AI 先写正确答案草稿、人工后审定"。两模型一致的部分临时充当评分分母
-（合成金标 v0），分歧的部分排成队列、留给人工优先细审。
+目的：人工审定之前，先让两个**异源**模型各自独立预标注一份答案草稿——
+即"AI 先写答案草稿、人工后审定"。两模型一致的部分临时充当 0c 空跑的评分
+分母（合成草稿 v0，非金标），分歧的部分排成队列、留给人工优先细审。
 
 四条命令逐条执行（1、3、4 步离线，2 步调模型；产物目录语义见
-`experiments/gold/README.md`）：
+`experiments/data/drafting/README.md`）：
 
 ```bash
-# 1) 原文窗口：抄第 7/15 章开头各 20 个连续已复核段的原文（穷尽标注的
-#    地盘，支撑召回率统计；其余段落以后只做精确率样本）
+# 1) 原文窗口：抄第 7/15 章开头各约 20 个连续已复核段的原文（穷尽标注的
+#    地盘，支撑召回率统计；其余段落以后只做精确率样本）。第 15 章整章仅
+#    17 个已复核段，逐章显式指定取全量
 python -m experiments.expkit.synth.cli_synth windows \
     --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
-    --chapters 7,15 --out experiments/gold/windows
-#    自查：gold/windows/windows-ch{7,15}.csv 各 20 行，_meta.json 有 texts_sha256
+    --chapters 7,15 --n-segments 20,17 --out experiments/data/drafting/windows
+#    自查：experiments/data/drafting/windows/windows-ch7.csv 20 行、windows-ch15.csv 17 行，
+#    _meta.json 有 texts_sha256
 
-# 2) 双模型预标注（唯一调模型的一步）：逐行填审计抽样表（gold/audit 五层
-#    G-*.csv）+ 逐段穷尽抽取原文窗口；gold_synth_a / gold_synth_b 各跑一遍
+# 2) 双模型预标注（唯一调模型的一步）：逐行填审计抽样表（experiments/data/audit/ 五层
+#    entities…fields .csv，出 LLM 裁决草稿）+ 逐段穷尽抽取原文窗口；
+#    draft_a / draft_b 各跑一遍
 python -m experiments.expkit.synth.cli_synth preannotate \
-    --audit experiments/gold/audit --windows experiments/gold/windows \
-    --chapters 7,15 --out experiments/gold/drafts
-#    自查：gold/drafts/{gold_synth_a,gold_synth_b}/ 各有五层 .csv 与
+    --audit experiments/data/audit --windows experiments/data/drafting/windows \
+    --chapters 7,15 --out experiments/data/drafting/drafts
+#    自查：experiments/data/drafting/drafts/{draft_a,draft_b}/ 各有五层 .csv 与
 #    windows-ch*/ 三份抽取 CSV；cost.jsonl 的 system=synth；枚举 invalid
 #    计数与 span 越界计数在控制台与 _meta.json 如实披露，不静默
 
-# 3) 比对两份草稿：一致项写 merged-*（即 v0 分母），分歧项写 disputes-*
+# 3) 比对两份草稿：一致项写 merged-*（即合成草稿 v0 分母），分歧项写 disputes-*
 #    （人工细审的优先队列），各层分歧率分别打印
 python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/gold/drafts --chapters 7,15 \
-    --out experiments/gold/synth
+    --drafts experiments/data/drafting/drafts --chapters 7,15 \
+    --out experiments/data/drafting/synth
 
 # 4) 校准题集：从双模型一致项挑 50 道考判卷 AI 的题（交用户前置裁决填
 #    human_verdict.score 0/1，RUNBOOK-0c 第 5 步使用）
 python -m experiments.expkit.synth.cli_synth calibration \
-    --merged experiments/gold/synth --qa experiments/gold/qa/qa.jsonl \
-    --out experiments/gold/synth/calibration-set.jsonl
+    --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
+    --out experiments/data/drafting/synth/calibration-set.jsonl
 #    自查：calibration-set.jsonl 约 50 行、human_verdict.score 全为 null；
 #    calibration-meta.json 记 requested/actual（不足如实缩）
 ```
 
-审计抽样表输入（gold/audit/ 五层 G-*.csv，共 1,250 行）已按 seed 20261030
-生成入库，0b 直接使用；如需重建：`expkit.audit.sheets.build_sheets`
-（Python API，读 configs/layers.json 层规格）。
+审计抽样表输入（experiments/data/audit/ 五层 entities…fields .csv，共 1,250 行）已按
+seed 20261030 生成入库，0b 直接使用；如需重建：
+`expkit.audit.sheets.build_sheets`（Python API，读 configs/layers.json 层规格）。
+层键 2026-11-19 由 G-ENT…G-FLD 改为全词，抽样行与 seed 不变。
 
-输出布局：`experiments/gold/drafts/{gold_synth_a,gold_synth_b}/`（草稿）、
-`experiments/gold/synth/`（merged + disputes + calibration-set）。分歧率与
+输出布局：`experiments/data/drafting/drafts/{draft_a,draft_b}/`（草稿）、
+`experiments/data/drafting/synth/`（merged + disputes + calibration-set）。分歧率与
 枚举 invalid 计数如实记录，不静默。
 
 ## 3 索引（问答实验的检索底座）
@@ -125,13 +129,13 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 按 `protocols/e4-runs.md`：repeat ×3（第 7 章 S2+S3）、perturb 3 变换 ×2 版本
 （`perturb.transform` 产扰动文本后跑 S2）、crossmodel ×1（e4_cross 角色）。
-评分：`python -m experiments.scoring.stability --runs runs/E4 --out scores/v0/e4`。
+评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/v0/e4`。
 
 ## 7 收口
 
 1. `python -m experiments.expkit.gate.phase0 --phase 0b` 全绿（退出码 0）——
    完备性门槛，逐项核对上述所有产物是否齐全，任何缺失退出码非 0。
-2. `runs/` 冻结：此后任何重跑用新 run_id、旧目录不改。
+2. `experiments/data/runs/` 冻结：此后任何重跑用新 run_id、旧目录不改。
 3. 成本台账汇总：作答/检索（runs 下 cost.jsonl）、裁判（scores 下
-   judge-cost.jsonl）、构建（gold/drafts 下 cost.jsonl（system=synth）+
+   judge-cost.jsonl）、构建（experiments/data/drafting/drafts 下 cost.jsonl（system=synth）+
    框架 usage.json 单列）三口径分列，不得混算；计价货币 CNY。

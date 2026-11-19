@@ -1,37 +1,113 @@
 {
   "comment": "预标注裁决字段合法值枚举（计划 4 Task 6）。每层字段 → 合法值列表；[\"\"] 表自由文本（audit_note 类）。fill_audit 输出逐字段校验，非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）。值域与 04-knowledge 裁决台账口径对应，Phase 0b 前由用户复核后冻结。",
-  "G-ENT": {
-    "type_ok": ["ok", "wrong"],
-    "boundary_verdict": ["merge", "split", "ok"],
-    "gold_entity": [""],
-    "corrected_type": ["", "person", "institution", "family", "place", "work",
-                        "event", "term", "archive", "procedure"],
-    "audit_note": [""]
+  "entities": {
+    "type_ok": [
+      "ok",
+      "wrong"
+    ],
+    "boundary_verdict": [
+      "merge",
+      "split",
+      "ok"
+    ],
+    "corrected_type": [
+      "",
+      "person",
+      "institution",
+      "family",
+      "place",
+      "work",
+      "event",
+      "term",
+      "archive",
+      "procedure"
+    ],
+    "audit_note": [
+      ""
+    ],
+    "merge_target": [
+      ""
+    ]
   },
-  "G-STMT": {
-    "claim_faithful": ["yes", "no", "partial"],
-    "qualifiers_ok": ["ok", "wrong", "na"],
-    "span_ok": ["ok", "wrong"],
-    "audit_note": [""]
+  "statements": {
+    "claim_faithful": [
+      "yes",
+      "no",
+      "partial"
+    ],
+    "qualifiers_ok": [
+      "ok",
+      "wrong",
+      "na"
+    ],
+    "span_ok": [
+      "ok",
+      "wrong"
+    ],
+    "audit_note": [
+      ""
+    ]
   },
-  "G-REL": {
-    "endpoints_ok": ["ok", "wrong"],
-    "predicate_ok": ["ok", "wrong"],
-    "direction_ok": ["ok", "wrong"],
-    "corrected_direction": ["", "->", "<-"],
-    "qualifiers_ok": ["ok", "wrong", "na"],
-    "evidence_ok": ["ok", "wrong"],
-    "verdict": ["accept", "fix", "reject"],
-    "audit_note": [""]
+  "relations": {
+    "endpoints_ok": [
+      "ok",
+      "wrong"
+    ],
+    "predicate_ok": [
+      "ok",
+      "wrong"
+    ],
+    "direction_ok": [
+      "ok",
+      "wrong"
+    ],
+    "corrected_direction": [
+      "",
+      "->",
+      "<-"
+    ],
+    "qualifiers_ok": [
+      "ok",
+      "wrong",
+      "na"
+    ],
+    "evidence_ok": [
+      "ok",
+      "wrong"
+    ],
+    "verdict": [
+      "accept",
+      "fix",
+      "reject"
+    ],
+    "audit_note": [
+      ""
+    ]
   },
-  "G-DEC": {
-    "identity_ok": ["ok", "wrong"],
-    "verdict": ["agree", "disagree"],
-    "audit_note": [""]
+  "decisions": {
+    "identity_ok": [
+      "ok",
+      "wrong"
+    ],
+    "verdict": [
+      "agree",
+      "disagree"
+    ],
+    "audit_note": [
+      ""
+    ]
   },
-  "G-FLD": {
-    "value_supported": ["yes", "no"],
-    "origin_correct": ["yes", "no"],
-    "audit_note": [""]
+  "fields": {
+    "value_supported": [
+      "yes",
+      "no"
+    ],
+    "origin_correct": [
+      "yes",
+      "no"
+    ],
+    "audit_note": [
+      ""
+    ]
   }
 }

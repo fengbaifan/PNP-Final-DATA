@@ -19,7 +19,7 @@ from pathlib import Path
 
 from experiments.expkit.freeze import inputs
 
-GUIDE = "01-domain/taxonomy-registry.md"   # G-ENT 类型边界指南（spec §4.1 裁决依据）
+GUIDE = "01-domain/taxonomy-registry.md"   # mentions 层类型边界指南（spec §4.1 裁决依据）
 
 
 def _load_segments(tables_dir: Path) -> dict[str, dict]:
@@ -84,6 +84,8 @@ def build_text_windows(tables_dir, coverage_csv, chapters, out_dir,
                        n_segments=20) -> Path:
     """每章一个 windows-ch<章>.csv（segment_id/章/源文件/行号/原文）。
 
+    n_segments 为 int 时各章同值；也可传与 chapters 等长的 list 逐章指定
+    （如某章整章已复核段不足缺省值时，显式取该章全部段，仍不允许静默缩样）。
     全部窗口文本拼接后取 sha256 写 _meta.json（冻结窗口内容，重跑可比对）。
     段不在 segments.jsonl 时 raise，不静默跳段。
     """
@@ -91,12 +93,17 @@ def build_text_windows(tables_dir, coverage_csv, chapters, out_dir,
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     segs = _load_segments(tables_dir)
+    if not isinstance(n_segments, (list, tuple)):
+        n_segments = [n_segments] * len(chapters)
+    if len(n_segments) != len(chapters):
+        raise ValueError(f"n_segments 数（{len(n_segments)}）须与章数"
+                         f"（{len(chapters)}）一致或为单个整数")
 
     meta_windows: dict[str, dict] = {}
     texts_all: list[str] = []
     header = ["segment_id", "chapter", "source_file", "line_start", "line_end", "text"]
-    for ch in chapters:
-        window = select_window(Path(coverage_csv), n_segments=n_segments, chapter=ch)
+    for ch, n_seg in zip(chapters, n_segments):
+        window = select_window(Path(coverage_csv), n_segments=n_seg, chapter=ch)
         rows = []
         for cov in window:
             seg_id = cov["segment_id"]

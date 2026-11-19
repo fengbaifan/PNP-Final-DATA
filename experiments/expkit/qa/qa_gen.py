@@ -1,4 +1,4 @@
-"""G-QA 题集生成 CLI（全确定性：种子可复现、零 LLM 成本）。
+"""QA 题集生成 CLI（全确定性：种子可复现、零 LLM 成本）。
 
 正式题集在计划 4 锚定 exp-v1.0 快照一次生成；本 CLI 的干跑产物只写 .work
 （不入库、不进 gold/）。KU→candidate 映射按 canonical_name 精确匹配，
@@ -87,7 +87,7 @@ def generate(tables, out, counts: dict, seed: int) -> list[dict]:
 def main() -> None:
     import argparse
 
-    ap = argparse.ArgumentParser(description="G-QA 题集生成（确定性，默认配额同 spec）")
+    ap = argparse.ArgumentParser(description="QA 题集生成（确定性，默认配额同 spec）")
     ap.add_argument("--tables", required=True, help="04-knowledge/tables 目录")
     ap.add_argument("--out", required=True, help="输出 qa.jsonl 路径")
     ap.add_argument("--seed", type=int, default=0)

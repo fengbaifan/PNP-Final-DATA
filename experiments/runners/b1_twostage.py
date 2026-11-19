@@ -43,7 +43,7 @@ def chunk_text(text: str, chunk_chars: int) -> list[str]:
 def run(chapter_text: str, client, out_root: Path, run_id: str,
         chunk_chars: int = 3000, predicates: list[str] | None = None,
         prompts_dir: Path | None = None) -> Path:
-    """两阶段分块抽取，写 runs/B1/<run_id> 布局；返回 run 目录。
+    """两阶段分块抽取，写 experiments/data/runs/B1/<run_id> 布局；返回 run 目录。
 
     chunk 边界为纯字符窗（无语义感知），与 B0 全章单发同属输入处理差异而
     非语义差异。predicates 缺省时从 configs/predicates.json 经
@@ -174,7 +174,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="B1 两阶段基线：分块实体→关系抽取")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
-    ap.add_argument("--out-root", default="experiments/runs",
+    ap.add_argument("--out-root", default="experiments/data/runs",
                     help="runs 根目录（cwd 相对路径）")
     ap.add_argument("--chunk-chars", type=int, default=3000,
                     help="分块字符窗大小（默认 3000，纯字符窗无语义感知）")

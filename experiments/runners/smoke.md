@@ -3,7 +3,7 @@
 - 日期：2026-11-06；分支 experiments；执行切片：第 7 章前 3,000 字符
   （`common.load_chapter_text(7)[:3000]`，原文已存 `experiments/.work/smoke/ch7_head3000.txt`）。
 - 所有冒烟 run 目录统一写 `experiments/.work/smoke/`（gitignored，非 Phase 0b 正式
-  产物位置 `experiments/runs/`）；B2/B3 索引工作目录在其下自建 `b2/`、`b3/` 子目录。
+  产物位置 `experiments/data/runs/`）；B2/B3 索引工作目录在其下自建 `b2/`、`b3/` 子目录。
 - 冒烟不修改任何 runner/expkit 代码；驱动脚本在 `experiments/.work/smoke/run_*.py`（不入库）。
 
 ## 环境事实（2026-11-05/06 主会话实测 + 本次冒烟复验）
@@ -170,7 +170,7 @@
 
 Task 12 实现注记要求的重复端点对真实核对（离线、零 API）：
 
-- 真实金标 `04-knowledge/tables/relations.csv`（2,641 行）：全量 **126 组**重复
+- 对照源 `04-knowledge/tables/relations.csv`（全书关系表，2,641 行）：全量 **126 组**重复
   端点对（4.8%）；**formal 子集（2,589 行）= 121 组（4.7%）**——与基础层接线
   备注的原读数 121 组完全一致（原口径为 formal-only），量级呼应成立。
 - 冒烟产物：B0 39 行 3 组、B1 17 行 0 组、B2-tol 40 行 0 组、B3 19 行 0 组

@@ -21,7 +21,7 @@ B3 指标适配口径（spec §5.1 已声明的预期，勿在评分侧补挂）
 
 索引工作目录默认 experiments/.work/b3/<run_id>（.gitignore 忽略，产物
 大：LLM 缓存、nano-vectordb、graphml 等），runs 布局产物照常写
-experiments/runs。每次索引前整个重建 workdir（_reset_workdir：带工件
+experiments/data/runs。每次索引前整个重建 workdir（_reset_workdir：带工件
 特征护栏防误删无关目录）：LightRAG 是库调用非 CLI，缓存/向量库/图全在
 同一目录，无 B2 那种可单独保留的 cache/——防陈旧产物混入新成本，宁可
 每轮全价重索引（成本如实入 cost 行）。
@@ -385,7 +385,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
 
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
-    """框架索引 → adapt → 写 runs/B3/<run_id>；返回 run 目录。
+    """框架索引 → adapt → 写 experiments/data/runs/B3/<run_id>；返回 run 目录。
 
     B3 适配口径见模块 docstring（entity_type 透传、谓词 freeform、证据
     N/A）；qualifiers 恒空（框架无 qualifier 概念）。workdir 缺省
@@ -411,7 +411,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="B3 LightRAG 框架基线：库调用索引+适配")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
-    ap.add_argument("--out-root", default="experiments/runs",
+    ap.add_argument("--out-root", default="experiments/data/runs",
                     help="runs 根目录（cwd 相对路径）")
     ap.add_argument("--workdir", default=None,
                     help="索引工作目录（默认 experiments/.work/b3/<run_id>，"

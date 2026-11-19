@@ -1,4 +1,4 @@
-"""G-QA 题集装置：schema 校验、单跳/无据题确定性生成与规则判分。
+"""QA 题集装置：schema 校验、单跳/无据题确定性生成与规则判分。
 
 全确定性（种子可复现、零 LLM 成本）；模板在 configs/qa-templates.json。
 多跳/限定敏感生成在 Task 6 补齐（gen_multi_hop / gen_qualifier）。

@@ -1,5 +1,5 @@
 {
-  "comment": "单跳/限定敏感模板（G-QA v0 全确定性生成）。未列谓词跳过并计数披露。q 的 {subj}/{obj} 按关系实际端点填入对应侧 KU 双语显示名；answer 指明答案取 subject 还是 object 侧。",
+  "comment": "单跳/限定敏感模板（题集 v0 全确定性生成）。未列谓词跳过并计数披露。q 的 {subj}/{obj} 按关系实际端点填入对应侧 KU 双语显示名；answer 指明答案取 subject 还是 object 侧。",
   "version": 1,
   "single": {
     "created_by": {"q": "书中的{subj}是谁创作的？", "answer": "obj"},

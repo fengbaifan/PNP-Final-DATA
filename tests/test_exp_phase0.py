@@ -9,7 +9,8 @@ def test_check_0b_missing_reported(tmp_path):
     (runs / "B0").mkdir(); (runs / "B0" / "r1").mkdir()
     (runs / "B0" / "r1" / "entities.csv").write_text("entity_id\n", encoding="utf-8")
     res = phase0.check("0b", runs_root=runs, scores_root=tmp_path / "scores",
-                       indexes_root=tmp_path / "idx", gold_root=tmp_path / "gold")
+                       indexes_root=tmp_path / "idx", audit_root=tmp_path / "audit",
+                       drafting_root=tmp_path / "drafting")
     assert res["ok"] is False
     assert any("B0" in m and "r2" in m for m in res["missing"])   # B0 需 3 轮
     assert any("E4" in m for m in res["missing"])
@@ -27,7 +28,7 @@ def _mk_run(d, system):                # 最小可过 runpack.validate 的 run �
 
 def _full_0b_tree(root):
     """按 phase0-manifest.json 枚举造满 0b 全目录**与 0c scores 清单**（四族
-    scores 产物逐项全建；0b 侧系统/轮次/E4/QA/索引/gold 亦逐项全建）。与
+    scores 产物逐项全建；0b 侧系统/轮次/E4/QA/索引/audit/drafting 亦逐项全建）。与
     manifest 一一对应：两侧任一缺项本测试即红——执行者不得私下裁 manifest
     清单来救绿。轮次矩阵=spec §5.1/§5.2：B0/B1/S-Full ×3、B2/B3 与三消融
     ×1；run_id 以首段 r<N> 计轮（协议 r<N>-<date> 兼容）。"""
@@ -56,12 +57,12 @@ def _full_0b_tree(root):
     idx.mkdir(parents=True)
     for name in ("book.npz", "kb.npz"):
         (idx / name).write_bytes(b"")
-    for layer in ("G-ENT", "G-STMT", "G-REL", "G-DEC", "G-FLD"):
-        d = root / "gold" / "audit"
+    for layer in ("entities", "statements", "relations", "decisions", "fields"):
+        d = root / "audit"
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{layer}.csv").write_text("id\n", encoding="utf-8")
     for ch in (7, 15):
-        d = root / "gold" / "windows"
+        d = root / "drafting" / "windows"
         d.mkdir(parents=True, exist_ok=True)
         (d / f"windows-ch{ch}.csv").write_text("segment_id\n", encoding="utf-8")
     # —— 0c scores 清单（四族真实产物路径，逐项全建）——
@@ -84,8 +85,10 @@ def _full_0b_tree(root):
 def test_check_0c_and_all_present(tmp_path):
     runs = _full_0b_tree(tmp_path)
     res = phase0.check("0b", runs_root=runs / "runs", scores_root=runs / "scores",
-                       indexes_root=runs / "idx", gold_root=runs / "gold")
+                       indexes_root=runs / "idx", audit_root=runs / "audit",
+                       drafting_root=runs / "drafting")
     assert res["ok"] is True and not res["missing"]
     res2 = phase0.check("0c", runs_root=runs / "runs", scores_root=runs / "scores",
-                        indexes_root=runs / "idx", gold_root=runs / "gold")
+                        indexes_root=runs / "idx", audit_root=runs / "audit",
+                       drafting_root=runs / "drafting")
     assert res2["ok"] is True and not res2["missing"]

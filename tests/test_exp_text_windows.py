@@ -50,3 +50,31 @@ def test_build_text_windows(tmp_path):
     assert rows[0]["text"] == "l1\nl2\nl3"
     meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
     assert meta["windows"]["7"]["segments"] == 2 and meta["guide"]
+
+
+def test_build_text_windows_per_chapter_n(tmp_path):
+    tables = tmp_path / "tables"; tables.mkdir()
+    md = tmp_path / "ch.md"
+    md.write_text("l1\nl2\nl3\n", encoding="utf-8")
+    segs = "".join(json.dumps({
+        "segment_id": f"chp-{ch}:s{i}", "source_file": str(md),
+        "line_start": i + 1, "line_end": i + 1}) + "\n"
+        for ch in (7, 15) for i in range(3))
+    (tables / "segments.jsonl").write_text(segs, encoding="utf-8")
+    cov = tmp_path / "cov.csv"
+    cov.write_text("".join(
+        f"segment_id,disposition\nchp-{ch}:s{i},reviewed\n"
+        for ch in (7, 15) for i in range(3)), encoding="utf-8")
+    # 逐章指定 [3, 2]：ch7 取 3 段、ch15 取 2 段
+    out = tw.build_text_windows(tables, cov, ["7", "15"], tmp_path / "gold",
+                                n_segments=[3, 2])
+    meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
+    assert meta["windows"] == {"7": {"segments": 3}, "15": {"segments": 2}}
+    # 列表长度与章数不符 → 显式报错，不静默截断
+    try:
+        tw.build_text_windows(tables, cov, ["7", "15"], tmp_path / "g2",
+                              n_segments=[3])
+        raised = False
+    except ValueError as e:
+        raised = "一致" in str(e)
+    assert raised

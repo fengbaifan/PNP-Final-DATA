@@ -1,4 +1,5 @@
 {
+  "comment": "受控谓词表（relation-domain-range.yml 派生）：domain_range 供 goldadapt.decide_direction 按端点类型合成关系方向；五态方向含 ambiguous/unknown/unconstrained，不静默定向。",
   "source": "01-domain/relation-domain-range.yml",
   "version": 11,
   "domain_range": {

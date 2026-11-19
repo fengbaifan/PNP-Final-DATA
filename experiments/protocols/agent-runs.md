@@ -53,7 +53,7 @@ S-NoEvidence 外应提供 evidence.csv"这类规则自明，代码无须特判�
 2. **执行者与依据**：代理会话（Claude Code），模型与 `configs/models.json`
    中 `b01_main` 角色（基线 B0/B1 的主对话模型）同家族同型号；按
    `.agents/skills/` 的冻结版本（指定 commit 的快照）完成语义工作。
-3. **产物落盘**：写 `experiments/runs/<运行名>/<run_id>/`（目录名即
+3. **产物落盘**：写 `experiments/data/runs/<运行名>/<run_id>/`（目录名即
    S-Full / S-S3 / S-NoEvidence / S-ContextRules），文件布局与基线一致，
    逐文件规则见下节"产物细则"。
 4. **成本记录**：cost.jsonl 每个阶段一行。tokens 按代理上下文用量如实估算，
@@ -66,7 +66,7 @@ S-NoEvidence 外应提供 evidence.csv"这类规则自明，代码无须特判�
    id 重复、qualifiers/evidence 引用不存在的 relation_id、cost 行缺 stage
    或数值键。仅提示（warnings，不阻断）：evidence.csv 缺失、关系端点未在
    entities.csv 声明——幻觉端点的最终裁决属评分层指标，不在此拦截。
-6. **归档**：执行记录写 `runs/<运行名>/<run_id>/_meta.json`：代理会话要点、
+6. **归档**：执行记录写 `experiments/data/runs/<运行名>/<run_id>/_meta.json`：代理会话要点、
    规则快照的 commit hash、对称谓词的方向判断依据（键 `direction_decisions`）、
    消融差异说明（键 `ablation_delta`）。
 7. **run_id 格式**：`r<N>-<yyyymmdd>`（如 r1-20261101）；重复轮次递增 N。
@@ -80,7 +80,7 @@ S-NoEvidence 外应提供 evidence.csv"这类规则自明，代码无须特判�
 | 文件 | 必备性 | 内容与来源 |
 |---|---|---|
 | entities.csv | 必备 | 两章产出的 KU：name 用 KU 中文名，type 用九类单数形式，entity_id 用 KU 路径 |
-| relations.csv | 必备 | 只收 S6 裁决 formal 的关系；origin 列取流水线 relations.csv 的值（book/external）；direction 按谓词方向语义派生（与评分层金标适配 `expkit/match/goldadapt.py` 用同一函数 `predicates.decide_direction`，口径一致），对称谓词由代理按原文语义定向并记录依据 |
+| relations.csv | 必备 | 只收 S6 裁决 formal 的关系；origin 列取流水线 relations.csv 的值（book/external）；direction 按谓词方向语义派生（与评分层答案键适配 `expkit/match/goldadapt.py` 用同一函数 `predicates.decide_direction`，口径一致），对称谓词由代理按原文语义定向并记录依据 |
 | qualifiers.csv | 非空才写 | 取 S6 formal 关系的 time/role/scope 三个限定列，有值才出行；S2 断言级限定不进（那是断言层产物，不是关系限定） |
 | evidence.csv | 除 S-NoEvidence 外应提供 | 每条 formal 关系对应 source_file/source_span（指向冻结输入的原文位置）；缺失时 validate 仅记 warning |
 | cost.jsonl | 必备 | 见规程第 4 条 |

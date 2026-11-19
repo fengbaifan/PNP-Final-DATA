@@ -1,14 +1,15 @@
-"""合成金标预标注（spec §4.2 合成阶段）：双模型独立跑 = 同一函数以
-gold_synth_a / gold_synth_b 两角色各调一次，输出分目录（gold/drafts/<role>/）。
-- fill_audit：审计抽样表逐行填充裁决字段；输出经 preannotate.json 枚举校验，
+"""草稿审定链预标注（spec §4.2 合成阶段）：双模型独立跑 = 同一函数以
+draft_a / draft_b 两角色各调一次，输出分目录（drafting/drafts/<role>/）。
+- fill_audit：审计抽样表逐行填 LLM 裁决草稿（LLM as a judge 成分，人工后审定）；
+  输出经 preannotate.json 枚举校验，
   非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）；
 - extract_windows：原文窗口逐段穷尽抽取，三份 CSV 列名钉死（diff.diff_windows
-  消费同一 schema）：G-ENT=[segment_id,mention_text,mention_type,entity_group,
-  span]；G-STMT=[segment_id,text,qualifiers,span]；
-  G-REL=[segment_id,subj,predicate,obj,span]。
+  消费同一 schema）：mentions=[segment_id,mention_text,mention_type,
+  entity_group,span]；statements=[segment_id,text,qualifiers,span]；
+  relations=[segment_id,subj,predicate,obj,span]。
   段内 span 越界（超段行数）按空串处理并计数。
 成本行写 out 同目录 cost.jsonl（system="synth"）。
-JSON 解析：expkit/jsonio.py 的 extract_json_object（围栏容忍 + 首对象
+JSON 解析：expkit/runtime/jsonio.py 的 extract_json_object（围栏容忍 + 首对象
 brace 匹配，与 scoring/judges.extract_json 同算法；不 import runners）。
 """
 from __future__ import annotations
@@ -25,9 +26,9 @@ CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 PROMPTS = CONFIGS / "prompts" / "preannotate"
 
 EXTRACT_COLUMNS = {
-    "G-ENT": ["segment_id", "mention_text", "mention_type", "entity_group", "span"],
-    "G-STMT": ["segment_id", "text", "qualifiers", "span"],
-    "G-REL": ["segment_id", "subj", "predicate", "obj", "span"],
+    "mentions": ["segment_id", "mention_text", "mention_type", "entity_group", "span"],
+    "statements": ["segment_id", "text", "qualifiers", "span"],
+    "relations": ["segment_id", "subj", "predicate", "obj", "span"],
 }
 
 
@@ -166,16 +167,16 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
               seconds=elapsed)
         n_lines = len(row["text"].splitlines())
         for key, layer, mk in (
-                ("mentions", "G-ENT",
+                ("mentions", "mentions",
                  lambda it: {"segment_id": row["segment_id"],
                              "mention_text": it.get("text", ""),
                              "mention_type": it.get("type", ""),
                              "entity_group": it.get("entity_group", "")}),
-                ("statements", "G-STMT",
+                ("statements", "statements",
                  lambda it: {"segment_id": row["segment_id"],
                              "text": it.get("text", ""),
                              "qualifiers": it.get("qualifiers", "")}),
-                ("relations", "G-REL",
+                ("relations", "relations",
                  lambda it: {"segment_id": row["segment_id"],
                              "subj": it.get("subj", ""),
                              "predicate": it.get("predicate", ""),
@@ -188,7 +189,7 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
                 bufs[layer].append({**mk(item), "span": span})
 
     for layer, cols in EXTRACT_COLUMNS.items():
-        with open(out_dir / f"{layer}-windows-extracted.csv", "w",
+        with open(out_dir / f"{layer}.csv", "w",
                   encoding="utf-8-sig", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=cols)
             w.writeheader()

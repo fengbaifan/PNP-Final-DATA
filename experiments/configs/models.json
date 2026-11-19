@@ -1,5 +1,5 @@
 {
-  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供计划 3 与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。2026-11-06 用户决定（计划 3）：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，roles 为唯一切换点，终评前用户确认目标矩阵（裁判目标含 GPT）后仅改本文件；rerank_unified 为本机 vLLM bge-reranker（:8001，免计费，C2 用 embed top-20 → rerank top-5，服务不可用降级 embed 序并显式披露）。2026-11-06 计划 4：gold_synth_a/gold_synth_b/e4_cross 同为 deepseek 占位（真实异源模型随终评矩阵在 0b 冻结时确认切换）。",
+  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供计划 3 与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。2026-11-06 用户决定（计划 3）：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，roles 为唯一切换点，终评前用户确认目标矩阵（裁判目标含 GPT）后仅改本文件；rerank_unified 为本机 vLLM bge-reranker（:8001，免计费，C2 用 embed top-20 → rerank top-5，服务不可用降级 embed 序并显式披露）。2026-11-06 计划 4：draft_a/draft_b（合成草稿双模型）/e4_cross 同为 deepseek 占位（真实异源模型随终评矩阵在 0b 冻结时确认切换）。",
   "fill_at_freeze": [
     "roles.b01_main.model",
     "roles.b01_main.prices.in_per_1m",
@@ -19,12 +19,12 @@
     "roles.answer_closed.model",
     "roles.answer_closed.prices.in_per_1m",
     "roles.answer_closed.prices.out_per_1m",
-    "roles.gold_synth_a.model",
-    "roles.gold_synth_a.prices.in_per_1m",
-    "roles.gold_synth_a.prices.out_per_1m",
-    "roles.gold_synth_b.model",
-    "roles.gold_synth_b.prices.in_per_1m",
-    "roles.gold_synth_b.prices.out_per_1m",
+    "roles.draft_a.model",
+    "roles.draft_a.prices.in_per_1m",
+    "roles.draft_a.prices.out_per_1m",
+    "roles.draft_b.model",
+    "roles.draft_b.prices.in_per_1m",
+    "roles.draft_b.prices.out_per_1m",
     "roles.e4_cross.model",
     "roles.e4_cross.prices.in_per_1m",
     "roles.e4_cross.prices.out_per_1m"
@@ -35,21 +35,30 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "index_cheap": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "match_assist": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "embed_unified": {
       "provider": "baai",
@@ -57,56 +66,60 @@
       "api_key_env": "EMB_API_KEY",
       "model": "bge-m3",
       "send_dimensions": false,
-      "prices": {"in_per_1m": 0.0, "out_per_1m": 0.0}
+      "prices": {
+        "in_per_1m": 0.0,
+        "out_per_1m": 0.0
+      }
     },
     "judge_a": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "judge_b": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "answer_open": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "answer_closed": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
-    },
-    "gold_synth_a": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
-    },
-    "gold_synth_b": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "e4_cross": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
-      "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     },
     "rerank_unified": {
       "provider": "baai",
@@ -114,7 +127,30 @@
       "api_key_env": "EMB_API_KEY",
       "model": "bge-reranker-v2-m3",
       "rerank_path": "/rerank",
-      "prices": {"in_per_1m": 0.0, "out_per_1m": 0.0}
+      "prices": {
+        "in_per_1m": 0.0,
+        "out_per_1m": 0.0
+      }
+    },
+    "draft_a": {
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "deepseek-flash",
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
+    },
+    "draft_b": {
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "deepseek-flash",
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
     }
   }
 }

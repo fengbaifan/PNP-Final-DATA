@@ -15,7 +15,7 @@ E4 只用第 7 章。执行者与规则依据（代理会话、按 .agents/skill
 
 把流水线的 S2（逐段语义处理）+ S3（身份对齐）两个阶段在第 7 章上连跑
 N 轮（缺省 3；run_id 从 r1-<日期> 起递增）。每轮产物落
-`runs/E4/repeat/<run_id>/`，轮间比较四个集合是否一致（四集都是 S2/S3
+`experiments/data/runs/E4/repeat/<run_id>/`，轮间比较四个集合是否一致（四集都是 S2/S3
 中间产物的投影，每集按首列作唯一键比对）：
 
 | 文件 | 比什么 | 键 |
@@ -39,7 +39,7 @@ N 轮（缺省 3；run_id 从 r1-<日期> 起递增）。每轮产物落
 | footnotes | 脚注标记整体移位（编号偏移） |
 
 实现与参数见 `expkit/stability/perturb.py`（同输入必同输出；不改变语义由
-装置测试约束）。产物 `runs/E4/perturb/<变换名>-<版本>/`：entities.csv、
+装置测试约束）。产物 `experiments/data/runs/E4/perturb/<变换名>-<版本>/`：entities.csv、
 relations.csv、cost.jsonl（文件规则同 `agent-runs.md`「产物细则」）；
 _meta.json 记变换名与版本。
 
@@ -47,7 +47,7 @@ _meta.json 记变换名与版本。
 
 用 models.json 的 `e4_cross` 角色（与主模型**异源**的另一家模型）把第 7 章
 S2 跑一轮，与基线组按同一套四集对比、另报成本差——证明方法由协议驱动，
-不绑死在某一个模型上。产物 `runs/E4/crossmodel/<run_id>/`（同 repeat
+不绑死在某一个模型上。产物 `experiments/data/runs/E4/crossmodel/<run_id>/`（同 repeat
 布局）；_meta.json 记所用模型。不预设"结果应该多像"，只报观测到的一致度。
 
 ## 冻结与重跑

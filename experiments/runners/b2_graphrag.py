@@ -27,7 +27,7 @@ exit≠0 受控容忍并全程披露（index.log 标记行 + cost 行 note），
 抛错。
 
 索引工作目录默认 experiments/.work/b2/<run_id>（.gitignore 忽略，产物大：
-LLM 缓存、lancedb 向量库、parquet 等），runs 布局产物照常写 experiments/runs。
+LLM 缓存、lancedb 向量库、parquet 等），runs 布局产物照常写 experiments/data/runs。
 """
 from __future__ import annotations
 
@@ -373,7 +373,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
 
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
-    """框架索引 → adapt → 写 runs/B2/<run_id>；返回 run 目录。
+    """框架索引 → adapt → 写 experiments/data/runs/B2/<run_id>；返回 run 目录。
 
     B2 适配口径见模块 docstring（实体免类型、谓词 freeform、证据 N/A）；
     qualifiers 恒空（框架无 qualifier 概念）。workdir 缺省
@@ -401,7 +401,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="B2 GraphRAG 框架基线：官方 CLI 索引+适配")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
-    ap.add_argument("--out-root", default="experiments/runs",
+    ap.add_argument("--out-root", default="experiments/data/runs",
                     help="runs 根目录（cwd 相对路径）")
     ap.add_argument("--workdir", default=None,
                     help="索引工作目录（默认 experiments/.work/b2/<run_id>，"

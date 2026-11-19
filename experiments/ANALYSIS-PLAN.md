@@ -52,11 +52,11 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
 - McNemar 配对（b,c 格）：同题集跨条件两两比较，配对口径见 spec §8。
 
 ## 分母口径
-- [E1 v0 合成口径·计划 4] 合成金标 v0（Phase 0c 评分用）分母 = 双模型
-  （gold_synth_a/b）合成**一致项**（disagree_fields 为空）；分歧项排除出
+- [E1 v0 合成口径·计划 4] 合成草稿 v0（Phase 0c 评分用，非金标）分母 =
+  双模型（draft_a/b）合成**一致项**（disagree_fields 为空）；分歧项排除出
   分母并披露 disagreement_rate（expkit.synth.diff 逐层），不冒充人工审定金标。
   matches 草稿在 v0 下 confirmed 预置 true（待 1a 人工复核，仅装置走通用；
-  v1.0 审定后重算）——0c 数字不进论文，论文数字只来自审定 gold/v1.0。
+  v1.0 审定后重算）——0c 数字不进论文，论文数字只来自审定 experiments/data/gold/v1.0。
 - [E4 分母·计划 4] 四集 Jaccard 分母=两轮首列 ID 键并集（空并集记 1.0，
   仅两空集情形）；扰动不变性分母见指标族条（confirmed 计入、max 侧实体
   数）；跨模型对比不设"应相同"预期值，只报观测 Jaccard 与成本差。
@@ -65,7 +65,7 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
   审定可改题面措辞、不得改事实与端点（边界冻结）；金标别名表参与判分。
 - [E3 分母] faithfulness 分母=有上下文条目的题；引证有效率分母=带 [n] 标记
   且该条目存在的引用；qualifier 分母=qualifiers_expected 非空的题。
-- [裁判成本] 作答/检索成本进 runs/qa/…/cost.jsonl，裁判成本进 scores/<v>/
+- [裁判成本] 作答/检索成本进 experiments/data/runs/qa/…/cost.jsonl，裁判成本进 experiments/data/output/scores/<v>/
   judge-cost.jsonl——论文成本表分开报，不混算；LightRAG 关键词抽取走框架
   内部通道不进 sink，Phase 0b 按 lightrag usage.json 单列。
 - [reranker 决定] C2/C4 检索 = 本机 vLLM bge-reranker（:8001，embed

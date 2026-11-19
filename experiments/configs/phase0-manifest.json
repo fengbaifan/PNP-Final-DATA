@@ -1,27 +1,74 @@
 {
-  "comment": "Phase 0b/0c 完备性期待清单（计划 4 Task 11）。0b：系统×轮次（B0/B1/S-Full ×3、B2/B3 与三消融 ×1，spec §5.1/§5.2；run_id 以首段 r<N> 计轮，协议 r<N>-<date> 兼容）、E4 三组（repeat r1–r3=用户决定 ×3；crossmodel r1；perturb 六目录）、C1–C6 作答目录（qa_answer 布局，存在性检查）、检索索引、审计抽样表五层（gold/audit）+ 原文窗口两章（gold/windows）。0c：scores/<version>/ 下必备文件指向各评分器真实产物路径。S/B 系 run 目录走 runpack.validate（报错按 missing 计）；C1–C6 与 E4 目录只验产物存在（runpack 对 qa 目录会误报）。与 tests/test_exp_phase0.py::_full_0b_tree 夹具一一对应——改本清单须同步改夹具。",
+  "comment": "Phase 0b/0c 完备性期待清单（计划 4 Task 11）。0b：系统×轮次（B0/B1/S-Full ×3、B2/B3 与三消融 ×1，spec §5.1/§5.2；run_id 以首段 r<N> 计轮，协议 r<N>-<date> 兼容）、E4 三组（repeat r1–r3=用户决定 ×3；crossmodel r1；perturb 六目录）、C1–C6 作答目录（qa_answer 布局，存在性检查）、检索索引、审计抽样表五层（experiments/data/audit/）+ 原文窗口两章（experiments/data/drafting/windows/）。0c：experiments/data/output/scores/<version>/ 下必备文件指向各评分器真实产物路径。S/B 系 run 目录走 runpack.validate（报错按 missing 计）；C1–C6 与 E4 目录只验产物存在（runpack 对 qa 目录会误报）。与 tests/test_exp_phase0.py::_full_0b_tree 夹具一一对应——改本清单须同步改夹具。",
   "0b": {
     "system_rounds": {
-      "B0": 3, "B1": 3, "S-Full": 3,
-      "B2": 1, "B3": 1, "S-S3": 1, "S-NoEvidence": 1, "S-ContextRules": 1
+      "B0": 3,
+      "B1": 3,
+      "S-Full": 3,
+      "B2": 1,
+      "B3": 1,
+      "S-S3": 1,
+      "S-NoEvidence": 1,
+      "S-ContextRules": 1
     },
     "e4": {
-      "repeat": {"rounds": 3,
-                 "files": ["mentions.csv", "statements.csv",
-                            "identity-groups.csv", "relation-candidates.csv"]},
-      "crossmodel": {"rounds": 1,
-                     "files": ["mentions.csv", "statements.csv",
-                                "identity-groups.csv", "relation-candidates.csv"]},
-      "perturb": {"dirs": ["reflow-v1", "reflow-v2", "headers-v1",
-                            "headers-v2", "footnotes-v1", "footnotes-v2"],
-                  "files": ["entities.csv", "relations.csv", "cost.jsonl"]}
+      "repeat": {
+        "rounds": 3,
+        "files": [
+          "mentions.csv",
+          "statements.csv",
+          "identity-groups.csv",
+          "relation-candidates.csv"
+        ]
+      },
+      "crossmodel": {
+        "rounds": 1,
+        "files": [
+          "mentions.csv",
+          "statements.csv",
+          "identity-groups.csv",
+          "relation-candidates.csv"
+        ]
+      },
+      "perturb": {
+        "dirs": [
+          "reflow-v1",
+          "reflow-v2",
+          "headers-v1",
+          "headers-v2",
+          "footnotes-v1",
+          "footnotes-v2"
+        ],
+        "files": [
+          "entities.csv",
+          "relations.csv",
+          "cost.jsonl"
+        ]
+      }
     },
-    "qa_conditions": {"C1": "answer_closed", "C2": "answer_open",
-                       "C3": "answer_open", "C4": "answer_open",
-                       "C5": "answer_open", "C6": "answer_open"},
-    "indexes": ["book.npz", "kb.npz"],
-    "gold_layers": ["G-ENT", "G-STMT", "G-REL", "G-DEC", "G-FLD"],
-    "window_chapters": [7, 15]
+    "qa_conditions": {
+      "C1": "answer_closed",
+      "C2": "answer_open",
+      "C3": "answer_open",
+      "C4": "answer_open",
+      "C5": "answer_open",
+      "C6": "answer_open"
+    },
+    "indexes": [
+      "book.npz",
+      "kb.npz"
+    ],
+    "audit_layers": [
+      "entities",
+      "statements",
+      "relations",
+      "decisions",
+      "fields"
+    ],
+    "window_chapters": [
+      7,
+      15
+    ]
   },
   "0c": {
     "version": "v0",

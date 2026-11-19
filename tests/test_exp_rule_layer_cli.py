@@ -32,9 +32,9 @@ def _write_run(run: Path, cost_system: str = "S-Full", source_span: str = "L1") 
 
 
 def _write_gold(gold: Path) -> None:
-    _write(gold / "G-ENT.csv", ["gold_id", "type"],
+    _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
-    _write(gold / "G-REL.csv", ["id", "subj", "obj", "pred", "dir"],
+    _write(gold / "relations.csv", ["id", "subj", "obj", "pred", "dir"],
            [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->"}])
     _write(gold / "entity_matches.csv", ["gold_id", "sys_id", "match_type", "confirmed"],
            [{"gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},

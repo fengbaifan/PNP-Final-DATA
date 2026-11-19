@@ -2,8 +2,8 @@
 - diff_audit：审计抽样表按行键逐字段比对；merged-<层>.csv（一致项填值，
   分歧项裁决列留空 + disagree_fields；v0 评分只吃一致项，分歧计数披露）+
   disputes-<层>.csv（分歧优先队列：key/differing_fields/a/b 原值）。
-- diff_windows：原文窗口抽取按规范化键比对——G-ENT=NFKC casefold
-  mention_text；G-STMT=规范化 text；G-REL=(规范化 subj, predicate,
+- diff_windows：原文窗口抽取按规范化键比对——mentions=NFKC casefold
+  mention_text；statements=规范化 text；relations=(规范化 subj, predicate,
   规范化 obj)。交集=agreed，单侧独有=only_a/only_b
   （进 disputes-windows-<层>.csv）。
 返回计数 dict；disagreement_rate = disputed / (agreed + disputed)。
@@ -14,7 +14,7 @@ import csv
 import unicodedata
 from pathlib import Path
 
-WINDOW_LAYERS = ("G-ENT", "G-STMT", "G-REL")
+WINDOW_LAYERS = ("mentions", "statements", "relations")
 
 
 def _norm(s) -> str:
@@ -85,9 +85,9 @@ def diff_audit(a_csv, b_csv, key, fields, layer, out_dir) -> dict:
 
 
 _WINDOW_KEY = {
-    "G-ENT": lambda r: _norm(r["mention_text"]),
-    "G-STMT": lambda r: _norm(r["text"]),
-    "G-REL": lambda r: (_norm(r["subj"]), r["predicate"], _norm(r["obj"])),
+    "mentions": lambda r: _norm(r["mention_text"]),
+    "statements": lambda r: _norm(r["text"]),
+    "relations": lambda r: (_norm(r["subj"]), r["predicate"], _norm(r["obj"])),
 }
 
 
@@ -97,7 +97,7 @@ def diff_windows(a_dir, b_dir, out_dir) -> dict[str, dict]:
     out_dir.mkdir(parents=True, exist_ok=True)
     res: dict[str, dict] = {}
     for layer in WINDOW_LAYERS:
-        fname = f"{layer}-windows-extracted.csv"
+        fname = f"{layer}.csv"
         a_rows = _read(a_dir / fname) if (a_dir / fname).exists() else []
         b_rows = _read(b_dir / fname) if (b_dir / fname).exists() else []
         if not a_rows and not b_rows:

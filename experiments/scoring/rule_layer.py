@@ -130,8 +130,8 @@ def main() -> None:
                           for ch in (7, 15)]
     gold_dir = Path(args.gold)
     gold = {
-        "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "G-ENT.csv")},
-        "relations": _read_csv(gold_dir / "G-REL.csv"),
+        "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "entities.csv")},
+        "relations": _read_csv(gold_dir / "relations.csv"),
         "matches": _read_csv(gold_dir / "entity_matches.csv"),
         # None 即桩（单一事实源）：传 --sources 时接真实解析器，定位率才输出
         "span_resolver": spans.make_resolver(Path(args.sources)) if args.sources else None,
