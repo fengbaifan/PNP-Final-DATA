@@ -11,7 +11,8 @@ lightrag-hku 1.5.7：
 - LightRAG.query 为同步方法（iscoroutinefunction=False）；
   initialize_storages() 仍是 async（构造时 asyncio.run）。
 - mix 模式检索前的关键词抽取**会调用 llm_model_func**（only_need_context
-  不豁免），故 llm 绑定为真实角色 index_cheap（框架原生行为，非占位）。
+  不豁免），故 llm 绑定为真实角色 b3_index（LightRAG 条件随 B3 批密钥；
+  框架原生行为，非占位）。
 - QueryParam 默认 enable_rerank=True 但本实例未绑 rerank_model_func，
   显式 enable_rerank=False（确定性；如需框架原生重排在 0b 前补绑定）。
 
@@ -63,7 +64,7 @@ def _build_lightrag(workdir: Path):
     from experiments.expkit.runtime import llm as llm_mod
     envload.load_local_env()
     models = llm_mod.load_models("experiments/configs/models.json")
-    chat = models["roles"]["index_cheap"]   # 关键词抽取用（mix 模式必需）
+    chat = models["roles"]["b3_index"]      # 关键词抽取用（mix 模式必需，随 B3 批密钥）
     emb = models["roles"]["embed_unified"]
 
     async def llm_func(prompt, system_prompt=None, history_messages=None, **kw):

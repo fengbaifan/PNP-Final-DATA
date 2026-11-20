@@ -57,9 +57,9 @@ def test_run_with_mocked_index_writes_b2_layout(tmp_path, monkeypatch):
 
 
 _CFG = {"roles": {
-    "index_cheap": {"provider": "deepseek",
-                    "base_url": "https://api.deepseek.com/v1",
-                    "api_key_env": "DEEPSEEK_API_KEY", "model": "deepseek-chat",
+    "b2_index": {"provider": "deepseek",
+                 "base_url": "https://api.deepseek.com/v1",
+                 "api_key_env": "GRAPHRAG_DEEPSEEK_API_KEY", "model": "deepseek-chat",
                     "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
     "embed_unified": {"provider": "glm",
                       "base_url": "https://open.bigmodel.cn/api/paas/v4",
@@ -71,15 +71,15 @@ def test_write_settings_wires_models_cfg(tmp_path, monkeypatch):
     # 生成的 settings.yaml 须含 graphrag 3.3.0 的接线关键字段：两模型节用
     # 默认 id（自动接线各工作流）、${ENV} 密钥占位、api_base 指向各自端点、
     # metrics.writer=file（自报用量 jsonl）。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     b2_graphrag._write_settings(tmp_path, _CFG)
     text = (tmp_path / "settings.yaml").read_text(encoding="utf-8")
     assert "default_completion_model:" in text          # 默认 id（接线 extract_graph 等）
     assert "default_embedding_model:" in text           # 默认 id（接线 embed_text）
-    assert "model: deepseek-chat" in text               # index_cheap 角色
+    assert "model: deepseek-chat" in text               # b2_index 角色
     assert "model: embedding-3" in text                 # embed_unified 角色
-    assert "api_key: ${DEEPSEEK_API_KEY}" in text       # 密钥只经环境变量
+    assert "api_key: ${GRAPHRAG_DEEPSEEK_API_KEY}" in text       # 密钥只经环境变量
     assert "api_key: ${GLM_API_KEY}" in text
     assert "api_base: https://api.deepseek.com/v1" in text
     assert "api_base: https://open.bigmodel.cn/api/paas/v4" in text
@@ -87,9 +87,9 @@ def test_write_settings_wires_models_cfg(tmp_path, monkeypatch):
 
 
 def test_write_settings_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
-    bad = {"roles": {"index_cheap": _CFG["roles"]["index_cheap"],
+    bad = {"roles": {"b2_index": _CFG["roles"]["b2_index"],
                      "embed_unified": dict(_CFG["roles"]["embed_unified"],
                                            model="FILL_FREEZE")}}
     with pytest.raises(ValueError, match="FILL_FREEZE"):   # 占位模型不得进真实索引
@@ -192,7 +192,7 @@ def _fake_index_run(monkeypatch, *, returncode: int, engine_log: str | None = No
 def test_build_index_tolerates_community_reports_failure(tmp_path, monkeypatch):
     # exit=1 且全部 ERROR 归因社区报告链 + finalize_graph 两张 parquet 在
     # → 容忍：正常读产物，notes 带 tolerated 披露，index.log 有标记行。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     work = tmp_path / "work"
     _fake_index_run(monkeypatch, returncode=1,
@@ -215,7 +215,7 @@ def test_build_index_tolerates_community_reports_failure(tmp_path, monkeypatch):
 def test_build_index_raises_on_unattributable_error(tmp_path, monkeypatch):
     # 存在无法归因社区报告链的 ERROR（extract_graph 工作流帧）→ 照旧抛错，
     # 且消息保留 stdout/stderr 错误尾部。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     log = _community_failure_log() + (
         "\n2026-11-06 00:16:09.0000 - ERROR - graphrag.index.run.run_pipeline"
@@ -232,7 +232,7 @@ def test_build_index_raises_on_unattributable_error(tmp_path, monkeypatch):
 
 def test_build_index_raises_when_parquet_missing(tmp_path, monkeypatch):
     # ERROR 全部可归因社区报告链，但 finalize_graph 产物缺失 → 不得容忍。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     _fake_index_run(monkeypatch, returncode=1,
                     engine_log=_community_failure_log(), parquet_rows=None)
@@ -244,7 +244,7 @@ def test_build_index_raises_on_untied_request_level_error(tmp_path, monkeypatch)
     # 请求级 ERROR（with_logging，无工作流帧）紧随其后的是社区报告条目，但
     # 两条目末尾异常行不同（非同一异常传播，可能是别的工作流自愈请求的
     # 失败重试）→ 归因绑定失败 → 保守抛错。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     exc_a = ("litellm.exceptions.BadRequestError: "
              "OpenAIException - unavailable (request_id: r-A)")
@@ -272,7 +272,7 @@ def test_build_index_raises_on_untied_request_level_error(tmp_path, monkeypatch)
 
 def test_build_index_success_path_returns_without_notes(tmp_path, monkeypatch):
     # exit=0 行为不变：无容忍标记、notes=None。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     work = tmp_path / "work"
     _fake_index_run(monkeypatch, returncode=0,
@@ -286,7 +286,7 @@ def test_build_index_success_path_returns_without_notes(tmp_path, monkeypatch):
 def test_run_merges_tolerance_note_into_cost_line(tmp_path, monkeypatch):
     # 容忍信息必须进 cost 行：有 metrics 行时并入首行 note（框架自报口径后
     # 追加 tolerated 披露）。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
     _fake_index_run(monkeypatch, returncode=1,
                     engine_log=_community_failure_log(),

@@ -77,9 +77,9 @@ def test_extract_cost_reads_usage_json(tmp_path):
 
 
 _CFG = {"roles": {
-    "index_cheap": {"provider": "deepseek",
-                    "base_url": "https://api.deepseek.com/v1",
-                    "api_key_env": "DEEPSEEK_API_KEY", "model": "deepseek-chat",
+    "b3_index": {"provider": "deepseek",
+                 "base_url": "https://api.deepseek.com/v1",
+                 "api_key_env": "LIGHTRAG_DEEPSEEK_API_KEY", "model": "deepseek-chat",
                     "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
     "embed_unified": {"provider": "glm",
                       "base_url": "https://open.bigmodel.cn/api/paas/v4",
@@ -89,9 +89,9 @@ _CFG = {"roles": {
 
 def test_build_index_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):
     # 占位模型不得进真实索引；缺密钥环境变量预检（B2/B3 共用 common.check_models）。
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("LIGHTRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
-    bad = {"roles": {"index_cheap": _CFG["roles"]["index_cheap"],
+    bad = {"roles": {"b3_index": _CFG["roles"]["b3_index"],
                      "embed_unified": dict(_CFG["roles"]["embed_unified"],
                                            model="FILL_FREEZE")}}
     with pytest.raises(ValueError, match="FILL_FREEZE"):

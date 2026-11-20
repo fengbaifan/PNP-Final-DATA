@@ -13,9 +13,9 @@ PYPROJECT = ROOT / "pyproject.toml"
 def test_models_cfg_schema():
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     roles = cfg["roles"]
-    for role in ("b01_main", "index_cheap", "match_assist", "embed_unified",
-                 "judge_a", "judge_b", "answer_open", "answer_closed",
-                 "rerank_unified"):
+    for role in ("b0_main", "b1_main", "b2_index", "b3_index", "match_assist",
+                 "embed_unified", "judge_a", "judge_b", "answer_open",
+                 "answer_closed", "rerank_unified"):
         entry = roles[role]
         assert entry["provider"] and entry["model"] and entry["base_url"]
         assert entry["api_key_env"]
@@ -64,10 +64,16 @@ def test_fill_at_freeze_entries_frozen():
     # 2026-11-06 计划 3 增补：judge/answer 四角色占位同价（切换点=roles，
     # 终评前用户确认目标矩阵后仅改本文件并重冻结）
     # 2026-11-06 计划 4 增补：合成草稿双模型与 E4 跨模型占位同价
+    # 2026-11-20 拆分：b01_main 拆 b0_main/b1_main（B0–B3 各绑独立密钥环境
+    # 变量，模型与价格不变）；index_cheap 拆 b2_index/b3_index 沿袭原
+    # index_cheap 不入冻结清单的口径
     frozen = {
-        "roles.b01_main.model": "deepseek-flash",
-        "roles.b01_main.prices.in_per_1m": 2.0,
-        "roles.b01_main.prices.out_per_1m": 8.0,
+        "roles.b0_main.model": "deepseek-flash",
+        "roles.b0_main.prices.in_per_1m": 2.0,
+        "roles.b0_main.prices.out_per_1m": 8.0,
+        "roles.b1_main.model": "deepseek-flash",
+        "roles.b1_main.prices.in_per_1m": 2.0,
+        "roles.b1_main.prices.out_per_1m": 8.0,
         "roles.embed_unified.model": "bge-m3",
         "roles.embed_unified.prices.in_per_1m": 0.0,
         "roles.embed_unified.prices.out_per_1m": 0.0,

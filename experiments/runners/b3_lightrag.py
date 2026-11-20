@@ -43,7 +43,7 @@ _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 _MODELS_CFG = _CONFIGS / "models.json"
 _DEFAULT_WORK_ROOT = Path("experiments/.work/b3")   # cwd 相对，gitignored
 
-_CHAT_ROLE = "index_cheap"        # 框架索引的 chat 模型（实体/关系抽取）
+_CHAT_ROLE = "b3_index"           # 框架索引的 chat 模型（实体/关系抽取）
 _EMBED_ROLE = "embed_unified"     # 框架索引的 embedding 模型（spec C2 统一 embedder）
 
 
@@ -347,7 +347,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
 
     usage.json 由 _build_index 从两个 _TokenTracker 落盘（数据来自 API
     响应的 usage 字段，经 lightrag openai 适配器回调，见 _TokenTracker）。
-    llm → index-llm（index_cheap 价格）、embed → index-embed（embed_unified
+    llm → index-llm（b3_index 价格）、embed → index-embed（embed_unified
     价格，embed 无 completion_tokens）。拿不到 usage.json 或全零时如实记 0
     并加 note（不虚报）。seconds 为索引墙钟时间，只记在首行。
     """

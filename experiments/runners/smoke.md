@@ -5,6 +5,11 @@
 - 所有冒烟 run 目录统一写 `experiments/.work/smoke/`（gitignored，非 Phase 0b 正式
   产物位置 `experiments/data/runs/`）；B2/B3 索引工作目录在其下自建 `b2/`、`b3/` 子目录。
 - 冒烟不修改任何 runner/expkit 代码；驱动脚本在 `experiments/.work/smoke/run_*.py`（不入库）。
+- **密钥注记（2026-11-20）**：本页各步冒烟跑在统一 `DEEPSEEK_API_KEY` 上。
+  同日起 B0–B3 四批基线改绑按批独立密钥（依次 `ONESTEP_DEEPSEEK_API_KEY` /
+  `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` /
+  `LIGHTRAG_DEEPSEEK_API_KEY`；models.json 角色随拆 b01_main→b0_main/b1_main、
+  index_cheap→b2_index/b3_index，模型与价格不变），真实 0b 重跑即新密钥。
 
 ## 环境事实（2026-11-05/06 主会话实测 + 本次冒烟复验）
 

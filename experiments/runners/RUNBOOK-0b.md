@@ -16,17 +16,21 @@
 ## 1 前置检查
 
 1. 切换 `experiments/configs/models.json`。这张表的 roles 是全装置**唯一的
-   模型切换点**——代码只认角色名（judge_a、b01_main……），没有硬编码模型名，
+   模型切换点**——代码只认角色名（judge_a、b0_main……），没有硬编码模型名，
    换模型只改这张表。需改为终评目标矩阵：
    - judge_a / judge_b（双裁判）：**异源**，即两家不同厂商的模型（避免同源
      偏好）；裁判目标含 GPT；
    - draft_a / draft_b（合成草稿双模型）、e4_cross（稳定性跨模型复制）：
      同样异源；
-   - answer_open / answer_closed（问答作答，开卷/闭卷）与 b01_main /
-     index_cheap / match_assist（基线构建主模型/索引用便宜模型/匹配辅助）：
-     按终评矩阵定。
+   - answer_open / answer_closed（问答作答，开卷/闭卷）与 b0_main / b1_main /
+     b2_index / b3_index / match_assist（B0/B1 主对话模型、B2/B3 框架索引
+     chat、匹配辅助）：按终评矩阵定。
    同步更新各角色 prices（单价）。文件顶部的 `fill_at_freeze` 清单列出换
    模型时必须逐项重冻结的字段（每个角色 3 条：模型名 + 输入/输出单价）。
+   密钥按批隔离（2026-11-20 起）：B0–B3 四批各绑独立环境变量（依次
+   `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` /
+   `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），运行前在
+   `experiments/configs/.env` 按批填值；换模型不动该绑定。
 2. 在 main 分支打 `exp-v1.0` 标签：把全书知识表（04-knowledge/tables/）
    钉成实验输入冻结基线，实验不再受后续构建进度影响。
 3. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算

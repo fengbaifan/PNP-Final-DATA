@@ -78,7 +78,7 @@ tag 后哈希不符须重建沙箱）。
    `experiments.expkit.freeze.inputs` 的 `verify_manifest` 复验；哈希不符
    立即停止，不得带病执行。
 2. **执行者与依据**：代理会话（Claude Code），模型与 `configs/models.json`
-   中 `b01_main` 角色（基线 B0/B1 的主对话模型）同家族同型号；按
+   中 `b0_main` / `b1_main` 角色（基线 B0/B1 的主对话模型）同家族同型号；按
    `.agents/skills/` 的冻结版本（指定 commit 的快照）完成语义工作。
 3. **产物落盘**：写 `experiments/data/runs/<运行名>/<run_id>/`（目录名即
    S-Full / S-S3 / S-NoEvidence / S-ContextRules），文件布局与基线一致，

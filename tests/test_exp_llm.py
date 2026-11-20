@@ -64,9 +64,9 @@ def test_missing_env_raises(monkeypatch):
 
 
 def test_client_for_role(monkeypatch):
-    models = {"roles": {"b01_main": dict(CFG)}}
+    models = {"roles": {"b0_main": dict(CFG)}}
     monkeypatch.setenv("T_KEY", "k")
-    c = llm.client_for_role(models, "b01_main")
+    c = llm.client_for_role(models, "b0_main")
     assert c.model == "m"
     with pytest.raises(KeyError):
         llm.client_for_role(models, "nope")

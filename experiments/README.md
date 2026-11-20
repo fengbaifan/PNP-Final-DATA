@@ -119,7 +119,7 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
   python -m experiments.runners.prepare_srun   # 四条件各生成 r1-<今日>；重跑指定 <S-名> <新run_id>
   ```
 
-  随后由代理会话（模型与 models.json `b01_main` 同族同款；cwd = 沙箱运行目录，
+  随后由代理会话（模型与 models.json `b0_main`/`b1_main`（B0/B1 主对话模型）同族同款；cwd = 沙箱运行目录，
   读取权限仅限该目录）按 `protocols/agent-runs.md` 执行——复验冻结输入 →
   按 .agents/skills 冻结版本完成第 7/15 章语义工作（消融差异见协议第 2 条）→
   产物写沙箱运行目录根（布局同 `experiments/data/runs/<S-名>/<run_id>/`，即
@@ -221,8 +221,12 @@ python -m experiments.expkit.gate.phase0 --phase 0b \
 
 ## 密钥与模型
 
-LLM 经 OpenAI 兼容接口调用（DeepSeek chat + 本机 bge-m3 embed），密钥只走环境变量：
-`DEEPSEEK_API_KEY`、`EMB_API_KEY`（见 configs/models.json 的 api_key_env）。
+LLM 经 OpenAI 兼容接口调用（DeepSeek chat + 本机 bge-m3 embed），密钥只走环境变量
+（角色→变量见 configs/models.json 的 api_key_env）。基线四批各绑独立密钥（2026-11-20
+起，按批计费隔离）：B0 `ONESTEP_DEEPSEEK_API_KEY`、B1 `TWO_STEP_DEEPSEEK_API_KEY`、
+B2 `GRAPHRAG_DEEPSEEK_API_KEY`、B3 `LIGHTRAG_DEEPSEEK_API_KEY`（B3 含 C6 LightRAG
+检索的关键词抽取调用）；裁判/作答/草稿/跨模型/匹配辅助等其余角色共用
+`DEEPSEEK_API_KEY`，向量与重排用 `EMB_API_KEY`。
 C2 重排用本机 vLLM `:8001` bge-reranker（免计费、无密钥校验，`EMB_API_KEY` 占位复用；
 服务不可用时检索降级为 embed 序并在产物显式披露）。
 运行器（common.check_models）与 ChatClient 构造时自动装载 `experiments/configs/.env`

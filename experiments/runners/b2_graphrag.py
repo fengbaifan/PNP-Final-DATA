@@ -46,7 +46,7 @@ _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 _MODELS_CFG = _CONFIGS / "models.json"
 _DEFAULT_WORK_ROOT = Path("experiments/.work/b2")   # cwd 相对，gitignored
 
-_CHAT_ROLE = "index_cheap"        # 框架索引的 chat 模型（图抽取/描述摘要/社区报告）
+_CHAT_ROLE = "b2_index"           # 框架索引的 chat 模型（图抽取/描述摘要/社区报告）
 _EMBED_ROLE = "embed_unified"     # 框架索引的 embedding 模型（spec C2 统一 embedder）
 
 
@@ -79,7 +79,7 @@ def adapt(entities: list[dict], edges: list[dict]) -> tuple[list[dict], list[dic
 
 
 def _write_settings(workdir: Path, models_cfg: dict) -> None:
-    """从 models_cfg 生成 workdir/settings.yaml（chat=index_cheap、embed=embed_unified）。
+    """从 models_cfg 生成 workdir/settings.yaml（chat=b2_index、embed=embed_unified）。
 
     graphrag 3.3.0 依据：
     - 字段结构照官方 init 模板 graphrag/config/init_content.py（INIT_YAML）：
@@ -321,7 +321,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     total_tokens, successful_response_count, …}}（memory_metrics_store.py 的
     atexit → file_metrics_writer.py）。usd 按 models.json 角色价格换算
     （项目口径；litellm 成本注册表不含 GLM 占位模型，不作依据）。
-    记录 id 的模型名匹配 index_cheap → 记为 index-llm，匹配 embed_unified →
+    记录 id 的模型名匹配 b2_index → 记为 index-llm，匹配 embed_unified →
     index-embed。拿不到任何用量记录时如实记 0 并加 note（不虚报）。
     seconds 为框架索引墙钟时间，只记在首行（避免按行求和时重复计）。
     """
