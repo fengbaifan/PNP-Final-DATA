@@ -13,6 +13,35 @@ from pathlib import Path
 
 from experiments.expkit.runtime import envload
 from experiments.expkit.freeze import inputs
+# E1 目标词表（spec §5.1/§5.2 公平性控制，2026-11-20）：B2/B3 框架索引
+# 注入与 B1 同源的九类纯标签（01-domain/taxonomy-registry.md 的 type 键），
+# 直接替换框架默认词表（graphrag 3.3.0 默认 organization/person/geo/event、
+# lightrag-hku 1.5.7 内置 11 类指导文本）。只传标签不传释义——九类的语境
+# 边界规则（REV-016/036 等）是 S 系的处理变量，不进框架基线。B2 经
+# settings.yaml 的 extract_graph.entity_types 注入（b2_graphrag.
+# _write_settings），B3 经 addon_params["entity_types_guidance"] 注入
+# （b3_lightrag，文本由 entity_types_guidance() 生成）。
+# 2026-11-20 起单一来源上移 expkit/entity_types.py（金标草稿预标注
+# extract_windows 同词表注入+校验，见该模块 docstring），此处再导出。
+from experiments.expkit.entity_types import ENTITY_TYPE_LABELS  # noqa: F401
+
+
+def entity_types_guidance() -> str:
+    """B3 注入用九类标签指导文本（lightrag addon_params 单一非空字符串）。
+
+    框架句式照内置默认指导的原生框架句（"Classify each entity using one
+    of the following types. If no type fits, use `Other`."），只替换词表为
+    ENTITY_TYPE_LABELS 纯标签清单——与 B2 注入同一来源，不带释义。
+    lightrag-hku 1.5.7 语义：传入即整体替换内置默认，不叠加
+    （prompt.py resolve_entity_extraction_prompt_profile：addon_params
+    优先于 prompt 文件与内置默认，填入抽取 prompt 唯一槽位
+    {entity_types_guidance}；非空字符串校验，空值 ValueError）。
+    """
+    labels = "\n".join(f"- {t}" for t in ENTITY_TYPE_LABELS)
+    return ("Classify each entity using one of the following types. "
+            "If no type fits, use `Other`.\n\n" + labels)
+
+
 def check_models(models_cfg: dict, roles: tuple[str, ...],
                  system: str) -> dict[str, dict]:
     """框架索引前的模型配置守卫（B2/B3 共用），返回 {role: 角色配置}。

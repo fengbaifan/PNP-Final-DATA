@@ -65,19 +65,47 @@ gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
 | exp-v1.0 | main 上钉住全书知识表快照的 git tag（实验输入冻结基线） |
 | LLM as a judge（LLM 裁判） | 用模型对产出做判定：审计行裁决草稿（fill_audit）与 E3 问答裁判（judge_a/b）两处用法；头条结论仍须人工裁决，或以校准题集报 judge–人一致率（门槛 0.85）作辅助 |
 
-**当前状态**（2026-11-19，随里程碑更新）：四批装置全部就绪；装置测试
-2026-11-18 全量复跑 216 passed（含草稿审定链四步命令行入口 cli_synth
-的编排测试；2026-11-19 术语收窄与目录重构后复跑 217 passed：金标仅指
-data/gold/ 下答案键，审计抽样表迁 data/audit/、草稿链迁
-data/drafting/、层码 G-* 改全词、模型角色 gold_synth_a/b 改
-draft_a/draft_b）；models.json 12 角色：10 个 chat 角色（基线/
+**当前状态**（2026-11-20，随里程碑更新）：四批装置全部就绪；**同日完成
+窗口标注 schema v2**（两层 + 关系派生视图，三子智能体评审 + 三轮试点
+定稿，见下节；装置测试 226 passed + 1 skipped（真实 API 回归默认跳过））。
+此前：2026-11-19 术语收窄与目录重构（217 passed：金标仅指 data/gold/
+下答案键，审计抽样表迁 data/audit/、草稿链迁 data/drafting/、层码 G-*
+改全词、模型角色 gold_synth_a/b 改 draft_a/draft_b）；models.json 12
+角色：10 个 chat 角色（基线/
 裁判/作答/草稿/跨模型）全 deepseek 占位，
 embed/rerank 为本机 bge（免计费）。S 系沙箱执行机制就绪（`runners/prepare_srun`，
 钉定 commit provisional 待 exp-v1.0 tag，见 `protocols/agent-runs.md`
 「沙箱执行环境」节）。
 **下一步（用户驱动）**：切换 models.json 为终评矩阵 → main 打 `exp-v1.0` tag +
 `cli_freeze` 复验 → 按 RUNBOOK-0b 真实执行（runs 一次冻结）→ RUNBOOK-0c。
-待裁决：preannotate `extract.md` 是否注入九类类型词表。
+（2026-11-20 两项已裁决并实现：①"extract.md 注入九类类型词表"=注入；
+②**窗口标注 schema v2**——经三子智能体独立评审（方法论/红队/代码库实测）
+与三轮真实试点（密集段，累计 ≈¥2.4）定稿，详见「用法」节草稿审定链注记。）
+
+## 2026-11-20 窗口标注 schema v2（用户裁决，多轮讨论定稿）
+
+- **两层标注**：mentions + 结构化 statements；**独立 relations 标注层取消**
+  ——其全部信息或可由 statements+mentions 推导、或属审定产物，保留只会
+  同一事实标两遍、分歧双计。
+- **statements 有主体**：{text, subj, obj, pred, pred_free, qualifiers, span}；
+  subj 必须特定实体/概念（组引用）；内容 =【与另一实体的关系】（obj=组引用）
+  或【既定属性】（obj=明确属性值）；纯品质/技艺评价、修辞描绘、无实体主语
+  叙述不提取（即使谓语形式陈述）；语法位置无关——定语内离散事实照提。
+- **谓词标注期受控**：pred ∈ 受控 98 表 ∪ unmapped（属性断言与无相容项
+  关系走 unmapped + pred_free，不硬塞）；mention type ∈ 九类 ∪ other；
+  代词不列 mention；qualifiers 自由键按需填、无则省略；一句话多属性/
+  多关系/多端点拆多条。
+- **关系金标 = 派生视图**（`synth/deriver`，0b 装置组件）：subj/obj 均组
+  引用的主张派生为边、限定随行；属性/端点无效/unmapped 全计数披露
+  （derive-meta.json，链接损耗率出处）；方向不在此层（1a 审定）。
+  口径（ANALYSIS-PLAN）：E1 关系 recall 是断言 recall × 端点链接率的
+  派生视图，论文如实声明；断言层含属性主张，S 系 "authorial
+  generalization" 类评价主张按目标本体计为超范围。
+- **回归测试集**：三轮试点 18 判定案例固化于
+  `tests/fixtures/extract-regression-cases.json`；提示词/准则改动后设
+  `EXTRACT_REGRESSION_API=1` 复跑真实 API 回归（≈¥0.35/次，默认跳过）。
+- 原待裁决"E1 关系限定正确率接线"随 v2 自然解决：派生边 qualifiers 随行
+  继承，评分侧接线在 0c 编排时落。
 
 ## 用法
 
@@ -107,6 +135,12 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
 - B2 受控容忍口径：DeepSeek 端点不支持 json_schema response_format，社区报告链失败
   且 finalize_graph 产物完整时按产物边界继续并在 cost note 与 index.log 双披露
   （详见 `runners/smoke.md` 修复记录节）。
+- **B2/B3 实体类型词表对齐（2026-11-20 用户裁决，spec §5.2）**：两框架索引注入
+  与 B1 同源的九类纯标签，直接替换框架默认词表（B2 替换 graphrag 默认 4 类、
+  B3 整体替换内置 11 类指导）——对比实验目标一致，排除词汇 handicap；只传标签
+  不传边界规则（规则属 S 系处理变量），few-shot 等其余框架行为原生。标签单一
+  来源 `runners/common.py` 的 `ENTITY_TYPE_LABELS`；评分侧 B2 免类型/B3 透传
+  口径不变。
 - LLM 辅助匹配（`expkit/match/matching.py`）无 CLI，按 `protocols/agent-runs.md`
   协议驱动（含重复端点对扫描与阶段→产物投影）；真实 API 冒烟记录见
   `runners/smoke.md`。
@@ -193,6 +227,9 @@ python -m experiments.expkit.synth.cli_synth preannotate \
 python -m experiments.expkit.synth.cli_synth diff \
     --drafts experiments/data/drafting/drafts --chapters 7,15 \
     --out experiments/data/drafting/synth                       # 3) 比对：一致/分歧分堆
+python -m experiments.expkit.synth.cli_synth derive \
+    --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
+    --out experiments/data/drafting/synth/derived-rel-a-ch7.csv # 3b) 关系视图派生（schema v2）
 python -m experiments.expkit.synth.cli_synth calibration \
     --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
     --out experiments/data/drafting/synth/calibration-set.jsonl  # 4) 挑 50 道校准题
@@ -207,17 +244,30 @@ python -m experiments.expkit.gate.phase0 --phase 0b \
 - 草稿审定链 = AI 先写答案草稿、人工后审定：第 2 步 `preannotate`
   （`fill_audit` 逐行填审计抽样表的 LLM 裁决草稿 + `extract_windows` 逐段
   穷尽抽取，唯一调模型的一步）以 draft_a/b 两角色各跑一遍（成本行
-  system="synth"，落 experiments/data/drafting/drafts/<role>/）；第 3 步 `diff` 比对两份草稿出
-  merged-*/disputes-*；
-  第 4 步 `calibration_set` 自一致项挑 50 道校准题（human_verdict 留空待
-  用户前置裁决）。枚举值配置 `configs/preannotate.json`；非法值重试一次后
-  留空计数，不中断。
+  system="synth"，落 experiments/data/drafting/drafts/<role>/）。
+  **extract 窗口抽取 = schema v2 两层**（2026-11-20 定稿，全貌与依据见上方
+  「窗口标注 schema v2」节）：mentions + 结构化 statements（subj 必须特定
+  实体、关系 obj=组引用/属性 obj=明确属性值、pred 受控 98 表∪unmapped、
+  qualifiers 自由键按需、代词不列 mention、一句多主张拆多条、评价/描绘/
+  无实体主语不提取）；九类词表单一来源 `expkit/entity_types.py`（B2/B3 经
+  `runners/common.py` 再导出消费同一常量）；输出校验带反馈重试一次，重试
+  用尽置空/丢行并计数入 `_meta.json` 的 `invalid`；few-shot 人造短文示例
+  （非两章原文，防标注污染）与校验规则的自洽由单测守卫
+  （test_exp_preannotate 的 fewshot_selfconsistent）；提示词语义准则的
+  18 判定案例回归集见 `tests/fixtures/extract-regression-cases.json`。
+  第 3 步 `diff` 比对（statements 键 = 组规范化 (subj, pred|free:pred_free,
+  obj)，组号经各侧 mentions 对齐）；第 3b 步 `derive` 派生关系视图（损耗
+  披露 derive-meta.json）；第 4 步 `calibration_set` 自一致项挑 50 道校准题
+  （human_verdict 留空待用户前置裁决）。枚举值配置
+  `configs/preannotate.json`；非法值重试一次后留空计数，不中断。
 - 计划 4 占位角色：draft_a / draft_b（合成草稿双模型）、e4_cross
   （E4 跨模型）同为 deepseek 占位，唯一切换点同上；真实异源模型随终评矩阵
   在 0b 冻结时确认。
 - 真实 0b/0c 执行手册：`runners/RUNBOOK-0b.md` / `RUNBOOK-0c.md`（模型切换
   后才启动；0b 产物只冻结一次，0c 数字不进论文）。预标注小冒烟见
-  `runners/smoke-phase0.md`（¥0.10；含 extract 类型词表待裁决项）。
+  `runners/smoke-phase0.md`（¥0.10；其"类型词表待裁决"项已于 2026-11-20
+  裁决为注入并随 schema v2 定稿重写，冒烟产物对应旧三层提示词，接口结论
+  仍有效）。
 
 ## 密钥与模型
 

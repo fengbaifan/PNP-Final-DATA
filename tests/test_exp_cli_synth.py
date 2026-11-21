@@ -23,9 +23,10 @@ class FakeClient:
         "fields": {"value_supported": "yes", "origin_correct": "yes",
                   "audit_note": ""},
     }
-    EXTRACT = {"mentions": [{"text": "X", "type": "person", "entity_group": "",
+    EXTRACT = {"mentions": [{"text": "X", "type": "person", "entity_group": "E1",
                              "span": "L1-L1"}],
-               "statements": [], "relations": []}
+               "statements": [{"text": "X did.", "subj": "E1", "obj": "good",
+                               "pred": "unmapped", "pred_free": "did good"}]}
 
     def __init__(self):
         self.n = 0
@@ -85,9 +86,27 @@ def test_cmd_preannotate(tmp_path, monkeypatch):
         for layer in cli_synth.AUDIT_LAYERS:
             assert (drafts / role / f"{layer}.csv").exists()
         assert (drafts / role / "windows-ch7" / "mentions.csv").exists()
+        assert (drafts / role / "windows-ch7" / "statements.csv").exists()
+        assert not (drafts / role / "windows-ch7" / "relations.csv").exists()
         cost = (drafts / role / "cost.jsonl").read_text(encoding="utf-8")
         assert '"system": "synth"' in cost            # 成本行口径
     assert fake.n == 2 * (5 + 1)                      # 2 角色 ×（5 层 1 行 + 1 段）
+
+
+def test_cmd_derive(tmp_path):
+    src = tmp_path / "windows-ch7"; src.mkdir(parents=True)
+    (src / "mentions.csv").write_text(
+        "segment_id,mention_text,mention_type,entity_group,span\n"
+        "s1,X,person,E1,L1-L1\ns1,Y,person,E2,L1-L1\n", encoding="utf-8")
+    (src / "statements.csv").write_text(
+        "segment_id,text,subj,obj,pred,pred_free,qualifiers,span\n"
+        "s1,X knew Y,E1,E2,friend_of,,{},L1-L1\n"
+        "s1,X was old,E1,old,unmapped,was old,{},L1-L1\n", encoding="utf-8")
+    out = tmp_path / "derived.csv"
+    cli_synth.main(["derive", "--dir", str(src), "--out", str(out)])
+    rows = list(csv.DictReader(open(out, encoding="utf-8-sig")))
+    assert len(rows) == 1 and rows[0]["pred"] == "friend_of"   # 只派生关系主张
+    assert (tmp_path / "derive-meta.json").exists()
 
 
 def test_cmd_diff(tmp_path):
@@ -103,9 +122,10 @@ def test_cmd_diff(tmp_path):
         w = d / "windows-ch7"; w.mkdir()
         (w / "mentions.csv").write_text(
             "segment_id,mention_text,mention_type,entity_group,span\n"
-            "s1,X,person,,L1-L1\n", encoding="utf-8")
-        for layer in ("statements", "relations"):
-            (w / f"{layer}-windows-extracted.csv").write_text("id\n", encoding="utf-8")
+            "s1,X,person,E1,L1-L1\n", encoding="utf-8")
+        (w / "statements.csv").write_text(
+            "segment_id,text,subj,obj,pred,pred_free,qualifiers,span\n"
+            "s1,X was old,E1,old,unmapped,was old,{},L1-L1\n", encoding="utf-8")
     out = tmp_path / "synth"
     cli_synth.main(["diff", "--drafts", str(drafts), "--roles", "a,b",
                     "--chapters", "7", "--out", str(out),

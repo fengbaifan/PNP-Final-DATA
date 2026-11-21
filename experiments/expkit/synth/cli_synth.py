@@ -11,6 +11,10 @@
     # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*)（离线）
     python -m experiments.expkit.synth.cli_synth diff \
         --drafts experiments/data/drafting/drafts --chapters 7,15 --out experiments/data/drafting/synth
+    # 3b) 关系视图派生（离线；schema v2 起关系金标由此派生，不再独立标注）
+    python -m experiments.expkit.synth.cli_synth derive \
+        --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
+        --out experiments/data/drafting/synth/derived-relations-a-ch7.csv
     # 4) 生成裁判校准题集 ~50 条（离线）
     python -m experiments.expkit.synth.cli_synth calibration \
         --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
@@ -26,7 +30,7 @@ import argparse
 import json
 from pathlib import Path
 
-from experiments.expkit.synth import calibration_set, diff, preannotate, text_windows
+from experiments.expkit.synth import calibration_set, deriver, diff, preannotate, text_windows
 
 DEFAULT_MODELS = "experiments/configs/models.json"
 DEFAULT_LAYERS = "experiments/configs/layers.json"
@@ -96,6 +100,12 @@ def cmd_diff(args) -> None:
           f"disputes-*.csv（分歧优先队列，1a 人工先看）")
 
 
+def cmd_derive(args) -> None:
+    counts = deriver.derive_relations(args.dir, args.out)
+    print("自查：同目录 derive-meta.json（关系/属性/端点无效/unmapped 计数——"
+          "链接损耗披露）；unmapped 行 pred 留空、pred_free 保留，1a 优先处理")
+
+
 def cmd_calibration(args) -> None:
     out = calibration_set.build_calibration_set(args.merged, args.qa, args.out)
     meta = json.loads((Path(out).parent / "calibration-meta.json")
@@ -138,6 +148,12 @@ def main(argv=None) -> None:
     p.add_argument("--out", required=True, help="比对结果目录（experiments/data/drafting/synth）")
     p.add_argument("--layers-config", default=DEFAULT_LAYERS)
     p.set_defaults(fn=cmd_diff)
+
+    p = sub.add_parser("derive", help="从窗口 statements 派生关系视图（离线，schema v2）")
+    p.add_argument("--dir", required=True,
+                   help="窗口抽取目录（含 mentions.csv 与 statements.csv）")
+    p.add_argument("--out", required=True, help="派生关系 CSV 输出路径")
+    p.set_defaults(fn=cmd_derive)
 
     p = sub.add_parser("calibration", help="生成裁判校准题集（离线）")
     p.add_argument("--merged", required=True, help="diff 结果目录（含 merged-*.csv）")

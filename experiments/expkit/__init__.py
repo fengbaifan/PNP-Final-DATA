@@ -8,6 +8,8 @@
   synth/calibration_set（挑 50 道校准题）。
 
 runtime/   llm、embed、envload、cost、jsonio——LLM/embed 调用、密钥装载、计费、JSON IO
+entity_types.py  E1 目标实体类型词表常量（九类纯标签，单一来源；
+          B 系注入经 runners/common.py 再导出，金标草稿预标注直接消费）
 freeze/    inputs、cli_freeze——冻结输入读取、哈希与 manifest 校验
 audit/     sampling、sheets——E2 分层抽样与审计抽样表（data/audit/*.csv）
 synth/     text_windows、preannotate、diff、calibration_set、cli_synth——草稿审定链

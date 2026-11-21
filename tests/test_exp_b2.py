@@ -60,7 +60,7 @@ _CFG = {"roles": {
     "b2_index": {"provider": "deepseek",
                  "base_url": "https://api.deepseek.com/v1",
                  "api_key_env": "GRAPHRAG_DEEPSEEK_API_KEY", "model": "deepseek-chat",
-                    "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
+                 "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
     "embed_unified": {"provider": "glm",
                       "base_url": "https://open.bigmodel.cn/api/paas/v4",
                       "api_key_env": "GLM_API_KEY", "model": "embedding-3",
@@ -79,11 +79,19 @@ def test_write_settings_wires_models_cfg(tmp_path, monkeypatch):
     assert "default_embedding_model:" in text           # 默认 id（接线 embed_text）
     assert "model: deepseek-chat" in text               # b2_index 角色
     assert "model: embedding-3" in text                 # embed_unified 角色
-    assert "api_key: ${GRAPHRAG_DEEPSEEK_API_KEY}" in text       # 密钥只经环境变量
+    assert "api_key: ${GRAPHRAG_DEEPSEEK_API_KEY}" in text   # 密钥只经环境变量
     assert "api_key: ${GLM_API_KEY}" in text
     assert "api_base: https://api.deepseek.com/v1" in text
     assert "api_base: https://open.bigmodel.cn/api/paas/v4" in text
     assert "writer: file" in text                       # 自报用量落 metrics/*.jsonl
+    # 九类目标词表（2026-11-20 对齐，spec §5.2）：显式写出即替换 graphrag
+    # 默认 ["organization","person","geo","event"]；逐标签断言防清单漂移。
+    assert "extract_graph:" in text
+    assert "entity_types:" in text
+    for label in ("person", "family", "institution", "place",
+                  "work", "archive", "term", "procedure", "event"):
+        assert f"- {label}\n" in text
+    assert "organization" not in text and "geo" not in text   # 默认词表已替换
 
 
 def test_write_settings_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):

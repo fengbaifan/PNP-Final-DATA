@@ -7,6 +7,6 @@
 | 目录 | 内容 | 谁生成 |
 |---|---|---|
 | `windows/` | 原文窗口 windows-ch{7,15}.csv（20+17 段；_meta.json 的 texts_sha256 冻结内容） | `cli_synth windows` |
-| `drafts/` | 双模型草稿 `draft_a/`、`draft_b/`（各含审计五层裁决草稿 + 各章穷尽抽取三份 CSV + cost.jsonl，system=synth） | `cli_synth preannotate` |
-| `synth/` | 比对结果：merged-\*.csv（一致项 = 合成草稿 v0，**非金标**，0c 评分空跑专用）、disputes-\*.csv（分歧优先队列，1a 人工先看）、calibration-set.jsonl（裁判校准题 ~50 条，human_verdict 留空待用户填） | `cli_synth diff` / `cli_synth calibration` |
+| `drafts/` | 双草稿 `draft_a/`、`draft_b/`（各含审计五层裁决草稿 + 各章穷尽抽取两份 CSV〔schema v2：mentions + 结构化 statements，无独立 relations 层〕+ cost.jsonl，system=synth） | `cli_synth preannotate` |
+| `synth/` | 比对结果：merged-\*.csv（一致项 = 合成草稿 v0，**非金标**，0c 评分空跑专用）、disputes-\*.csv（分歧优先队列，1a 人工先看）、derived-rel-\*.csv（`cli_synth derive` 派生的关系视图 + derive-meta.json 损耗披露）、calibration-set.jsonl（裁判校准题 ~50 条，human_verdict 留空待用户填） | `cli_synth diff` / `cli_synth derive` / `cli_synth calibration` |
 | `adapted-v0/` | 0c 空跑的草稿适配版（`goldadapt` 产出的评分输入格式；非金标，不得写入 gold/） | `expkit.match.goldadapt`（0c 编排） |

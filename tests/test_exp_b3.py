@@ -80,7 +80,7 @@ _CFG = {"roles": {
     "b3_index": {"provider": "deepseek",
                  "base_url": "https://api.deepseek.com/v1",
                  "api_key_env": "LIGHTRAG_DEEPSEEK_API_KEY", "model": "deepseek-chat",
-                    "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
+                 "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
     "embed_unified": {"provider": "glm",
                       "base_url": "https://open.bigmodel.cn/api/paas/v4",
                       "api_key_env": "GLM_API_KEY", "model": "embedding-3",
@@ -121,6 +121,69 @@ def test_token_tracker_dump_contract():
     t.add_usage({"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15})
     t.add_usage({"prompt_tokens": 1, "completion_tokens": 2})   # total 可缺席
     assert t.dump() == {"prompt_tokens": 11, "completion_tokens": 7, "calls": 2}
+
+
+def test_entity_types_guidance_replaces_builtin_vocab():
+    # 2026-11-20 词表对齐（spec §5.2）：指导文本 = 框架原生句式 + 九类纯
+    # 标签（与 B2/B1 同源 common.ENTITY_TYPE_LABELS），内置 11 类默认词表
+    # 不得残留；框架对 addon_params 该键做非空校验，空值会 ValueError。
+    from experiments.runners import common
+    g = common.entity_types_guidance()
+    assert g.startswith("Classify each entity using one of the following types.")
+    assert "use `Other`" in g
+    for label in common.ENTITY_TYPE_LABELS:
+        assert f"- {label}" in g
+    for builtin in ("Creature", "Concept", "Method", "Content", "Data",
+                    "Artifact", "NaturalObject"):
+        assert builtin not in g                     # 内置默认词表已替换
+
+
+def test_build_index_injects_entity_types_guidance(tmp_path, monkeypatch):
+    # 注入契约：LightRAG 构造必须收到 addon_params["entity_types_guidance"]
+    # 且值为 common.entity_types_guidance()（漏传即回落内置 11 类默认——
+    # 词表对齐静默失效，属装置缺陷而非框架行为）。FakeRAG 复刻 _index 的
+    # 最小交互面（initialize/ainsert/doc_status/导出/finalize）。
+    import types
+    import lightrag
+    from experiments.runners import common
+
+    async def _empty_kg(_sel):
+        return types.SimpleNamespace(is_truncated=False, nodes=[], edges=[])
+
+    captured: dict = {}
+
+    class FakeRAG:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+            async def _no_failed(statuses, strict=True):
+                return {}
+
+            self.doc_status = types.SimpleNamespace(
+                get_docs_by_statuses=_no_failed)
+            self.chunk_entity_relation_graph = types.SimpleNamespace(
+                get_knowledge_graph=_empty_kg)
+
+        async def initialize_storages(self):
+            pass
+
+        async def ainsert(self, text):
+            pass
+
+        async def finalize_storages(self):
+            pass
+
+    monkeypatch.setattr(lightrag, "LightRAG", FakeRAG)
+    monkeypatch.setenv("LIGHTRAG_DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    cfg = {"roles": {"b3_index": _CFG["roles"]["b3_index"],
+                     "embed_unified": dict(_CFG["roles"]["embed_unified"],
+                                           embedding_dim=2048)}}  # 跳过维度探针
+    entities, edges = b3_lightrag._build_index("CH7", tmp_path / "w", cfg)
+    assert entities == [] and edges == []          # 空图是如实的 fake 产物
+    assert captured["addon_params"]["entity_types_guidance"] == \
+        common.entity_types_guidance()
+    assert captured["max_graph_nodes"] == 100000    # 既有参数不受注入影响
 
 
 def test_reset_workdir_refuses_foreign_directory(tmp_path):

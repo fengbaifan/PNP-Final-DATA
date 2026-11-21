@@ -3,10 +3,16 @@ draft_a / draft_b 两角色各调一次，输出分目录（drafting/drafts/<rol
 - fill_audit：审计抽样表逐行填 LLM 裁决草稿（LLM as a judge 成分，人工后审定）；
   输出经 preannotate.json 枚举校验，
   非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）；
-- extract_windows：原文窗口逐段穷尽抽取，三份 CSV 列名钉死（diff.diff_windows
-  消费同一 schema）：mentions=[segment_id,mention_text,mention_type,
-  entity_group,span]；statements=[segment_id,text,qualifiers,span]；
-  relations=[segment_id,subj,predicate,obj,span]。
+- extract_windows：原文窗口逐段穷尽抽取，两层 CSV 列名钉死（diff.diff_windows
+  消费同一 schema）——2026-11-20 schema v2（用户裁决，见 README 草稿审定链注记）：
+  mentions=[segment_id,mention_text,mention_type,entity_group,span]；
+  statements=[segment_id,text,subj,obj,pred,pred_free,qualifiers,span]。
+  提取目标=实体/关系/属性/限定（提示词定稿语义准则：subj 必须特定实体；
+  关系 obj=组引用、属性 obj=明确属性值；评价/描绘/无实体主语不提取）；
+  独立 relations 标注层取消，关系金标改由 synth/deriver 从 statements 派生。
+  输出校验（词表外重试一次，仍非法置空/保留并计数入 _meta.json）：
+  type 枚举（九类+other）、subj 须组引用且存在、obj 须组引用或非空属性值、
+  pred 枚举（98 表+unmapped）、pred_free 仅 unmapped 时非空、mention 代词拦截。
   段内 span 越界（超段行数）按空串处理并计数。
 成本行写 out 同目录 cost.jsonl（system="synth"）。
 JSON 解析：expkit/runtime/jsonio.py 的 extract_json_object（围栏容忍 + 首对象
@@ -20,16 +26,32 @@ import re
 import time
 from pathlib import Path
 
+from experiments.expkit.entity_types import ENTITY_TYPE_LABELS, MENTION_TYPE_ALLOWED
+from experiments.expkit.match.predicates import load as load_predicate_table
 from experiments.expkit.runtime import jsonio
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 PROMPTS = CONFIGS / "prompts" / "preannotate"
 
+#: mention text 代词拦截表（校验用；提示词同口径）
+PRONOUNS = frozenset({
+    "he", "she", "it", "they", "we", "you", "i", "who", "whom", "him",
+    "her", "them", "his", "hers", "its", "their", "theirs", "this",
+    "that", "these", "those", "one",
+})
+
 EXTRACT_COLUMNS = {
     "mentions": ["segment_id", "mention_text", "mention_type", "entity_group", "span"],
-    "statements": ["segment_id", "text", "qualifiers", "span"],
-    "relations": ["segment_id", "subj", "predicate", "obj", "span"],
+    "statements": ["segment_id", "text", "subj", "obj", "pred", "pred_free",
+                   "qualifiers", "span"],
 }
+
+_GROUP_RE = re.compile(r"^E\d+$")
+
+
+def _predicates_line() -> str:
+    table = load_predicate_table(CONFIGS / "predicates.json")
+    return ", ".join(sorted(table))
 
 
 def _enums() -> dict[str, dict[str, list[str]]]:
@@ -146,47 +168,115 @@ def _span_ok(span: str, n_lines: int) -> bool:
     return bool(m) and 1 <= int(m.group(1)) <= int(m.group(2)) <= n_lines
 
 
+def make_extract_check(pred_table):
+    """extract_windows 的结构校验闭包（供 _chat_until_ok 与真实 API 回归测试
+    复用）：问题列表非空即带反馈重试；重试用尽后由调用侧置空/丢行并计数。"""
+
+    def check(obj: dict) -> tuple[list[str], dict]:
+        problems = []
+        groups = {str(m.get("entity_group")) for m in obj.get("mentions") or []}
+        for it in obj.get("mentions") or []:
+            t = str(it.get("type", ""))
+            if t and t not in MENTION_TYPE_ALLOWED:
+                problems.append(f"mention「{it.get('text', '')}」的 type"
+                                f"「{t}」不在词表内（须为九类之一或 other）")
+            if str(it.get("text", "")).strip().casefold() in PRONOUNS:
+                problems.append(f"mention「{it.get('text', '')}」是代词——"
+                                "代词回指不列 mention，实体以组内明确表述为准")
+            if not _GROUP_RE.fullmatch(str(it.get("entity_group", ""))):
+                problems.append(f"mention「{it.get('text', '')}」entity_group"
+                                " 须为 E 编号")
+        for st in obj.get("statements") or []:
+            n = (str(st.get("text", "")) or "…")[:30]
+            s, o = str(st.get("subj", "")), str(st.get("obj", ""))
+            if not _GROUP_RE.fullmatch(s) or s not in groups:
+                problems.append(f"断言「{n}」subj「{s}」须为段内 mention 的"
+                                " entity_group 编号")
+            if not o.strip():
+                problems.append(f"断言「{n}」obj 为空——关系填对方实体编号，"
+                                "属性填明确属性值")
+            elif _GROUP_RE.fullmatch(o) and o not in groups:
+                problems.append(f"断言「{n}」obj「{o}」不是段内已知编号")
+            p, pf = str(st.get("pred", "")), str(st.get("pred_free", ""))
+            if p != "unmapped" and p not in pred_table:
+                problems.append(f"断言「{n}」pred「{p}」不在谓词表"
+                                "（属性或无相容项关系用 unmapped + pred_free）")
+            if (p == "unmapped") != bool(pf.strip()):
+                problems.append(f"断言「{n}」pred_free 应仅在与 unmapped "
+                                "配对时非空")
+        return problems, obj
+
+    return check
+
+
 def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
-    """原文窗口逐段穷尽抽取 → 三份钉死列名的 CSV（diff.diff_windows 消费）。"""
+    """原文窗口逐段穷尽抽取 → 两份钉死列名的 CSV（diff.diff_windows 消费）。"""
     windows_csv = Path(windows_csv)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     template = (PROMPTS / "extract.md").read_text(encoding="utf-8")
+    types_line = "/".join(ENTITY_TYPE_LABELS)
+    preds_line = _predicates_line()
+    pred_table = load_predicate_table(CONFIGS / "predicates.json")
+    check = make_extract_check(pred_table)
+
     with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
         windows = list(csv.DictReader(fh))
 
     bufs: dict[str, list[dict]] = {k: [] for k in EXTRACT_COLUMNS}
     span_out_of_range = 0
+    invalid_counts = {"type": 0, "pronoun": 0, "subj": 0, "obj": 0,
+                      "pred": 0, "pred_free": 0}
     for row in windows:
         obj, problems, usage, elapsed = _chat_until_ok(
-            client, template.replace("{TEXT}", row["text"]),
-            lambda o: ([], o), retries)
-        if problems:                          # 解析失败重试用尽：该段中止
+            client, template.replace("{TEXT}", row["text"])
+            .replace("{TYPES}", types_line)
+            .replace("{PREDS}", preds_line), check, retries)
+        if problems is not None and obj is None:   # 解析失败重试用尽：该段中止
             raise ValueError(f"段 {row['segment_id']} JSON 解析重试用尽：{problems}")
         _cost(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
               seconds=elapsed)
         n_lines = len(row["text"].splitlines())
-        for key, layer, mk in (
-                ("mentions", "mentions",
-                 lambda it: {"segment_id": row["segment_id"],
-                             "mention_text": it.get("text", ""),
-                             "mention_type": it.get("type", ""),
-                             "entity_group": it.get("entity_group", "")}),
-                ("statements", "statements",
-                 lambda it: {"segment_id": row["segment_id"],
-                             "text": it.get("text", ""),
-                             "qualifiers": it.get("qualifiers", "")}),
-                ("relations", "relations",
-                 lambda it: {"segment_id": row["segment_id"],
-                             "subj": it.get("subj", ""),
-                             "predicate": it.get("predicate", ""),
-                             "obj": it.get("obj", "")})):
-            for item in obj.get(key) or []:
-                span = str(item.get("span", ""))
-                if not _span_ok(span, n_lines):
-                    span = ""
-                    span_out_of_range += 1
-                bufs[layer].append({**mk(item), "span": span})
+        groups = {str(m.get("entity_group")) for m in obj.get("mentions") or []}
+        for m in obj.get("mentions") or []:
+            text, span = str(m.get("text", "")), str(m.get("span", ""))
+            if text.strip().casefold() in PRONOUNS:      # 重试后仍代词：丢行计数
+                invalid_counts["pronoun"] += 1
+                continue
+            mtype = str(m.get("type", ""))
+            if mtype and mtype not in MENTION_TYPE_ALLOWED:
+                invalid_counts["type"] += 1
+                mtype = ""
+            if not _span_ok(span, n_lines):
+                span = ""
+                span_out_of_range += 1
+            bufs["mentions"].append({
+                "segment_id": row["segment_id"], "mention_text": text,
+                "mention_type": mtype,
+                "entity_group": str(m.get("entity_group", "")), "span": span})
+        for st in obj.get("statements") or []:
+            span = str(st.get("span", ""))
+            if not _span_ok(span, n_lines):
+                span = ""
+                span_out_of_range += 1
+            s, o = str(st.get("subj", "")), str(st.get("obj", ""))
+            p, pf = str(st.get("pred", "")), str(st.get("pred_free", ""))
+            if not (_GROUP_RE.fullmatch(s) and s in groups):
+                invalid_counts["subj"] += 1               # 重试后仍非法：置空计数
+                s = ""
+            if not o.strip() or (_GROUP_RE.fullmatch(o) and o not in groups):
+                invalid_counts["obj"] += 1
+                o = ""
+            if p != "unmapped" and p not in pred_table:
+                invalid_counts["pred"] += 1
+                p = ""
+            if (p == "unmapped") != bool(pf.strip()):
+                invalid_counts["pred_free"] += 1
+            bufs["statements"].append({
+                "segment_id": row["segment_id"], "text": str(st.get("text", "")),
+                "subj": s, "obj": o, "pred": p, "pred_free": pf,
+                "qualifiers": json.dumps(st.get("qualifiers") or {},
+                                         ensure_ascii=False), "span": span})
 
     for layer, cols in EXTRACT_COLUMNS.items():
         with open(out_dir / f"{layer}.csv", "w",
@@ -195,7 +285,9 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
             w.writeheader()
             w.writerows(bufs[layer])
     (out_dir / "_meta.json").write_text(json.dumps(
-        {"segments": len(windows), "span_out_of_range": span_out_of_range},
+        {"segments": len(windows), "span_out_of_range": span_out_of_range,
+         "invalid": invalid_counts},
         ensure_ascii=False), encoding="utf-8")
-    print(f"extract_windows: {len(windows)} 段，span 越界 {span_out_of_range} 处")
+    print(f"extract_windows: {len(windows)} 段，span 越界 {span_out_of_range} 处，"
+          f"重试后仍非法 {sum(invalid_counts.values())} 处 {invalid_counts}")
     return out_dir

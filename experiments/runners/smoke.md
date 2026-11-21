@@ -5,6 +5,11 @@
 - 所有冒烟 run 目录统一写 `experiments/.work/smoke/`（gitignored，非 Phase 0b 正式
   产物位置 `experiments/data/runs/`）；B2/B3 索引工作目录在其下自建 `b2/`、`b3/` 子目录。
 - 冒烟不修改任何 runner/expkit 代码；驱动脚本在 `experiments/.work/smoke/run_*.py`（不入库）。
+- **配置时间线注记（2026-11-20）**：本页 B2/B3 冒烟（Step 5/6）跑在框架出厂
+  默认实体词表上（graphrag 默认 4 类、LightRAG 内置 11 类指导）。2026-11-20 起
+  两 runner 注入九类纯标签（spec §5.2 词表对齐，`runners/common.py`
+  `ENTITY_TYPE_LABELS` 单一来源）——本页冒烟产物/数字对应旧词表配置，接口
+  验证结论仍有效，实体词表口径以新配置为准；真实 0b 重跑即新配置。
 - **密钥注记（2026-11-20）**：本页各步冒烟跑在统一 `DEEPSEEK_API_KEY` 上。
   同日起 B0–B3 四批基线改绑按批独立密钥（依次 `ONESTEP_DEEPSEEK_API_KEY` /
   `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` /

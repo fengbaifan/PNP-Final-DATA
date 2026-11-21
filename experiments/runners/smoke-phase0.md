@@ -30,6 +30,13 @@ draft_a（deepseek 占位）。预算 ≤¥1，实际 **¥0.1006**。密钥只�
    work/event/term/archive/procedure）。diff_windows 的 mentions 规范化键只用
    mention_text，不影响对齐；但转正式金标前需二选一：extract.md 注入
    九类词表，或加类型映射层。RUNBOOK-0b 第 2 步执行前裁决。
+   → **已裁决并实现（2026-11-20，用户裁决：注入）**：extract.md 注入
+   九类词表（`expkit/entity_types.py` 单一来源）+ 输出枚举校验（词表外
+   重试一次、仍非法置空计数入 `type_invalid`；无法归类填 `other` 待决）；
+   同日第二项用户裁决补 **few-shot 人造短文示例**（非两章原文，防标注
+   污染；自洽性由单测守卫）。
+   本页冒烟产物对应旧无词表提示词，接口验证结论仍有效；真实 0b 重跑
+   即新提示词。
 2. **窗口抽取的关系谓词为自由文本**（"of"/"reported to" 等）：符合穷尽层
    设计（relations 审计层的 predicate_ok 裁决即为此设），与 E1 的
    predicates.json 映射口径分离，无需改。
@@ -38,3 +45,5 @@ draft_a（deepseek 占位）。预算 ≤¥1，实际 **¥0.1006**。密钥只�
    外推（约 ¥8–15/章/角色量级），排期时纳入降级预案参考。
 
 数字仅为装置验证，不进论文。
+
+---

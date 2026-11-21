@@ -10,7 +10,9 @@
   output/entities.parquet / relationships.parquet。
 
 B2 指标适配口径（spec §5.1 已声明的预期，勿在评分侧补挂）：
-- 实体免类型：type 恒空串（框架的 entity_types 体系与九类词表不可比）；
+- 实体免类型：type 恒空串（spec §5.1 口径。2026-11-20 起索引注入九类
+  纯标签对齐目标词表——见 _write_settings；但框架词表仅 prompt 软约束、
+  无后验收敛，类型产出不保证落词表内，类型对比需裁判映射层，未启用）；
 - 关系仅宽松 F1：谓词 freeform（取框架关系行的 description 字段原样，
   由裁判层映射），不做受控谓词表过滤；
 - 证据指标 N/A：框架索引不产出章节行级证据绑定，evidence 恒空。
@@ -98,6 +100,14 @@ def _write_settings(workdir: Path, models_cfg: dict) -> None:
       （graphrag_llm/metrics/file_metrics_writer.py；进程退出时经 atexit 落盘，
       记录 id="provider/model" 与 prompt_tokens/completion_tokens/…），
       供 _extract_cost 读取——框架自报用量的机器可读来源。
+    - extract_graph.entity_types 显式写出九类纯标签（common.ENTITY_TYPE_LABELS，
+      2026-11-20 对齐）：graphrag 3.3.0 该字段默认
+      ["organization","person","geo","event"]（config/defaults.py
+      ExtractGraphDefaults），注入抽取 prompt 槽位 "- entity_type: One of
+      the following types: [{entity_types}]"（prompts/index/extract_graph.py
+      GRAPH_EXTRACTION_PROMPT）。显式写出即整体替换默认词表（与 B1 同目标
+      词表，排除词汇 handicap，spec §5.2）；prompt 其余部分（含 few-shot）
+      保持框架原生。
     """
     chat = models_cfg["roles"][_CHAT_ROLE]
     embed = models_cfg["roles"][_EMBED_ROLE]
@@ -126,6 +136,9 @@ def _write_settings(workdir: Path, models_cfg: dict) -> None:
         # os.chdir 到 root，相对路径即落 workdir 内）。显式写出 input.type
         # 与 metrics 目录是自文档化，其余走默认。
         "input:\n  type: text\n"
+        # 九类标签词表（2026-11-20，理由见 docstring）——逐条列表项写出。
+        "extract_graph:\n  entity_types:\n"
+        + "".join(f"    - {t}\n" for t in common.ENTITY_TYPE_LABELS)
     )
     (workdir / "settings.yaml").write_text(settings, encoding="utf-8")
 

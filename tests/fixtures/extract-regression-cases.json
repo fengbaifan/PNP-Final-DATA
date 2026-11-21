@@ -1,0 +1,202 @@
+{
+ "segment_id": "chp-7:07_CHP-7_sec_i:l102-111",
+ "source": "第 7 章真实原文段（试点/诊断/验证三轮所用同一密集段）",
+ "created": "2026-11-20 试点三轮实测提炼；提示词改动后以 EXTRACT_REGRESSION_API=1 复跑",
+ "segment_text": "[Page 178]\nsettle at his court. But, we are told, Guercino ‘refused to accept, as he did not want to have dealings with heretics and thus contaminate his angelic character; nor did he want to undertake such a dreadful journey in a climate so different from that of his own country’.1 It may have been immediately after this that Charles ‘invited Albano into\nEngland in a letter written with his own hand’.2 Whether it was the climate or the heretics that worried Albani is not known, but he too declined the offer. Nor was\nCharles any more successful with the sculptor Pietro Tacca whom he wished to come to London ‘to make two horses for him’; the Grand Duke of Tuscany refused to authorise the visit.3 However, after some perseverance, the King managed to get both his painter and his sculptor, though neither was of the stature he had originally hoped for.\nOrazio Gentileschi had already been working for some time in Paris when he was induced to come to England, probably at the end of 1625/ He had there begun to shed the strong Caravaggist influence of earlier years and had developed a lighter, less idiosyncratic, more decorative style. In England, where he was enthusiastically welcomed by Charles and the Duke of Buckingham, this process was carried still further, though his easel pictures retained a rather intimate, informal narrative approach to\nBiblical subjects which need not have offended any but the most rabid Protestant. His large-scale commissions were equally harmless politically—Stuart propaganda for the\nDivine Right of Kings was entrusted to the far abler brush of Rubens—and less up to date artistically. On a ceiling of the Queen’s house, built by Inigo Jones, he painted canvases of the Muses and Virtues which looked back to Veronese and the Libreria in\nVenice. They are now badly worn and were probably never very distinguished. Gentileschi was old, tired and homesick, and, as in Paris, he found himself surpassed by the ubiquitous Rubens.5\nCharles I was just as keen to employ an Italian sculptor and in about 1635 his efforts were rewarded.' Francesco Fanelli, the ‘one-eyed Italian’, was a Florentine brought up in the traditions of Giambologna, Pietro Tacca and Francavilla. His work in England was almost entirely confined to small-scale bronzes whose restricted subject-matter— horses and portraits—seems like a parody of the perennial national taste but in fact reflected the special interests of one of his principal patrons, the Duke of Newcastle.\nThe Duke was governor of Charles, Prince of Wales, and an enthusiastic rider. For him and his circle Fanelli ransacked sacred and profane literature to dignify his portrayals of the horse. He also made an attractive little bust of the young Prince and another of the King, whose features he caught in a work of great distinction though the expression is somewhat strained and the eyes lifeless (Plate 27a).",
+ "cases": [
+  {
+   "id": "surpassed-event",
+   "probe": "surpassed",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "present",
+   "category": "实体间关系（比较事件）",
+   "rationale": "Gentileschi↔Rubens 实体间事件，语法位置无关；表无谓词则 unmapped"
+  },
+  {
+   "id": "epithet-ubiquitous",
+   "probe": "was ubiquitous",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "修辞描绘",
+   "rationale": "'the ubiquitous Rubens' 的 ubiquitous 是描绘定语，非既定属性"
+  },
+  {
+   "id": "epithet-distinction",
+   "probe": "great distinction",
+   "where": [
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "品质评价",
+   "rationale": "'a work of great distinction' 是技艺评价短语，非实体表述也非属性主张"
+  },
+  {
+   "id": "epithet-far-abler",
+   "probe": "was far abler",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "描绘性比较",
+   "rationale": "'the far abler brush' 为描绘定语"
+  },
+  {
+   "id": "nickname-one-eyed",
+   "probe": "one-eyed",
+   "where": [
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "绰号",
+   "rationale": "'the one-eyed Italian' 不单独成主张（was a Florentine 才是属性主张）"
+  },
+  {
+   "id": "attribute-florentine",
+   "probe": "Florentine",
+   "where": [
+    "text",
+    "pred_free",
+    "obj"
+   ],
+   "expect": "present",
+   "category": "既定属性（出身）",
+   "rationale": "subj=Fanelli，属性值=Florentine"
+  },
+  {
+   "id": "participle-authored",
+   "probe": "his own hand",
+   "where": [
+    "text"
+   ],
+   "expect": "present",
+   "category": "定语内离散事实",
+   "rationale": "'a letter written with his own hand' 藏在定语里的执笔事实，照样提取"
+  },
+  {
+   "id": "participle-built",
+   "probe": "Inigo Jones",
+   "where": [
+    "text"
+   ],
+   "expect": "present",
+   "category": "定语内离散事实",
+   "rationale": "'built by Inigo Jones' 建造事实"
+  },
+  {
+   "id": "attribute-worn",
+   "probe": "badly worn",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "present",
+   "category": "既定属性（品相）",
+   "rationale": "作品品相属性；'never very distinguished' 技艺评价则不提取"
+  },
+  {
+   "id": "eval-distinguished",
+   "probe": "very distinguished",
+   "where": [
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "技艺评价（谓语位置）",
+   "rationale": "即使谓语形式陈述，品质评价也不提取"
+  },
+  {
+   "id": "narrative-efforts",
+   "probe": "efforts were rewarded",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "无实体主语叙述",
+   "rationale": "'efforts' 非特定实体/概念"
+  },
+  {
+   "id": "glue-process",
+   "probe": "carried still further",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "叙述衔接",
+   "rationale": "非可独立成义的命题"
+  },
+  {
+   "id": "purpose-fragment",
+   "probe": "to dignify",
+   "where": [
+    "text",
+    "pred_free"
+   ],
+   "expect": "absent",
+   "category": "目的状语碎片",
+   "rationale": "非独立主张"
+  },
+  {
+   "id": "influence-mappable",
+   "probe": "looked back",
+   "where": [
+    "text"
+   ],
+   "expect": "present",
+   "pred": "influenced_by",
+   "category": "表内关系（影响）",
+   "rationale": "'looked back to Veronese' 须映射 influenced_by，不得 unmapped"
+  },
+  {
+   "id": "traditions-mappable",
+   "probe": "traditions",
+   "where": [
+    "text"
+   ],
+   "expect": "present",
+   "pred": "trained_by",
+   "category": "表内关系（师承，n 元）",
+   "rationale": "'brought up in the traditions of' 须映射 trained_by，按端点拆多条"
+  },
+  {
+   "id": "refusal-gap",
+   "probe": "refused to accept",
+   "where": [
+    "text"
+   ],
+   "expect": "present",
+   "pred": "unmapped",
+   "category": "表外关系（拒绝事件）",
+   "rationale": "实体间事件但表无谓词：unmapped+pred_free，不硬塞"
+  },
+  {
+   "id": "attribute-bronzes",
+   "probe": "small-scale bronzes",
+   "where": [
+    "text",
+    "pred_free",
+    "obj"
+   ],
+   "expect": "present",
+   "category": "属性主张（题材/范围）",
+   "rationale": "属性值=small-scale bronzes；同段 'parody of national taste' 评价不提取"
+  },
+  {
+   "id": "pronoun-mention",
+   "probe": "he",
+   "where": [
+    "mention_text"
+   ],
+   "expect": "absent",
+   "category": "代词 mention",
+   "rationale": "mention 表面形式须明确名词性，代词不列（试点已实测 0）"
+  }
+ ]
+}

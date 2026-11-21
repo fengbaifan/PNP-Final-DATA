@@ -3,9 +3,12 @@
   分歧项裁决列留空 + disagree_fields；v0 评分只吃一致项，分歧计数披露）+
   disputes-<层>.csv（分歧优先队列：key/differing_fields/a/b 原值）。
 - diff_windows：原文窗口抽取按规范化键比对——mentions=NFKC casefold
-  mention_text；statements=规范化 text；relations=(规范化 subj, predicate,
-  规范化 obj)。交集=agreed，单侧独有=only_a/only_b
-  （进 disputes-windows-<层>.csv）。
+  mention_text；statements=(规范化 subj, pred 或 free:pred_free, 规范化 obj)
+  ——subj/obj 组号先经该侧 mentions.csv 规范化（组号→组内首个 mention 文本）
+  再比对，因两模型各自独立编组号；pred=unmapped 的主张用 free:pred_free
+  入键，避免单目属性主张 (subj, unmapped, "") 互相碰撞
+  （2026-11-20 schema v2：独立 relations 标注层取消，比对层缩为两层）。
+  交集=agreed，单侧独有=only_a/only_b（进 disputes-windows-<层>.csv）。
 返回计数 dict；disagreement_rate = disputed / (agreed + disputed)。
 """
 from __future__ import annotations
@@ -14,7 +17,7 @@ import csv
 import unicodedata
 from pathlib import Path
 
-WINDOW_LAYERS = ("mentions", "statements", "relations")
+WINDOW_LAYERS = ("mentions", "statements")
 
 
 def _norm(s) -> str:
@@ -86,9 +89,33 @@ def diff_audit(a_csv, b_csv, key, fields, layer, out_dir) -> dict:
 
 _WINDOW_KEY = {
     "mentions": lambda r: _norm(r["mention_text"]),
-    "statements": lambda r: _norm(r["text"]),
-    "relations": lambda r: (_norm(r["subj"]), r["predicate"], _norm(r["obj"])),
 }
+
+
+def _group_canon(mentions_rows: list[dict]) -> dict[str, str]:
+    """组号 → 组内首个 mention 文本的规范化形式（跨模型组号对齐用；
+    两模型各自独立编 E 编号，直接比组号必然失配）。"""
+    canon: dict[str, str] = {}
+    for r in mentions_rows:
+        g = str(r.get("entity_group", ""))
+        if g and g not in canon:
+            canon[g] = _norm(r.get("mention_text", ""))
+    return canon
+
+
+def _statement_key(canonical: dict[str, str]):
+    """statements 比对键：(规范 subj, pred|free:pred_free, 规范 obj)。
+    subj/obj 是组号时经 canonical 映射；是属性值字面时直接规范化。
+    unmapped 用 free: 前缀防单目属性主张互撞。"""
+    def keyfn(r: dict) -> tuple:
+        def side(v: str) -> str:
+            v = str(v or "")
+            return canonical.get(v, _norm(v))
+        p = str(r.get("pred", "") or "")
+        pred_part = p if (p and p != "unmapped") else \
+            "free:" + _norm(r.get("pred_free", ""))
+        return (side(r.get("subj")), pred_part, side(r.get("obj")))
+    return keyfn
 
 
 def diff_windows(a_dir, b_dir, out_dir) -> dict[str, dict]:
@@ -104,9 +131,15 @@ def diff_windows(a_dir, b_dir, out_dir) -> dict[str, dict]:
             res[layer] = {"agreed": 0, "only_a": 0, "only_b": 0,
                           "disagreement_rate": None}
             continue
-        keyfn = _WINDOW_KEY[layer]
-        a_keys = {keyfn(r): r for r in a_rows}
-        b_keys = {keyfn(r): r for r in b_rows}
+        if layer == "statements":                       # 组号先经各侧 mentions 对齐
+            a_m = _read(a_dir / "mentions.csv") if (a_dir / "mentions.csv").exists() else []
+            b_m = _read(b_dir / "mentions.csv") if (b_dir / "mentions.csv").exists() else []
+            keyfn_a = _statement_key(_group_canon(a_m))
+            keyfn_b = _statement_key(_group_canon(b_m))
+        else:
+            keyfn_a = keyfn_b = _WINDOW_KEY[layer]
+        a_keys = {keyfn_a(r): r for r in a_rows}
+        b_keys = {keyfn_b(r): r for r in b_rows}
         agreed = len(set(a_keys) & set(b_keys))
         only_a = [a_keys[k] for k in set(a_keys) - set(b_keys)]
         only_b = [b_keys[k] for k in set(b_keys) - set(a_keys)]

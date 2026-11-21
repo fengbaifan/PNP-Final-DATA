@@ -5,14 +5,17 @@
   （tests/test_exp_b3.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md，届时 models.json 的 embed_unified 占位值已冻结）。
 - _build_index()：对照已安装 lightrag-hku 1.5.7 实装（本机 site-packages
   源码逐一核实，见各处"lightrag-hku 1.5.7:"注释），Python API 路线（与
-  B2 的 CLI 路线不同）：LightRAG(working_dir=…, llm_model_func=…,
-  embedding_func=…) → initialize_storages → ainsert(全章文本) →
-  finalize_storages → get_knowledge_graph 导出实体/关系。
+  B2 的 CLI 路线不同）：LightRAG(working_dir=…, addon_params=九类标签
+  指导, llm_model_func=…, embedding_func=…) → initialize_storages →
+  ainsert(全章文本) → finalize_storages → get_knowledge_graph 导出实体/关系。
 
 B3 指标适配口径（spec §5.1 已声明的预期，勿在评分侧补挂）：
-- 实体透传 entity_type：LightRAG 自带 entity_type 抽取（内置九类风格
-  词表），透传到 type 列是诚实呈现；评分侧免类型口径已覆盖此差异
-  （B2 免类型、B3 透传，两框架如实各自呈现）；
+- 实体透传 entity_type：LightRAG 自带 entity_type 抽取，透传到 type 列
+  是诚实呈现；2026-11-20 起经 addon_params["entity_types_guidance"] 注入
+  九类纯标签（common.entity_types_guidance()，整体替换内置 11 类默认
+  指导——传入即替换不叠加，prompt.py resolve_entity_extraction_prompt_
+  profile），与 B2/B1 同目标词表（spec §5.2）；评分侧免类型口径已覆盖
+  框架间差异（B2 免类型、B3 透传，两框架如实各自呈现）；
 - 关系仅宽松 F1：谓词 freeform（取框架关系行的 keywords 字段原样——
   LightRAG 的谓词类似物，空则退 description），由裁判层映射，不做
   受控谓词表过滤；
@@ -271,6 +274,13 @@ def _build_index(chapter_text: str, workdir: Path,
 
         rag = LightRAG(
             working_dir=str(workdir),
+            # 九类标签词表（2026-11-20，与 B2/B1 同目标词表，spec §5.2）：
+            # addon_params 是构造 InitVar（lightrag.py），entity_types_
+            # guidance 传入即整体替换内置 11 类默认指导文本，填入抽取
+            # prompt 唯一槽位 {entity_types_guidance}；句式与标签来源见
+            # common.entity_types_guidance() docstring。
+            addon_params={"entity_types_guidance":
+                         common.entity_types_guidance()},
             llm_model_func=llm_func,
             # func 用解包的 openai_embed.func（❌/✅ 模式依据见 docstring 第
             # 2 点）；探测到的 dim 钉进本层 EmbeddingFunc（全程一个维度

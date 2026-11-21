@@ -31,9 +31,9 @@
    `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` /
    `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），运行前在
    `experiments/configs/.env` 按批填值；换模型不动该绑定。
-2. 在 main 分支打 `exp-v1.0` 标签：把全书知识表（04-knowledge/tables/）
+2. 在 main 分支打
    钉成实验输入冻结基线，实验不再受后续构建进度影响。
-3. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算
+3. 复验输入冻结
    输入文件哈希并与 manifest 比对，一致才继续。
 
 ## 2 草稿审定链（draft_a/b 双模型独立预标注）
@@ -56,20 +56,29 @@ python -m experiments.expkit.synth.cli_synth windows \
 #    _meta.json 有 texts_sha256
 
 # 2) 双模型预标注（唯一调模型的一步）：逐行填审计抽样表（experiments/data/audit/ 五层
-#    entities…fields .csv，出 LLM 裁决草稿）+ 逐段穷尽抽取原文窗口；
+#    entities…fields .csv，出 LLM 裁决草稿）+ 逐段穷尽抽取原文窗口
+#    （schema v2 两层：mentions + 结构化 statements；独立 relations 层已取消）；
 #    draft_a / draft_b 各跑一遍
 python -m experiments.expkit.synth.cli_synth preannotate \
     --audit experiments/data/audit --windows experiments/data/drafting/windows \
     --chapters 7,15 --out experiments/data/drafting/drafts
 #    自查：experiments/data/drafting/drafts/{draft_a,draft_b}/ 各有五层 .csv 与
-#    windows-ch*/ 三份抽取 CSV；cost.jsonl 的 system=synth；枚举 invalid
-#    计数与 span 越界计数在控制台与 _meta.json 如实披露，不静默
+#    windows-ch*/ 两份抽取 CSV（mentions/statements）；cost.jsonl 的
+#    system=synth；invalid 计数与 span 越界计数在控制台与 _meta.json
+#    如实披露，不静默
 
 # 3) 比对两份草稿：一致项写 merged-*（即合成草稿 v0 分母），分歧项写 disputes-*
-#    （人工细审的优先队列），各层分歧率分别打印
+#    （人工细审的优先队列），各层分歧率分别打印；窗口 statements 键 =
+#    组规范化 (subj, pred|free:pred_free, obj)
 python -m experiments.expkit.synth.cli_synth diff \
     --drafts experiments/data/drafting/drafts --chapters 7,15 \
     --out experiments/data/drafting/synth
+
+# 3b) 关系视图派生（schema v2：关系金标由此派生，0c 空跑与 1a 各跑一次）：
+#     每个 windows-ch* 目录一条命令，损耗计数写同目录 derive-meta.json
+python -m experiments.expkit.synth.cli_synth derive \
+    --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
+    --out experiments/data/drafting/synth/derived-rel-a-ch7.csv
 
 # 4) 校准题集：从双模型一致项挑 50 道考判卷 AI 的题（交用户前置裁决填
 #    human_verdict.score 0/1，RUNBOOK-0c 第 5 步使用）
