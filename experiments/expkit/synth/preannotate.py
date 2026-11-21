@@ -17,13 +17,17 @@ draft_a / draft_b 两角色各调一次，输出分目录（drafting/drafts/<rol
 成本行写 out 同目录 cost.jsonl（system="synth"）。
 JSON 解析：expkit/runtime/jsonio.py 的 extract_json_object（围栏容忍 + 首对象
 brace 匹配，与 scoring/judges.extract_json 同算法；不 import runners）。
+
+2026-11-21 并行化（docs/superpowers/specs/2026-11-21-draft-b-parallel-design.md）：fill_audit/extract_windows 行/段级 ThreadPoolExecutor 有界并发（concurrency 参数，默认 1=串行）；每个输出单位旁 progress.jsonl 断点恒开（崩溃后重跑同命令即续，已完成键跳过）；_cost 加锁、usage 跨尝试累加、段解析耗尽先记账再抛。产物行序/列/schema 与串行一致。
 """
 from __future__ import annotations
 
 import csv
 import json
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from experiments.expkit.entity_types import ENTITY_TYPE_LABELS, MENTION_TYPE_ALLOWED
@@ -64,6 +68,9 @@ def diff_fields(layer: str) -> list[str]:
     return [f for f, v in _enums()[layer].items() if v != [""]]
 
 
+_COST_LOCK = threading.Lock()   # cost.jsonl 多线程追加防交错（spec §2.4）
+
+
 def _cost(client, usage, cost_path: Path, stage: str, seconds: float,
           run_id: str = "synth") -> None:
     # 真实 ChatClient.cost_row 契约：(usage, system, run_id, stage, seconds)；
@@ -71,8 +78,9 @@ def _cost(client, usage, cost_path: Path, stage: str, seconds: float,
     row = client.cost_row(usage, system="synth", run_id=run_id,
                           stage=stage, seconds=round(seconds, 3))
     row.setdefault("system", "synth")
-    with open(cost_path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    with _COST_LOCK:
+        with open(cost_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def _chat_until_ok(client, prompt: str, check, retries: int):
@@ -82,17 +90,21 @@ def _chat_until_ok(client, prompt: str, check, retries: int):
     accepted 为接受值；problems 每项一句话（用于反馈给模型）。
     解析失败视作 problem。返回 (accepted, final_problems, usage, 秒)：
     final_problems 为 None 表示通过（未耗尽重试）；非 None 表示重试
-    用尽后仍有问题，是否容忍由调用方决定。
+    用尽后仍有问题，是否容忍由调用方决定。usage 与秒均为各次尝试累加
+    ——后端每次调用都计费，只记末次会少报（spec 2026-11-21 §2.4；客户
+    端内层瞬态重试的失败尝试无 usage 可返，维持不记，局限如实知悉）。
     """
     messages: list[dict] = [{"role": "user", "content": prompt}]
     problems: list[str] | None = None
     accepted = None
-    usage = None
+    usage_sum: dict = {}
     elapsed = 0.0
     for attempt in range(retries + 1):
         t0 = time.monotonic()
         reply, usage = client.chat(messages)
         elapsed += time.monotonic() - t0
+        for k, v in usage.items():
+            usage_sum[k] = usage_sum.get(k, 0) + v
         try:
             obj = jsonio.extract_json_object(reply)
         except (ValueError, json.JSONDecodeError) as exc:
@@ -100,7 +112,7 @@ def _chat_until_ok(client, prompt: str, check, retries: int):
         else:
             problems, accepted = check(obj)
         if not problems:
-            return accepted, None, usage, elapsed
+            return accepted, None, dict(usage_sum), elapsed
         if attempt < retries:
             messages = messages + [
                 {"role": "assistant", "content": reply},
@@ -108,11 +120,86 @@ def _chat_until_ok(client, prompt: str, check, retries: int):
                     "以下问题需修正：" + "；".join(problems)
                     + "。只输出要求的 JSON，不要任何其他文字。"},
             ]
-    return accepted, problems, usage, elapsed
+    return accepted, problems, dict(usage_sum), elapsed
 
 
-def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1) -> Path:
-    """审计抽样表逐行填充：枚举校验 + 非法重试一次（仍非法留空计数）。"""
+class _ProgressLog:
+    """任务级断点日志（spec 2026-11-21 §2.3）：每完成一个任务追加一行
+    {key, accepted, problems, usage, seconds}；重跑同命令时载入已完成键
+    跳过。崩溃瞬间的半行（JSON 解析失败）容忍忽略；产物齐后保留不删，
+    作为"哪次调用产出哪行"的最细粒度留痕。键一律存字符串。
+    单写进程假设（锁仅进程内；done 仅在无在途 record 时读取——池前
+    过滤与池后汇总即此模式）。"""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.done: dict[str, dict] = {}
+        if self.path.exists():
+            # errors=replace：截断在多字节字符中间的崩溃尾行不得让重跑
+            # 直接崩——替代符使其仍 JSON 解析失败，落入下方 continue 忽略
+            with open(self.path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(rec, dict) and "key" in rec:
+                        self.done[str(rec["key"])] = rec
+        self._lock = threading.Lock()
+
+    def record(self, key, accepted, problems, usage, seconds) -> None:
+        rec = {"key": str(key), "accepted": accepted, "problems": problems,
+               "usage": usage, "seconds": round(seconds, 3)}
+        with self._lock:
+            # 崩溃残留的半行末尾无换行：先补一个隔断换行，否则新记录与其
+            # 粘连成一行、重载时随坏行一并丢失（载入侧只忽略坏行救不回）
+            if self.path.exists() and self.path.stat().st_size:
+                with open(self.path, "rb") as fh:
+                    fh.seek(-1, 2)
+                    tail_is_newline = fh.read(1) == b"\n"
+                if not tail_is_newline:
+                    with open(self.path, "a", encoding="utf-8") as fh:
+                        fh.write("\n")
+            with open(self.path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            self.done[str(key)] = rec
+
+
+def _run_pool(items: list, work, concurrency: int) -> None:
+    """有界并发执行 work(item)（spec §2.1）。work 内自行完成 cost 记账与
+    progress 落盘；抛错的任务不落盘。待全部任务完成后抛**提交序最早**的
+    异常——已完成项均已落盘，重跑只补失败任务（spec §2.3 失败语义）。
+    concurrency=1 也走本函数（ThreadPoolExecutor(max_workers=1) 串行），
+    语义与并发档完全一致。中断（如 Ctrl+C）取消排队任务尽快退出，在途
+    任务跑完落盘由断点续跑兜底。"""
+    if not items:
+        return
+    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+        futures = [pool.submit(work, it) for it in items]
+        first_exc: Exception | None = None
+        try:
+            for fut in futures:                 # 提交序收异常；result 结果已缓存
+                try:
+                    fut.result()
+                except Exception as exc:
+                    if first_exc is None:
+                        first_exc = exc
+        except BaseException:
+            # Ctrl+C 等中断：取消排队未启任务尽快让位（在途 ≤concurrency
+            # 个照常跑完并落盘——断点续跑兜底），不等全队列排空
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        if first_exc is not None:
+            raise first_exc
+
+
+def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1,
+               concurrency: int = 1) -> Path:
+    """审计抽样表逐行填充：枚举校验 + 非法重试一次（仍非法留空计数）。
+    行级有界并发 + 断点续跑（spec 2026-11-21 §2.1/§2.3）：断点文件
+    <layer>.progress.jsonl 恒开（与并发无关）；结果按提交序回收，产物
+    行序与串行一致（§2.2）。
+    续跑前提：sheet 行序未变（键为层内行号；审计表 seed 生成入库）。"""
     sheet_csv = Path(sheet_csv)
     out_csv = Path(out_csv)
     out_csv.parent.mkdir(parents=True, exist_ok=True)
@@ -135,27 +222,37 @@ def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1) -> Path
         rows = list(dr)
     new_cols = [f for f in enums if f not in sheet_cols]
 
-    invalid_total = 0
-    out_rows: list[dict] = []
-    for row in rows:
+    progress = _ProgressLog(out_csv.parent / f"{out_csv.stem}.progress.jsonl")
+    cost_path = out_csv.parent / "cost.jsonl"
+
+    def work(i: int) -> None:
         prompt = (template.replace("{LAYER}", layer)
                   .replace("{FIELDS}", fields_desc)
-                  .replace("{ROW_JSON}", json.dumps(row, ensure_ascii=False)))
+                  .replace("{ROW_JSON}", json.dumps(rows[i], ensure_ascii=False)))
         valid, problems, usage, elapsed = _chat_until_ok(
             client, prompt, check, retries)
-        if problems:
-            invalid_total += len(problems)
-        _cost(client, usage, out_csv.parent / "cost.jsonl", stage="fill_audit",
-              seconds=elapsed)
+        _cost(client, usage, cost_path, stage="fill_audit", seconds=elapsed)
+        progress.record(str(i), valid, problems, usage, elapsed)
+
+    pending = [i for i in range(len(rows)) if str(i) not in progress.done]
+    _run_pool(pending, work, concurrency)
+
+    invalid_total = 0
+    out_rows: list[dict] = []
+    for i, row in enumerate(rows):
+        rec = progress.done[str(i)]
+        if rec["problems"]:
+            invalid_total += len(rec["problems"])
         out = dict(row)
-        out.update(valid or {})               # 缺席/非法字段保持原值（新列即空）
+        out.update(rec["accepted"] or {})       # 缺席/非法字段保持原值（新列即空）
         out_rows.append(out)
 
     with open(out_csv, "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=sheet_cols + new_cols)
         w.writeheader()
         w.writerows(out_rows)
-    print(f"fill_audit[{layer}]: {len(out_rows)} 行，"
+    print(f"fill_audit[{layer}]: {len(out_rows)} 行（并发 {concurrency}，"
+          f"断点跳过 {len(rows) - len(pending)} 行），"
           f"重试用尽后仍非法字段 {invalid_total} 个")
     return out_csv
 
@@ -209,8 +306,13 @@ def make_extract_check(pred_table):
     return check
 
 
-def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
-    """原文窗口逐段穷尽抽取 → 两份钉死列名的 CSV（diff.diff_windows 消费）。"""
+def extract_windows(windows_csv, client, out_dir, retries: int = 1,
+                    concurrency: int = 1) -> Path:
+    """原文窗口逐段穷尽抽取 → 两份钉死列名的 CSV（diff.diff_windows 消费）。
+    段级有界并发 + 断点续跑（spec 2026-11-21 §2.1/§2.3，断点 _progress.jsonl
+    恒开）；段级 JSON 解析重试用尽**先记账再抛**、池排空后抛出（§2.4/§2.5），
+    重跑只补失败段。
+    续跑前提：segment_id 唯一且窗口文本未变（键=segment_id；windows 由 cli_synth 生成、_meta.json 的 texts_sha256 冻结内容）。"""
     windows_csv = Path(windows_csv)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -219,23 +321,34 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
     preds_line = _predicates_line()
     pred_table = load_predicate_table(CONFIGS / "predicates.json")
     check = make_extract_check(pred_table)
+    progress = _ProgressLog(out_dir / "_progress.jsonl")
 
     with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
         windows = list(csv.DictReader(fh))
+
+    def work(seg: dict) -> None:
+        prompt = (template.replace("{TEXT}", seg["text"])
+                  .replace("{TYPES}", types_line)
+                  .replace("{PREDS}", preds_line))
+        obj, problems, usage, elapsed = _chat_until_ok(
+            client, prompt, check, retries)
+        # 记账先于抛错：末次尝试已计费，漏记即少报（spec §2.4）
+        _cost(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
+              seconds=elapsed)
+        if problems is not None and obj is None:   # 解析失败重试用尽：该段中止
+            raise ValueError(f"段 {seg['segment_id']} JSON 解析重试用尽：{problems}")
+        progress.record(str(seg["segment_id"]), obj, problems, usage, elapsed)
+
+    pending = [w for w in windows
+               if str(w["segment_id"]) not in progress.done]
+    _run_pool(pending, work, concurrency)
 
     bufs: dict[str, list[dict]] = {k: [] for k in EXTRACT_COLUMNS}
     span_out_of_range = 0
     invalid_counts = {"type": 0, "pronoun": 0, "subj": 0, "obj": 0,
                       "pred": 0, "pred_free": 0}
     for row in windows:
-        obj, problems, usage, elapsed = _chat_until_ok(
-            client, template.replace("{TEXT}", row["text"])
-            .replace("{TYPES}", types_line)
-            .replace("{PREDS}", preds_line), check, retries)
-        if problems is not None and obj is None:   # 解析失败重试用尽：该段中止
-            raise ValueError(f"段 {row['segment_id']} JSON 解析重试用尽：{problems}")
-        _cost(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
-              seconds=elapsed)
+        obj = progress.done[str(row["segment_id"])]["accepted"]
         n_lines = len(row["text"].splitlines())
         groups = {str(m.get("entity_group")) for m in obj.get("mentions") or []}
         for m in obj.get("mentions") or []:
@@ -288,6 +401,8 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1) -> Path:
         {"segments": len(windows), "span_out_of_range": span_out_of_range,
          "invalid": invalid_counts},
         ensure_ascii=False), encoding="utf-8")
-    print(f"extract_windows: {len(windows)} 段，span 越界 {span_out_of_range} 处，"
+    print(f"extract_windows: {len(windows)} 段（并发 {concurrency}，"
+          f"断点跳过 {len(windows) - len(pending)} 段），"
+          f"span 越界 {span_out_of_range} 处，"
           f"重试后仍非法 {sum(invalid_counts.values())} 处 {invalid_counts}")
     return out_dir

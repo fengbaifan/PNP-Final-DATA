@@ -157,3 +157,27 @@ def test_diff_requires_two_roles(tmp_path):
     with pytest.raises(SystemExit):
         cli_synth.main(["diff", "--drafts", str(tmp_path), "--roles", "a",
                         "--chapters", "7", "--out", str(tmp_path)])
+
+
+def test_preannotate_concurrency_plumbing(tmp_path, monkeypatch):
+    """--concurrency 传到 fill_audit/extract_windows；缺省 5（spec §2.1，
+    2026-11-21 用户由 1 改定）。"""
+    import experiments.expkit.synth.preannotate as pa
+    from experiments.expkit.runtime import llm
+    from experiments.expkit.synth import cli_synth
+    seen = {}
+    monkeypatch.setattr(llm, "load_models", lambda p: {})
+    monkeypatch.setattr(llm, "client_for_role", lambda models, role: object())
+    monkeypatch.setattr(pa, "fill_audit",
+                        lambda src, layer, client, out, retries, concurrency:
+                        seen.setdefault("fill", (retries, concurrency)))
+    monkeypatch.setattr(pa, "extract_windows",
+                        lambda src, client, out, retries, concurrency:
+                        seen.setdefault("extract", (retries, concurrency)))
+    base = ["preannotate", "--audit", str(tmp_path), "--windows", str(tmp_path),
+            "--chapters", "7", "--roles", "draft_b", "--out", str(tmp_path / "o")]
+    cli_synth.main(base + ["--concurrency", "4"])
+    assert seen == {"fill": (1, 4), "extract": (1, 4)}
+    seen.clear()
+    cli_synth.main(base)                        # 缺省
+    assert seen == {"fill": (1, 5), "extract": (1, 5)}

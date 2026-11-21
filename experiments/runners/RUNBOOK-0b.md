@@ -72,7 +72,9 @@ python -m experiments.expkit.synth.cli_synth windows \
 #    ¥/1M in/out=8/28，货币口径同全表 CNY）
 python -m experiments.expkit.synth.cli_synth preannotate \
     --audit experiments/data/audit --windows experiments/data/drafting/windows \
-    --chapters 7,15 --out experiments/data/drafting/drafts
+    --chapters 7,15 --out experiments/data/drafting/drafts --concurrency 8
+#    并发 --concurrency 由探针定（初判 8）：先跑 .work/probe_draft_b_concurrency.py
+#    实测吞吐/错误率后回填此值；断点 progress.jsonl 恒开，与并发无关
 #    自查：experiments/data/drafting/drafts/{draft_a,draft_b}/ 各有五层 .csv 与
 #    windows-ch*/ 两份抽取 CSV（mentions/statements）；cost.jsonl 的
 #    system=synth；invalid 计数与 span 越界计数在控制台与 _meta.json
@@ -99,6 +101,13 @@ python -m experiments.expkit.synth.cli_synth calibration \
 #    自查：calibration-set.jsonl 约 50 行、human_verdict.score 全为 null；
 #    calibration-meta.json 记 requested/actual（不足如实缩）
 ```
+
+断点续跑（2026-11-21 并行化起）：preannotate 中断后**重跑同一条命令即续**
+——各输出单位旁 progress.jsonl 记录已完成行/段，重跑只补未完成项。这不
+算重跑、不换 run_id；产物齐了才进入"只冻结一次"的冻结语义。前提：审计
+表与窗口输入未变（键为行号/segment_id，两者均 seed/哈希冻结入库）。注
+意：解析重试用尽的段重跑会重新计费该段调用（首次尝试的费用已如实入
+cost.jsonl 台账，重复支出可审计）。
 
 审计抽样表输入（experiments/data/audit/ 五层 entities…fields .csv，共 1,250 行）已按
 seed 20261030 生成入库，0b 直接使用；如需重建：

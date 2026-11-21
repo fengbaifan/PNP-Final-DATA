@@ -7,7 +7,8 @@
     # 2) 双模型独立预标注（调模型；每行/每段一次调用）
     python -m experiments.expkit.synth.cli_synth preannotate \
         --audit experiments/data/audit --windows experiments/data/drafting/windows \
-        --chapters 7,15 --out experiments/data/drafting/drafts
+        --chapters 7,15 --out experiments/data/drafting/drafts --concurrency 8
+    #    并发默认 5；全量运行传探针值（初判 8）
     # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*)（离线）
     python -m experiments.expkit.synth.cli_synth diff \
         --drafts experiments/data/drafting/drafts --chapters 7,15 --out experiments/data/drafting/synth
@@ -60,6 +61,8 @@ def cmd_windows(args) -> None:
 
 def cmd_preannotate(args) -> None:
     from experiments.expkit.runtime.llm import client_for_role, load_models
+    if args.concurrency < 1:
+        raise SystemExit("--concurrency 须 ≥ 1")
     models = load_models(args.models)
     for role in [r.strip() for r in args.roles.split(",") if r.strip()]:
         client = client_for_role(models, role)
@@ -67,11 +70,14 @@ def cmd_preannotate(args) -> None:
         for layer in AUDIT_LAYERS:
             src = Path(args.audit) / f"{layer}.csv"
             preannotate.fill_audit(src, layer, client,
-                                   role_dir / f"{layer}.csv", retries=args.retries)
+                                   role_dir / f"{layer}.csv",
+                                   retries=args.retries,
+                                   concurrency=args.concurrency)
         for ch in _chapters(args.chapters):
             src = Path(args.windows) / f"windows-ch{ch}.csv"
             preannotate.extract_windows(src, client, role_dir / f"windows-ch{ch}",
-                                        retries=args.retries)
+                                        retries=args.retries,
+                                        concurrency=args.concurrency)
         print(f"OK {role_dir}/（审计抽样表五层 + 各章穷尽抽取；"
               f"cost.jsonl 在本目录与各章子目录，system=synth）")
 
@@ -139,6 +145,10 @@ def main(argv=None) -> None:
     p.add_argument("--chapters", required=True)
     p.add_argument("--out", required=True, help="草稿输出根（experiments/data/drafting/drafts）")
     p.add_argument("--retries", type=int, default=1)
+    p.add_argument("--concurrency", type=int, default=5,
+                   help="行/段级有界并发（默认 5，2026-11-21 用户定；断点 "
+                        "progress.jsonl 恒开，不受此参数影响；全量值由探针定，"
+                        "见 RUNBOOK-0b §2）")
     p.set_defaults(fn=cmd_preannotate)
 
     p = sub.add_parser("diff", help="比对两份草稿（离线）")

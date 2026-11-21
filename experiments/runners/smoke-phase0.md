@@ -92,6 +92,8 @@ monkeypatch 探不出的真实环境契约。
 3. **重试行的成本行只记末次 usage**：`_chat_until_ok` 无论重试成败只返回
    末次调用的 tokens（秒数已累计、tokens 未累计），首调 tokens 不入
    cost.jsonl——两侧通病，draft_b 重试率高时 0b 台账系统性低估。
-   修复约 3 行（逐次累加 usage），待与发现 2 一并裁决。
+   修复约 3 行（逐次累加 usage），待与发现 2 一并裁决。（2026-11-21 注：
+   已随并行化落地修复——usage 跨尝试累加，见 preannotate.py
+   _chat_until_ok。）
 
 数字仅为装置验证，不进论文。

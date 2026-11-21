@@ -144,7 +144,10 @@ class _ProgressLog:
         self.path = Path(path)
         self.done: dict[str, dict] = {}
         if self.path.exists():
-            with open(self.path, encoding="utf-8") as fh:
+            # errors="replace"：崩溃截断在多字节字符中间的尾行不得让载入
+            # 本身抛 UnicodeDecodeError（替换符使其 JSON 不可解析、落入
+            # 下面的 continue；与 json.JSONDecodeError 是兄弟异常类）
+            with open(self.path, encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     try:
                         rec = json.loads(line)
@@ -158,10 +161,21 @@ class _ProgressLog:
         rec = {"key": str(key), "accepted": accepted, "problems": problems,
                "usage": usage, "seconds": round(seconds, 3)}
         with self._lock:
+            # 崩溃残留的半行末尾无换行：先补一个隔断换行，否则新记录与其
+            # 粘连成一行、重载时随坏行一并丢失（载入侧只忽略坏行救不回）
+            if self.path.exists() and self.path.stat().st_size:
+                with open(self.path, "rb") as fh:
+                    fh.seek(-1, 2)
+                    tail_is_newline = fh.read(1) == b"\n"
+                if not tail_is_newline:
+                    with open(self.path, "a", encoding="utf-8") as fh:
+                        fh.write("\n")
             with open(self.path, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             self.done[str(key)] = rec
 ```
+
+（执行修正记录：①计划原稿的 record 未处理崩溃半行末尾无换行的情形——后续追加会与坏行粘连、新记录随坏行一并丢失；执行中发现并补隔断换行。②载入器 strict UTF-8 会在"截断于多字节字符中间"的尾行上抛 UnicodeDecodeError、卡死恢复路径本身——质量审查发现后改 errors="replace"。二者均属 spec §2.3"容忍崩溃半行"的完整体现，测试各补对应场景。）
 
 - [ ] **Step 4: 跑测试确认通过**
 
@@ -186,17 +200,23 @@ git commit -m "_ProgressLog 任务级断点日志：追加落盘、载入跳过�
 ```python
 class ThreadedFakeClient:
     """按提示词内容选答复的假客户端：并发下答复与行绑定（不依赖出队顺
-    序）；sleep 随提示词长度变化制造乱序完成。cost_row 如实回显 usage。"""
+    序）；sleep 随行/段号反向变化——早提交的行睡得最久、最后完成，乱序
+    完成是构造出的刺激而非调度抖动；done_ids 记录完成序（无 id 记 0）。
+    cost_row 如实回显 usage。"""
 
     def __init__(self, reply_for, fail_substrings=()):
         self.reply_for = reply_for
         self.fail_substrings = tuple(fail_substrings)
         self.calls = []
+        self.done_ids = []
 
     def chat(self, messages, temperature=0.0, max_tokens=None):
         prompt = messages[-1]["content"]
         self.calls.append(prompt)
-        time.sleep(0.002 * (len(prompt) % 7))
+        m = _ROW_ID_RE.search(prompt) or _SEG_ID_RE.search(prompt)
+        idx = int(m.group(1)) if m else len(prompt) % 7
+        time.sleep(0.002 * max(1, 7 - idx))     # 行号小→睡得久：早行后完成
+        self.done_ids.append(int(m.group(1)) if m else 0)
         for sub in self.fail_substrings:
             if sub in prompt:
                 raise RuntimeError(f"boom: {sub}")
@@ -208,6 +228,7 @@ class ThreadedFakeClient:
 
 
 _ROW_ID_RE = re.compile(r'"relation_id": "r(\d+)"')
+_SEG_ID_RE = re.compile(r"segment (\d+)")
 _VERDICTS = ("accept", "fix", "reject")        # configs/preannotate.json relations.verdict
 _DIRS = ("", "->")                              # relations.corrected_direction 合法值
 
@@ -241,6 +262,7 @@ def test_fill_audit_parallel_equals_serial(tmp_path):
                   concurrency=4)
     assert (tmp_path / "ser" / "relations.csv").read_bytes() \
         == (tmp_path / "par" / "relations.csv").read_bytes()
+    assert c2.done_ids != sorted(c2.done_ids)   # 乱序完成是构造出的刺激
     assert len(c1.calls) == len(c2.calls) == 6
     prog = [json.loads(l) for l in
             open(tmp_path / "par" / "relations.progress.jsonl", encoding="utf-8")]
@@ -277,6 +299,15 @@ def test_cost_jsonl_no_interleave_under_threads(tmp_path):
     assert len(lines) == 8
     for line in lines:
         json.loads(line)
+
+
+def test_chat_until_ok_exhausted_exit_accumulates_usage():
+    """重试耗尽出口同样累加 usage（Task 1 质量审查建议补的保险）。"""
+    c = FakeClient(["不是JSON", "还是不是"])
+    accepted, problems, usage, _ = pa._chat_until_ok(
+        c, "p", lambda o: ([], o), retries=1)
+    assert accepted is None and problems is not None
+    assert usage == {"prompt_tokens": 2, "completion_tokens": 2}
 ```
 
 - [ ] **Step 2: 跑测试确认失败**
@@ -312,18 +343,25 @@ def _run_pool(items: list, work, concurrency: int) -> None:
     progress 落盘；抛错的任务不落盘。待全部任务完成后抛**提交序最早**的
     异常——已完成项均已落盘，重跑只补失败任务（spec §2.3 失败语义）。
     concurrency=1 也走本函数（ThreadPoolExecutor(max_workers=1) 串行），
-    语义与并发档完全一致。"""
+    语义与并发档完全一致。中断（如 Ctrl+C）取消排队任务尽快退出，在途
+    任务跑完落盘由断点续跑兜底。"""
     if not items:
         return
     with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
         futures = [pool.submit(work, it) for it in items]
         first_exc: Exception | None = None
-        for fut in futures:                     # 提交序收异常；result 结果已缓存
-            try:
-                fut.result()
-            except Exception as exc:
-                if first_exc is None:
-                    first_exc = exc
+        try:
+            for fut in futures:                 # 提交序收异常；result 结果已缓存
+                try:
+                    fut.result()
+                except Exception as exc:
+                    if first_exc is None:
+                        first_exc = exc
+        except BaseException:
+            # Ctrl+C 等中断：取消排队未启任务尽快让位（在途 ≤concurrency
+            # 个照常跑完并落盘——断点续跑兜底），不等全队列排空
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
         if first_exc is not None:
             raise first_exc
 ```
@@ -338,7 +376,8 @@ def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1,
     """审计抽样表逐行填充：枚举校验 + 非法重试一次（仍非法留空计数）。
     行级有界并发 + 断点续跑（spec 2026-11-21 §2.1/§2.3）：断点文件
     <layer>.progress.jsonl 恒开（与并发无关）；结果按提交序回收，产物
-    行序与串行一致（§2.2）。"""
+    行序与串行一致（§2.2）。续跑前提：sheet 行序未变（键为层内行号；
+    审计表 seed 生成入库）。"""
     sheet_csv = Path(sheet_csv)
     out_csv = Path(out_csv)
     out_csv.parent.mkdir(parents=True, exist_ok=True)
@@ -603,7 +642,8 @@ git commit -m "extract_windows 段级并发+断点：解析耗尽先记账再抛
 
 **Files:**
 - Modify: `experiments/expkit/synth/cli_synth.py`（`cmd_preannotate` 约 61–76 行、`preannotate` 子解析器约 134–142 行、模块 docstring 命令示例）
-- Modify: `experiments/expkit/synth/preannotate.py`（模块 docstring 补一段）
+- Modify: `experiments/expkit/synth/preannotate.py`（模块 docstring 补一段；extract_windows docstring 补续跑前提句——Task 4 质量审查批改）
+- Modify: `tests/test_exp_preannotate.py`（Task 4 质量审查批改两处，见 Step 1b）
 - Test: `tests/test_exp_cli_synth.py`
 
 - [ ] **Step 1: 写失败测试**（追加到 `tests/test_exp_cli_synth.py`，import 风格随该文件现状）
@@ -631,6 +671,14 @@ def test_preannotate_concurrency_plumbing(tmp_path, monkeypatch):
     cli_synth.main(base)                        # 缺省
     assert seen == {"fill": (1, 1), "extract": (1, 1)}
 ```
+
+- [ ] **Step 1b: Task 4 质量审查批改**（tests/test_exp_preannotate.py 两处 + preannotate.py 一处）：
+
+(a) `test_extract_windows_parallel_equals_serial` 增乱序自证断言（与 fill_audit 测试同款）：并发档改用具名客户端 `c_par = ThreadedFakeClient(_extract_reply)`，比对前加 `assert c_par.done_ids != sorted(c_par.done_ids)`；串行档照旧。
+
+(b) `test_extract_windows_resume_after_crash` 末尾补"续跑 ≡ 一次跑通"字节比对：另起 `tmp_path / "fresh"` 目录用新客户端完整跑一遍，断言 out 与 fresh 的 mentions.csv / statements.csv / _meta.json 三产物逐字节一致。
+
+(c) `extract_windows` docstring 末补一句：`续跑前提：segment_id 唯一且窗口文本未变（键=segment_id；windows 由 cli_synth 生成、_meta.json 的 texts_sha256 冻结内容）。`
 
 - [ ] **Step 2: 跑测试确认失败**
 
