@@ -111,7 +111,7 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
     密钥 .env 自动装载 @ea2777bd。
   - frameworks.json：graphrag 3.3.0（官方 CLI 路线）、lightrag-hku 1.5.7（库调用路线）。
   - predicates.json v11：98 谓词（relation-domain-range.yml 派生，方向五态）。
-  - 运行器参数：B1 chunk_chars=3000（纯字符窗）；B2 产物边界=finalize_graph
+  - 运行器参数：B1 chunk_chars=10000（纯字符窗；2026-11-21 用户裁决由 3000 调大——3000 窗 r1 实测单轮 ¥14.75≈44×B0，后经诊断修正归因为思考 tokens 计费占 ~95%、B0–B3 角色随裁统一 thinking=disabled，该轮封存为 runs/B1/_pilot-3000chars-20261121 不入正式产物，详见 spec §13 当日两行决策记录）；B2 产物边界=finalize_graph
     （受控容忍社区报告失败，@ea2777bd）；B0–B3 CLI 入口统一 inputs-manifest 预检。
 - QA/裁判装置快照（计划 3 冻结，2026-11-06）：
   - deepeval==4.3.3 钉死（judge extra）；JudgeLLM 适配 `.generate(prompt,

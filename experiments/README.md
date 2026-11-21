@@ -126,7 +126,7 @@ pytest tests/test_exp_*.py -v                       # 装置测试
 
 ```bash
 python -m experiments.runners.b0_naive    --chapter 7 --run-id r1            # 朴素一次成型基线
-python -m experiments.runners.b1_twostage --chapter 7 --run-id r1 [--chunk-chars 3000]
+python -m experiments.runners.b1_twostage --chapter 7 --run-id r1 [--chunk-chars 10000]
 python -m experiments.runners.b2_graphrag --chapter 7 --run-id r1 [--workdir <dir>]
 python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <dir>]
 ```

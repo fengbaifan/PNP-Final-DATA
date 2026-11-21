@@ -113,6 +113,24 @@ def test_b1_qualifiers_not_object_raises(tmp_path):
                         out_root=tmp_path, run_id="r1", predicates=["created_by"])
 
 
+def test_b1_cost_and_raw_flushed_incrementally_before_crash(tmp_path):
+    # 2026-11-21 r2 教训编码：第 43 块空响应击穿整轮时，收尾才写盘的
+    # cost.jsonl 让约 2.5 小时已扣费成本随进程丢失——现要求每次调用后
+    # 成本行立即落盘、原始响应存 raw/，中途抛错（此处 qualifiers 非对象）
+    # 时已完成调用的痕迹必须仍在。
+    bad = json.dumps({"relations": [{"subject": "A", "object": "B",
+                                     "predicate": "created_by", "qualifiers": []}]})
+    fc = SeqClient([_ent(["A"]), bad])
+    with pytest.raises(ValueError, match="qualifiers"):
+        b1_twostage.run(chapter_text="t", chunk_chars=10, client=fc,
+                        out_root=tmp_path, run_id="r1", predicates=["created_by"])
+    cost = [json.loads(x) for x in
+            (tmp_path / "B1" / "r1" / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [c["stage"] for c in cost] == ["entities", "relations"]  # 崩溃前的调用都在
+    raw = sorted(p.name for p in (tmp_path / "B1" / "r1" / "raw").glob("*.txt"))
+    assert raw == ["chunk001-entities.txt", "chunk001-relations.txt"]
+
+
 def test_b1_offlist_predicate_kept(tmp_path):
     # 模型回了 painted_for（表外）——照录不删（宽松/严格评分口径处理）
     fc = SeqClient([_ent(["A", "B"]),
