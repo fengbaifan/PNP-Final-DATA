@@ -82,6 +82,21 @@ def test_chat_retries_exhausted(monkeypatch):
     assert len(t.calls) == 2
 
 
+def test_chat_injects_thinking_when_role_configured(monkeypatch):
+    # 2026-11-21 诊断坐实：deepseek-flash 默认思考计费——completion_tokens 含
+    # reasoning_content（B1 实测 ~95% 输出账单是思考，现行客户端只读 content
+    # 故不可见）。角色配 thinking 字段则注入 {"thinking": {"type": <值>}}；
+    # 缺省不注入，未配置角色行为不变。
+    monkeypatch.setenv("T_KEY", "k")
+    t = FakeTransport([_ok("hi")])
+    c = llm.ChatClient({**CFG, "thinking": "disabled"}, transport=t)
+    c.chat([{"role": "user", "content": "hi"}])
+    assert t.calls[0]["payload"]["thinking"] == {"type": "disabled"}
+    t2 = FakeTransport([_ok("hi")])
+    llm.ChatClient(CFG, transport=t2).chat([{"role": "user", "content": "hi"}])
+    assert "thinking" not in t2.calls[0]["payload"]
+
+
 def test_chat_network_error_then_success(monkeypatch):
     monkeypatch.setenv("T_KEY", "k")
     t = FakeTransport([requests.ConnectionError("x"), _ok("ok")])
