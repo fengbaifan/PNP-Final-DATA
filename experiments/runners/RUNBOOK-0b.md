@@ -65,16 +65,19 @@ python -m experiments.expkit.synth.cli_synth windows \
 #    自查：windows-ch7.csv 20 行、windows-ch15.csv 17 行，
 #    _meta.json 有 texts_sha256
 
-# 2) 双模型预标注（唯一调模型的一步）：逐行填审计抽样表（experiments/data/audit/ 五层
-#    entities…fields .csv，出 LLM 裁决草稿）+ 逐段穷尽抽取原文窗口
-#    （schema v2 两层：mentions + 结构化 statements；独立 relations 层已取消）；
-#    draft_a / draft_b 各跑一遍（draft_b 经 claude -p 通道，计价
-#    ¥/1M in/out=8/28，货币口径同全表 CNY）
+# 2a) 窗口穷尽抽取（金标推进，先跑）：逐段调模型，schema v2 两层（mentions +
+#    结构化 statements；独立 relations 层已取消）；draft_a / draft_b 各跑一遍
+#    （draft_b 经 claude -p 通道，计价 ¥/1M in/out=8/28，货币口径同全表 CNY）
+python -m experiments.expkit.synth.cli_synth extract \
+    --windows experiments/data/drafting/windows --chapters 7,15 \
+    --out experiments/data/drafting/drafts --concurrency 8
+# 2b) 审计抽样表预裁决（E2 轨道，可后补）：逐行填 experiments/data/audit/ 五层
+#    entities…fields .csv 出 LLM 裁决草稿
 python -m experiments.expkit.synth.cli_synth preannotate \
-    --audit experiments/data/audit --windows experiments/data/drafting/windows \
-    --chapters 7,15 --out experiments/data/drafting/drafts --concurrency 8
-#    并发 --concurrency 由探针定（初判 8）：先跑 .work/probe_draft_b_concurrency.py
-#    实测吞吐/错误率后回填此值；断点 progress.jsonl 恒开，与并发无关
+    --audit experiments/data/audit --out experiments/data/drafting/drafts
+#    并发 --concurrency（两命令同参，默认 5）由探针定（初判 8）：先跑
+#    .work/probe_draft_b_concurrency.py 实测吞吐/错误率后回填此值；断点
+#    progress.jsonl 恒开，与并发无关
 #    自查：experiments/data/drafting/drafts/{draft_a,draft_b}/ 各有五层 .csv 与
 #    windows-ch*/ 两份抽取 CSV（mentions/statements）；cost.jsonl 的
 #    system=synth；invalid 计数与 span 越界计数在控制台与 _meta.json
@@ -82,7 +85,8 @@ python -m experiments.expkit.synth.cli_synth preannotate \
 
 # 3) 比对两份草稿：一致项写 merged-*（即合成草稿 v0 分母），分歧项写 disputes-*
 #    （人工细审的优先队列），各层分歧率分别打印；窗口 statements 键 =
-#    组规范化 (subj, pred|free:pred_free, obj)
+#    组规范化 (subj, pred|free:pred_free, obj)；金标推进先行时加
+#    --only windows 只比窗口（审计侧后补后重跑全量）
 python -m experiments.expkit.synth.cli_synth diff \
     --drafts experiments/data/drafting/drafts --chapters 7,15 \
     --out experiments/data/drafting/synth
@@ -102,8 +106,8 @@ python -m experiments.expkit.synth.cli_synth calibration \
 #    calibration-meta.json 记 requested/actual（不足如实缩）
 ```
 
-断点续跑（2026-11-21 并行化起）：preannotate 中断后**重跑同一条命令即续**
-——各输出单位旁 progress.jsonl 记录已完成行/段，重跑只补未完成项。这不
+断点续跑（2026-11-21 并行化起）：extract / preannotate 任一命令中断后
+**重跑同一条命令即续**——各输出单位旁 progress.jsonl 记录已完成行/段，重跑只补未完成项。这不
 算重跑、不换 run_id；产物齐了才进入"只冻结一次"的冻结语义。前提：审计
 表与窗口输入未变（键为行号/segment_id，两者均 seed/哈希冻结入库）。注
 意：解析重试用尽的段重跑会重新计费该段调用（首次尝试的费用已如实入

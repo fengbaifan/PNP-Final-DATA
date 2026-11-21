@@ -1,4 +1,4 @@
-"""cli_synth 四个子命令的编排接线测试（不调真实 API：client 注入 Fake）。"""
+"""cli_synth 各子命令的编排接线测试（不调真实 API：client 注入 Fake）。"""
 import csv
 import json
 import re
@@ -64,13 +64,35 @@ def test_cmd_windows(tmp_path):
     assert json.loads((out / "_meta.json").read_text(encoding="utf-8"))["windows"]["7"]
 
 
-def test_cmd_preannotate(tmp_path, monkeypatch):
+def test_cmd_extract(tmp_path, monkeypatch):
+    """extract 子命令：只做窗口穷尽抽取（金标推进），不碰审计表。"""
     tables, cov = _windows_fixture(tmp_path)
     windows = tmp_path / "windows"
     cli_synth.main(["windows", "--tables", str(tables), "--coverage", str(cov),
                     "--chapters", "7", "--out", str(windows), "--n-segments", "1"])
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"roles": {}}), encoding="utf-8")
+    fake = FakeClient()
+    monkeypatch.setattr("experiments.expkit.runtime.llm.client_for_role",
+                        lambda models, role: fake)
+    drafts = tmp_path / "drafts"
+    cli_synth.main(["extract", "--models", str(models), "--windows", str(windows),
+                    "--chapters", "7", "--out", str(drafts)])
+    for role in ("draft_a", "draft_b"):
+        assert (drafts / role / "windows-ch7" / "mentions.csv").exists()
+        assert (drafts / role / "windows-ch7" / "statements.csv").exists()
+        assert not (drafts / role / "windows-ch7" / "relations.csv").exists()
+        cost = (drafts / role / "windows-ch7" / "cost.jsonl").read_text(encoding="utf-8")
+        assert '"system": "synth"' in cost            # 成本行口径
+        for layer in cli_synth.AUDIT_LAYERS:          # 审计层不产出
+            assert not (drafts / role / f"{layer}.csv").exists()
+    assert fake.n == 2 * 1                            # 2 角色 × 1 段
+
+
+def test_cmd_preannotate(tmp_path, monkeypatch):
+    """preannotate 子命令（收窄后）：只做审计表预裁决（E2 轨道），不碰窗口。"""
     audit = tmp_path / "audit"; audit.mkdir()
-    for layer in cli_synth.AUDIT_LAYERS:            # 每层 1 行、仅键列
+    for layer in cli_synth.AUDIT_LAYERS:              # 每层 1 行、仅键列
         (audit / f"{layer}.csv").write_text(
             f"id,subject_ku_id\n{layer}-1,units/x\n", encoding="utf-8")
     models = tmp_path / "models.json"
@@ -80,17 +102,14 @@ def test_cmd_preannotate(tmp_path, monkeypatch):
                         lambda models, role: fake)
     drafts = tmp_path / "drafts"
     cli_synth.main(["preannotate", "--models", str(models),
-                    "--audit", str(audit), "--windows", str(windows),
-                    "--chapters", "7", "--out", str(drafts)])
+                    "--audit", str(audit), "--out", str(drafts)])
     for role in ("draft_a", "draft_b"):
         for layer in cli_synth.AUDIT_LAYERS:
             assert (drafts / role / f"{layer}.csv").exists()
-        assert (drafts / role / "windows-ch7" / "mentions.csv").exists()
-        assert (drafts / role / "windows-ch7" / "statements.csv").exists()
-        assert not (drafts / role / "windows-ch7" / "relations.csv").exists()
+        assert not (drafts / role / "windows-ch7").exists()   # 窗口抽取不产出
         cost = (drafts / role / "cost.jsonl").read_text(encoding="utf-8")
         assert '"system": "synth"' in cost            # 成本行口径
-    assert fake.n == 2 * (5 + 1)                      # 2 角色 ×（5 层 1 行 + 1 段）
+    assert fake.n == 2 * 5                            # 2 角色 × 5 层各 1 行
 
 
 def test_cmd_derive(tmp_path):
@@ -159,12 +178,32 @@ def test_diff_requires_two_roles(tmp_path):
                         "--chapters", "7", "--out", str(tmp_path)])
 
 
-def test_preannotate_concurrency_plumbing(tmp_path, monkeypatch):
-    """--concurrency 传到 fill_audit/extract_windows；缺省 5（spec §2.1，
-    2026-11-21 用户由 1 改定）。"""
+def test_extract_concurrency_plumbing(tmp_path, monkeypatch):
+    """extract 子命令把 --concurrency 传到 extract_windows；缺省 5。"""
     import experiments.expkit.synth.preannotate as pa
     from experiments.expkit.runtime import llm
+    seen = {}
+    monkeypatch.setattr(llm, "load_models", lambda p: {})
+    monkeypatch.setattr(llm, "client_for_role", lambda models, role: object())
+    monkeypatch.setattr(pa, "fill_audit",
+                        lambda *a, **k: seen.setdefault("fill", k))
+    monkeypatch.setattr(pa, "extract_windows",
+                        lambda src, client, out, retries, concurrency:
+                        seen.setdefault("extract", (retries, concurrency)))
     from experiments.expkit.synth import cli_synth
+    base = ["extract", "--windows", str(tmp_path), "--chapters", "7",
+            "--roles", "draft_b", "--out", str(tmp_path / "o")]
+    cli_synth.main(base + ["--concurrency", "4"])
+    assert seen == {"extract": (1, 4)}           # fill_audit 不被调
+    seen.clear()
+    cli_synth.main(base)                         # 缺省
+    assert seen == {"extract": (1, 5)}
+
+
+def test_preannotate_concurrency_plumbing(tmp_path, monkeypatch):
+    """preannotate（审计表预裁决）把 --concurrency 传到 fill_audit；缺省 5。"""
+    import experiments.expkit.synth.preannotate as pa
+    from experiments.expkit.runtime import llm
     seen = {}
     monkeypatch.setattr(llm, "load_models", lambda p: {})
     monkeypatch.setattr(llm, "client_for_role", lambda models, role: object())
@@ -172,12 +211,30 @@ def test_preannotate_concurrency_plumbing(tmp_path, monkeypatch):
                         lambda src, layer, client, out, retries, concurrency:
                         seen.setdefault("fill", (retries, concurrency)))
     monkeypatch.setattr(pa, "extract_windows",
-                        lambda src, client, out, retries, concurrency:
-                        seen.setdefault("extract", (retries, concurrency)))
-    base = ["preannotate", "--audit", str(tmp_path), "--windows", str(tmp_path),
-            "--chapters", "7", "--roles", "draft_b", "--out", str(tmp_path / "o")]
+                        lambda *a, **k: seen.setdefault("extract", k))
+    from experiments.expkit.synth import cli_synth
+    base = ["preannotate", "--audit", str(tmp_path),
+            "--roles", "draft_b", "--out", str(tmp_path / "o")]
     cli_synth.main(base + ["--concurrency", "4"])
-    assert seen == {"fill": (1, 4), "extract": (1, 4)}
+    assert seen == {"fill": (1, 4)}              # extract_windows 不被调
     seen.clear()
-    cli_synth.main(base)                        # 缺省
-    assert seen == {"fill": (1, 5), "extract": (1, 5)}
+    cli_synth.main(base)                         # 缺省
+    assert seen == {"fill": (1, 5)}
+
+
+def test_diff_only_windows_skips_audit(tmp_path):
+    """diff --only windows 只比对窗口抽取（金标推进先行，审计五层后补）。"""
+    drafts = tmp_path / "drafts"
+    for role in ("a", "b"):
+        w = drafts / role / "windows-ch7"; w.mkdir(parents=True)
+        (w / "mentions.csv").write_text(
+            "segment_id,mention_text,mention_type,entity_group,span\n"
+            "s1,X,person,E1,L1-L1\n", encoding="utf-8")
+        (w / "statements.csv").write_text(
+            "segment_id,text,subj,obj,pred,pred_free,qualifiers,span\n"
+            "s1,X was old,E1,old,unmapped,was old,{},L1-L1\n", encoding="utf-8")
+    out = tmp_path / "synth"
+    cli_synth.main(["diff", "--drafts", str(drafts), "--roles", "a,b",
+                    "--chapters", "7", "--out", str(out), "--only", "windows"])
+    assert (out / "windows-ch7" / "disputes-windows-mentions.csv").exists()
+    assert not (out / "merged-entities.csv").exists()   # 审计层未比

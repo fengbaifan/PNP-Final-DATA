@@ -33,7 +33,7 @@ draft_b 通道的调用量：审计抽样表五层（entities/statements/relatio
 ### 2.1 并发结构
 
 - `ThreadPoolExecutor` 有界并发，任务 = `_chat_until_ok` 一次完整调用（含其内部校验-重试反馈环）。fill_audit 以行、extract_windows 以段为任务单位；五审计层之间、层与各章窗口之间仍串行（cost 按 stage 分账清晰；各层 200–300 行，并发 8 时池尾部空转最坏约 7 个槽位，不为它上复杂度）。
-- `cli_synth preannotate` 增 `--concurrency`，**默认 5**（2026-11-21 用户改定，初版为 1）：产物结构同现状（唯一例外是 §2.4 的有意修正——多次尝试的行，cost 行 tokens 改为累加）；库层 `fill_audit`/`extract_windows` 的函数缺省仍为 1=串行，直接调用（测试/探针）不受默认值影响；断点写盘与并发参数无关、无条件启用。RUNBOOK-0b 全量运行传探针定出的值（初判 8）。
+- CLI 拆分为 **`extract`（窗口穷尽抽取，金标推进）与 `preannotate`（审计表预裁决，E2 轨道）两个子命令**（2026-11-21 用户裁决：两轨道输入/输出/时机/下游消费方均不同——前者喂 diff→derive 金标链，后者喂 E2 审计与校准题集，原单命令捆绑属过度耦合）；`diff` 增 `--only {all,audit,windows}` 联动。两子命令各带 `--concurrency`，**默认 5**（同日用户由 1 改定）：产物结构同现状（唯一例外是 §2.4 的有意修正——多次尝试的行，cost 行 tokens 改为累加）；库层 `fill_audit`/`extract_windows` 的函数缺省仍为 1=串行，直接调用（测试/探针）不受默认值影响；断点写盘与并发参数无关、无条件启用。RUNBOOK-0b 全量运行传探针定出的值（初判 8）。
 - draft_a（单发 API）走同一代码路径自动受益，不破坏"roles 为唯一切换点"的架构。
 
 ### 2.2 输出不变式

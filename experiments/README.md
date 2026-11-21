@@ -238,15 +238,18 @@ E4 稳定性 + 合成草稿 + Phase 0b/0c 装置（计划 4；除 preannotate �
 python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
     --out experiments/data/output/scores/v0/e4 \
     [--groups "repeat/*,crossmodel/*"]   # 四集 Jaccard + 成本波动（稳定≠正确）
-# 草稿审定链四步（RUNBOOK-0b 第 2 步逐条执行；除第 2 步外均离线）：
+# 草稿审定链（RUNBOOK-0b 第 2 步逐条执行；除 2a/2b 外均离线）：
 python -m experiments.expkit.synth.cli_synth windows \
     --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
     --chapters 7,15 --n-segments 20,17 \
     --out experiments/data/drafting/windows   # 1) 抄各章开头连续已复核段原文
                                         #    （第 15 章整章仅 17 个已复核段，取全量）
+python -m experiments.expkit.synth.cli_synth extract \
+    --windows experiments/data/drafting/windows --chapters 7,15 \
+    --out experiments/data/drafting/drafts   # 2a) 双模型各穷尽抽取窗口一遍（金标推进）
 python -m experiments.expkit.synth.cli_synth preannotate \
-    --audit experiments/data/audit --windows experiments/data/drafting/windows \
-    --chapters 7,15 --out experiments/data/drafting/drafts      # 2) 双模型各预标注一遍
+    --audit experiments/data/audit --out experiments/data/drafting/drafts
+                                        # 2b) 审计表预裁决（E2 轨道，可后补）
 python -m experiments.expkit.synth.cli_synth diff \
     --drafts experiments/data/drafting/drafts --chapters 7,15 \
     --out experiments/data/drafting/synth                       # 3) 比对：一致/分歧分堆
@@ -264,10 +267,11 @@ python -m experiments.expkit.gate.phase0 --phase 0b \
 
 - 扰动文本：`expkit/stability/perturb.py`（reflow/headers/footnotes ×v1/v2，确定性、
   语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。
-- 草稿审定链 = AI 先写答案草稿、人工后审定：第 2 步 `preannotate`
-  （`fill_audit` 逐行填审计抽样表的 LLM 裁决草稿 + `extract_windows` 逐段
-  穷尽抽取，唯一调模型的一步）以 draft_a/b 两角色各跑一遍（成本行
-  system="synth"，落 experiments/data/drafting/drafts/<role>/）。两角色
+- 草稿审定链 = AI 先写答案草稿、人工后审定：两条调模型命令以 draft_a/b
+  两角色各跑一遍（成本行 system="synth"，落 experiments/data/drafting/
+  drafts/<role>/）——2a `extract`（`extract_windows` 逐段穷尽抽取，金标
+  推进）、2b `preannotate`（`fill_audit` 逐行填审计抽样表裁决草稿，E2
+  轨道可后补；2026-11-21 拆分，原单命令捆绑属过度耦合）。两角色
   为方法异构（2026-11-21 用户决定）：draft_a 单发 API（deepseek），
   draft_b 经 `expkit/runtime/claude_cli.py` 走本机 claude -p（--bare
   零工具无头 agent，模型 glm-5.3，认证走本机 claude 用户配置；提示词

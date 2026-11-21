@@ -4,23 +4,33 @@
     python -m experiments.expkit.synth.cli_synth windows \
         --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
         --chapters 7,15 --out experiments/data/drafting/windows
-    # 2) 双模型独立预标注（调模型；每行/每段一次调用）
+    # 2a) 窗口穷尽抽取（调模型；每段一次调用；金标推进，先跑）
+    python -m experiments.expkit.synth.cli_synth extract \
+        --windows experiments/data/drafting/windows --chapters 7,15 \
+        --out experiments/data/drafting/drafts
+    # 2b) 审计抽样表预裁决（调模型；每行一次调用；对已建 KB 抽取结果的
+    #     直接审计，E2 轨道，可后补）
     python -m experiments.expkit.synth.cli_synth preannotate \
-        --audit experiments/data/audit --windows experiments/data/drafting/windows \
-        --chapters 7,15 --out experiments/data/drafting/drafts --concurrency 8
-    #    并发默认 5；全量运行传探针值（初判 8）
-    # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*)（离线）
+        --audit experiments/data/audit --out experiments/data/drafting/drafts
+    #    两命令并发默认 5；全量运行传探针值（初判 8）
+    # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*)（离线；
+    #    金标推进先行时 --only windows 只比窗口，审计侧后补后重跑全量）
     python -m experiments.expkit.synth.cli_synth diff \
         --drafts experiments/data/drafting/drafts --chapters 7,15 --out experiments/data/drafting/synth
     # 3b) 关系视图派生（离线；schema v2 起关系金标由此派生，不再独立标注）
     python -m experiments.expkit.synth.cli_synth derive \
         --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
         --out experiments/data/drafting/synth/derived-relations-a-ch7.csv
-    # 4) 生成裁判校准题集 ~50 条（离线）
+    # 4) 生成裁判校准题集 ~50 条（离线；消费审计侧 merged-*，须 2b/3 审计
+    #    轨道跑完才可执行）
     python -m experiments.expkit.synth.cli_synth calibration \
         --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
         --out experiments/data/drafting/synth/calibration-set.jsonl
 
+2026-11-21 用户裁决拆分：原 preannotate 单命令捆绑的窗口穷尽抽取与审计表
+预裁决是两条轨道（输入/输出/时机/下游消费方均不同——前者喂金标链
+diff→derive，后者喂 E2 审计与校准题集），拆为 extract 与 preannotate
+两个子命令，diff 增 --only 联动。
 角色（draft_a/draft_b）读 configs/models.json，为唯一模型切换点。
 审计抽样表（--audit 目录）由 expkit.audit.sheets.build_sheets 预先生成
 （experiments/data/audit/ 已入库，0b 直接用）。
@@ -59,7 +69,26 @@ def cmd_windows(args) -> None:
     print(f"自查：cat {out}/_meta.json（texts_sha256 冻结窗口内容）")
 
 
+def cmd_extract(args) -> None:
+    """窗口穷尽抽取（金标推进）：原文窗口逐段调模型产 mentions/statements。"""
+    from experiments.expkit.runtime.llm import client_for_role, load_models
+    if args.concurrency < 1:
+        raise SystemExit("--concurrency 须 ≥ 1")
+    models = load_models(args.models)
+    for role in [r.strip() for r in args.roles.split(",") if r.strip()]:
+        client = client_for_role(models, role)
+        role_dir = Path(args.out) / role
+        for ch in _chapters(args.chapters):
+            src = Path(args.windows) / f"windows-ch{ch}.csv"
+            preannotate.extract_windows(src, client, role_dir / f"windows-ch{ch}",
+                                        retries=args.retries,
+                                        concurrency=args.concurrency)
+        print(f"OK {role_dir}/（各章穷尽抽取；"
+              f"cost.jsonl 在各章子目录，system=synth）")
+
+
 def cmd_preannotate(args) -> None:
+    """审计抽样表预裁决（E2 轨道）：五层逐行调模型填裁决草稿。"""
     from experiments.expkit.runtime.llm import client_for_role, load_models
     if args.concurrency < 1:
         raise SystemExit("--concurrency 须 ≥ 1")
@@ -69,39 +98,36 @@ def cmd_preannotate(args) -> None:
         role_dir = Path(args.out) / role
         for layer in AUDIT_LAYERS:
             src = Path(args.audit) / f"{layer}.csv"
-            preannotate.fill_audit(src, layer, client,
-                                   role_dir / f"{layer}.csv",
+            preannotate.fill_audit(src, layer, client, role_dir / f"{layer}.csv",
                                    retries=args.retries,
                                    concurrency=args.concurrency)
-        for ch in _chapters(args.chapters):
-            src = Path(args.windows) / f"windows-ch{ch}.csv"
-            preannotate.extract_windows(src, client, role_dir / f"windows-ch{ch}",
-                                        retries=args.retries,
-                                        concurrency=args.concurrency)
-        print(f"OK {role_dir}/（审计抽样表五层 + 各章穷尽抽取；"
-              f"cost.jsonl 在本目录与各章子目录，system=synth）")
+        print(f"OK {role_dir}/（审计抽样表五层；"
+              f"cost.jsonl 在本目录，system=synth）")
 
 
 def cmd_diff(args) -> None:
     roles = [r.strip() for r in args.roles.split(",") if r.strip()]
     if len(roles) != 2:
         raise SystemExit("--roles 须恰好两个角色（a/b 两侧）")
-    layers_cfg = json.loads(Path(args.layers_config).read_text(encoding="utf-8"))["layers"]
-    for layer in AUDIT_LAYERS:
-        key = layers_cfg[layer]["id"]
-        res = diff.diff_audit(Path(args.drafts) / roles[0] / f"{layer}.csv",
-                              Path(args.drafts) / roles[1] / f"{layer}.csv",
-                              key=key, fields=preannotate.diff_fields(layer),
-                              layer=layer, out_dir=args.out)
-        print(f"{layer}: agreed={res['agreed']} disputed={res['disputed']} "
-              f"rate={res['disagreement_rate']}")
-    for ch in _chapters(args.chapters):
-        res = diff.diff_windows(Path(args.drafts) / roles[0] / f"windows-ch{ch}",
-                                Path(args.drafts) / roles[1] / f"windows-ch{ch}",
-                                Path(args.out) / f"windows-ch{ch}")
-        for layer, m in res.items():
-            print(f"windows-ch{ch}/{layer}: agreed={m['agreed']} "
-                  f"only_a={m['only_a']} only_b={m['only_b']}")
+    if args.only in ("all", "audit"):
+        layers_cfg = json.loads(
+            Path(args.layers_config).read_text(encoding="utf-8"))["layers"]
+        for layer in AUDIT_LAYERS:
+            key = layers_cfg[layer]["id"]
+            res = diff.diff_audit(Path(args.drafts) / roles[0] / f"{layer}.csv",
+                                  Path(args.drafts) / roles[1] / f"{layer}.csv",
+                                  key=key, fields=preannotate.diff_fields(layer),
+                                  layer=layer, out_dir=args.out)
+            print(f"{layer}: agreed={res['agreed']} disputed={res['disputed']} "
+                  f"rate={res['disagreement_rate']}")
+    if args.only in ("all", "windows"):
+        for ch in _chapters(args.chapters):
+            res = diff.diff_windows(Path(args.drafts) / roles[0] / f"windows-ch{ch}",
+                                    Path(args.drafts) / roles[1] / f"windows-ch{ch}",
+                                    Path(args.out) / f"windows-ch{ch}")
+            for layer, m in res.items():
+                print(f"windows-ch{ch}/{layer}: agreed={m['agreed']} "
+                      f"only_a={m['only_a']} only_b={m['only_b']}")
     print(f"自查：{args.out}/merged-*.csv（一致项=合成草稿 v0 分母）、"
           f"disputes-*.csv（分歧优先队列，1a 人工先看）")
 
@@ -124,8 +150,8 @@ def cmd_calibration(args) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog="python -m experiments.expkit.synth.cli_synth",
-        description="草稿审定链：windows 原文窗口 → preannotate 双模型预标注 "
-                    "→ diff 比对 → calibration 校准题集")
+        description="草稿审定链：windows 原文窗口 → extract 窗口穷尽抽取 / "
+                    "preannotate 审计表预裁决 → diff 比对 → calibration 校准题集")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("windows", help="生成各章原文窗口 CSV（离线）")
@@ -137,16 +163,29 @@ def main(argv=None) -> None:
                    help="每章段数：单值或与 --chapters 等长的逗号列表（默认 20）")
     p.set_defaults(fn=cmd_windows)
 
-    p = sub.add_parser("preannotate", help="双模型独立预标注（调模型）")
+    p = sub.add_parser("extract",
+                       help="窗口穷尽抽取（调模型；金标推进，两角色各跑一遍）")
     p.add_argument("--models", default=DEFAULT_MODELS)
     p.add_argument("--roles", default="draft_a,draft_b")
-    p.add_argument("--audit", required=True, help="审计抽样表目录（experiments/data/audit/）")
     p.add_argument("--windows", required=True, help="原文窗口目录（experiments/data/drafting/windows）")
     p.add_argument("--chapters", required=True)
     p.add_argument("--out", required=True, help="草稿输出根（experiments/data/drafting/drafts）")
     p.add_argument("--retries", type=int, default=1)
     p.add_argument("--concurrency", type=int, default=5,
-                   help="行/段级有界并发（默认 5，2026-11-21 用户定；断点 "
+                   help="段级有界并发（默认 5，2026-11-21 用户定；断点 "
+                        "progress.jsonl 恒开，不受此参数影响；全量值由探针定，"
+                        "见 RUNBOOK-0b §2）")
+    p.set_defaults(fn=cmd_extract)
+
+    p = sub.add_parser("preannotate",
+                       help="审计抽样表预裁决（调模型；对已建 KB 抽取结果的直接审计，E2 轨道）")
+    p.add_argument("--models", default=DEFAULT_MODELS)
+    p.add_argument("--roles", default="draft_a,draft_b")
+    p.add_argument("--audit", required=True, help="审计抽样表目录（experiments/data/audit/）")
+    p.add_argument("--out", required=True, help="草稿输出根（experiments/data/drafting/drafts）")
+    p.add_argument("--retries", type=int, default=1)
+    p.add_argument("--concurrency", type=int, default=5,
+                   help="行级有界并发（默认 5，2026-11-21 用户定；断点 "
                         "progress.jsonl 恒开，不受此参数影响；全量值由探针定，"
                         "见 RUNBOOK-0b §2）")
     p.set_defaults(fn=cmd_preannotate)
@@ -157,6 +196,9 @@ def main(argv=None) -> None:
     p.add_argument("--chapters", required=True)
     p.add_argument("--out", required=True, help="比对结果目录（experiments/data/drafting/synth）")
     p.add_argument("--layers-config", default=DEFAULT_LAYERS)
+    p.add_argument("--only", choices=("all", "audit", "windows"), default="all",
+                   help="all=五层审计+窗口都比（0b 全量口径）；windows=只比窗口"
+                        "抽取（金标推进先行，审计侧后补后重跑全量）；audit=只比五层")
     p.set_defaults(fn=cmd_diff)
 
     p = sub.add_parser("derive", help="从窗口 statements 派生关系视图（离线，schema v2）")
