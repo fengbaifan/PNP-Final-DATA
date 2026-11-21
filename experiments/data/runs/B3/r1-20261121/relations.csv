@@ -1,0 +1,1592 @@
+relation_id,subject_id,object_id,predicate,direction,origin
+G. B. Ricciardi-Salvator Rosa,G. B. Ricciardi,Salvator Rosa,"correspondence,friendship",->,framework
+Rome-Salvator Rosa,Rome,Salvator Rosa,"complaint,patronage",->,framework
+Europe-Salvator Rosa,Europe,Salvator Rosa,"commissions,patronage",->,framework
+Landscape with Apollo-Salvator Rosa,Landscape with Apollo,Salvator Rosa,"authorship,painting",->,framework
+Mazarin-Salvator Rosa,Mazarin,Salvator Rosa,"acquisition,art collection",->,framework
+Paris-Salvator Rosa,Paris,Salvator Rosa,refused invitation,->,framework
+Battle-Salvator Rosa,Battle,Salvator Rosa,"created by,painting",->,framework
+Louis XIV-Salvator Rosa,Louis XIV,Salvator Rosa,"changed attitude,rejection of painting",->,framework
+Italian Art-Salvator Rosa,Italian Art,Salvator Rosa,works sought by French collectors,->,framework
+Carlo De Rossi-Salvator Rosa,Carlo De Rossi,Salvator Rosa,friendship,->,framework
+James Altham-Salvator Rosa,James Altham,Salvator Rosa,"hermit,painting,portrait",->,framework
+Europe-Foreign Intervention,Europe,Foreign Intervention,"intervention,outside Italy,patronage",->,framework
+Europe-Papal Patronage,Europe,Papal Patronage,patronage transfer,->,framework
+Europe-Italy,Europe,Italy,"commissions,foreign clients",->,framework
+Europe-Girolamo Forabosco,Europe,Girolamo Forabosco,"patronage,reputation",->,framework
+Europe-Italian Art,Europe,Italian Art,"acceptance,predominance",->,framework
+Europe-Mazarin,Europe,Mazarin,"social circles,social rank",->,framework
+Europe-Popes,Europe,Popes,"Italianisation,cultural influence",->,framework
+Europe-Prince Eugene of Savoy,Europe,Prince Eugene of Savoy,"influence,patronage",->,framework
+Don Antonio Ruffo-Girolamo Forabosco,Don Antonio Ruffo,Girolamo Forabosco,"commission,payment,snub",->,framework
+Don Antonio Ruffo-Messina,Don Antonio Ruffo,Messina,"commission,location",->,framework
+Germany-Italy,Germany,Italy,"artistic export,commissions,foreign clients,patronage",->,framework
+Germany-Thirty Years War,Germany,Thirty Years War,"peace,recovery",->,framework
+Germany-Italian Art,Germany,Italian Art,new demand,->,framework
+Carlone-Germany,Carlone,Germany,"family of artists,migration",->,framework
+Germany-Gregorio Lazzarini,Germany,Gregorio Lazzarini,"export,patronage",->,framework
+Carlo Cignani-Germany,Carlo Cignani,Germany,"export,patronage",->,framework
+Germany-Schulenburg Collection,Germany,Schulenburg Collection,"Germany,collection,transfer",->,framework
+G. M. Crespi-Prince of Liechtenstein,G. M. Crespi,Prince of Liechtenstein,"conditions,correspondence,patronage",->,framework
+G. M. Crespi-Vienna,G. M. Crespi,Vienna,"palace decoration,travel conditions",->,framework
+Prince of Liechtenstein-Vienna,Prince of Liechtenstein,Vienna,"invitation,palace decoration",->,framework
+Marcantonio Franceschini-Prince of Liechtenstein,Marcantonio Franceschini,Prince of Liechtenstein,"commission,correspondence",->,framework
+Liechtenstein Family-Prince of Liechtenstein,Liechtenstein Family,Prince of Liechtenstein,"membership,prince",->,framework
+Barberini-Rome,Barberini,Rome,"downfall,memorial,patronage,prestige",->,framework
+Barberini-Popes,Barberini,Popes,patronage competition,->,framework
+Barberini-Cardinal Richelieu,Barberini,Cardinal Richelieu,"emulation,envy",->,framework
+Barberini-Bernini,Barberini,Bernini,"allowed,authorization,commission,portrait commission",->,framework
+Barberini-Charles I,Barberini,Charles I,"authorization,influence",->,framework
+François I-Painting Collections,François I,Painting Collections,"acquisition,painting collection",->,framework
+Charles V-Painting Collections,Charles V,Painting Collections,"acquisition,painting collection",->,framework
+Painting Collections-Philip II,Painting Collections,Philip II,"acquisition,painting collection",->,framework
+High Renaissance-Titian,High Renaissance,Titian,"creative period,death",->,framework
+Raphael-Titian,Raphael,Titian,"artistic reputation,reverence",->,framework
+Count Of Monterey-Titian,Count Of Monterey,Titian,purchased works,->,framework
+Inspiration Du Poète-Titian,Inspiration Du Poète,Titian,"artistic comparison,influence",->,framework
+Poesie Of Giorgione-Titian,Poesie Of Giorgione,Titian,artistic parallel,->,framework
+Titian-Venus Of The Pardo,Titian,Venus Of The Pardo,"authorship,painting",->,framework
+Titian-Venus of the Pardo,Titian,Venus of the Pardo,"creator,painting",->,framework
+Luca Giordano-Titian,Luca Giordano,Titian,"admired,influenced by",->,framework
+Spain-Titian,Spain,Titian,"impact,royal collection",->,framework
+Michelangelo-Raphael,Michelangelo,Raphael,"artistic reputation,reverence",->,framework
+High Renaissance-Michelangelo,High Renaissance,Michelangelo,"creative period,death",->,framework
+Catherine de Medici-Michelangelo,Catherine de Medici,Michelangelo,"commission,equestrian statue",->,framework
+Henri II-Michelangelo,Henri II,Michelangelo,"commemoration,equestrian statue,subject,unexecuted statue",->,framework
+Catherine De' Medici-Michelangelo,Catherine De' Medici,Michelangelo,"artistic patronage,commission",->,framework
+Michelangelo-Tacca,Michelangelo,Tacca,"equestrian statue,similar monument",->,framework
+Michelangelo-Michelangelo's Risen Christ,Michelangelo,Michelangelo's Risen Christ,"creator,sculpture",->,framework
+Count Of Monterey-Raphael,Count Of Monterey,Raphael,purchased works,->,framework
+Raphael-Sir Thomas Isham,Raphael,Sir Thomas Isham,"acquisition,copying",->,framework
+Luigi Pozzi-Raphael,Luigi Pozzi,Raphael,"copying,painting",->,framework
+Raphael-Raphael's Loggie,Raphael,Raphael's Loggie,"created,work",->,framework
+Amsterdam-Carel van Mander,Amsterdam,Carel van Mander,"location,writing",->,framework
+Carel van Mander-Carracci,Carel van Mander,Carracci,"praise,writing",->,framework
+Amsterdam-Carel Van Mander,Amsterdam,Carel Van Mander,wrote in,->,framework
+Cardinal Farnese-Carracci,Cardinal Farnese,Carracci,"commissioned,commissions,lodged,lodging,patronage,patronized",->,framework
+Carracci-Farnese Gallery,Carracci,Farnese Gallery,"creation,fresco painting",->,framework
+Carel Van Mander-Carracci,Carel Van Mander,Carracci,"praised,reported",->,framework
+Cardinal Farnese-Farnese Gallery,Cardinal Farnese,Farnese Gallery,"commission,patronage",->,framework
+High Renaissance-Italian Art,High Renaissance,Italian Art,"acceptance,predominance",->,framework
+England-Italian Art,England,Italian Art,"declining interest,dissemination",->,framework
+Barberini Family-Italian Art,Barberini Family,Italian Art,art patronage,->,framework
+Italian Art-Sacchetti Family,Italian Art,Sacchetti Family,art patronage,->,framework
+Bentivoglio Family-Italian Art,Bentivoglio Family,Italian Art,art patronage,->,framework
+Italian Art-Thirty Years War,Italian Art,Thirty Years War,"demand,recovery",->,framework
+Italian Art-Italian Baroque,Italian Art,Italian Baroque,"flowering,style",->,framework
+Cardinal Mazarin-Italian Art,Cardinal Mazarin,Italian Art,"patronage,promotion",->,framework
+Fouquet-Italian Art,Fouquet,Italian Art,collector,->,framework
+Colbert-Italian Art,Colbert,Italian Art,collector,->,framework
+French Hostility to Italian Art-Italian Art,French Hostility to Italian Art,Italian Art,hostility toward,->,framework
+French Taste-Italian Art,French Taste,Italian Art,"aesthetic conflict,repugnance",->,framework
+France-Italian Art,France,Italian Art,"declining prestige,hostility",->,framework
+Bernini-Italian Art,Bernini,Italian Art,"failure,prestige",->,framework
+Italian Art-Italian Floridity,Italian Art,Italian Floridity,"characteristic,ornament",->,framework
+Duc dOrléans-Italian Art,Duc dOrléans,Italian Art,"contemporary,patronage",->,framework
+Count Daun-Italian Art,Count Daun,Italian Art,patronage,->,framework
+Italian Art-Prince Eugene of Savoy,Italian Art,Prince Eugene of Savoy,"collection,patronage",->,framework
+Italian Art-Versailles,Italian Art,Versailles,"contrast,official style",->,framework
+Italian Art-Prince Eugene,Italian Art,Prince Eugene,"commissioning,patronage",->,framework
+Papal Patronage-Rome,Papal Patronage,Rome,"financial decline,political decline",->,framework
+Papal Patronage-Popes,Papal Patronage,Popes,"decline,maintenance",->,framework
+Foreign Intervention-Italy,Foreign Intervention,Italy,"recession,reversal",->,framework
+Albani-Don Cesare Leopardi d'Osimo,Albani,Don Cesare Leopardi d'Osimo,"case,report",->,framework
+Albani-France,Albani,France,painting obligations,->,framework
+Albani-Spain,Albani,Spain,painting obligations,->,framework
+Albani-Italy,Albani,Italy,painting obligations,->,framework
+Albani-Charles I,Albani,Charles I,"invitation,patronage,refusal",->,framework
+Popes-Rome,Popes,Rome,"artistic concentration,decline,declining prestige,loss of power,patronage",->,framework
+Popes-Spain,Popes,Spain,"artistic patronage,competition",->,framework
+Popes-Provincial Centres,Popes,Provincial Centres,"growth,indirect encouragement",->,framework
+Carel Van Mander-Michelangelo Da Caravaggio,Carel Van Mander,Michelangelo Da Caravaggio,reported,->,framework
+Michelangelo Da Caravaggio-Rome,Michelangelo Da Caravaggio,Rome,worked in,->,framework
+Milan-Spain,Milan,Spain,commissioned works,->,framework
+Genoa-Spain,Genoa,Spain,economic collaboration,->,framework
+Genoa-Orazio Gentileschi,Genoa,Orazio Gentileschi,"arrival,painting",->,framework
+Francesco Borzone-Genoa,Francesco Borzone,Genoa,"birthplace,origin",->,framework
+Genoa-Lord Exeter,Genoa,Lord Exeter,"art collecting,purchase",->,framework
+Admiral Pekemburgh-Genoa,Admiral Pekemburgh,Genoa,naval visit,->,framework
+Naples-Viceroys,Naples,Viceroys,"governance,viceroyalty",->,framework
+Spain-Viceroys,Spain,Viceroys,"art collections,return",->,framework
+Ribera-Viceroys,Ribera,Viceroys,"artistic patronage,employment",->,framework
+Neapolitan Artists-Viceroys,Neapolitan Artists,Viceroys,employment,->,framework
+Madrid-Viceroys,Madrid,Viceroys,"collectors,representation",->,framework
+Count Of Monterey-Ribera,Count Of Monterey,Ribera,"altarpieces,employment",->,framework
+Augustinian Convent And Church-Ribera,Augustinian Convent And Church,Ribera,altarpieces,->,framework
+Baroque-Ribera,Baroque,Ribera,"Baroque composition,lighter tonality",->,framework
+Followers Of Ribera-Ribera,Followers Of Ribera,Ribera,"followers,leadership",->,framework
+Monterey-Ribera,Monterey,Ribera,"admiration,employment,patronage,stylistic concession",->,framework
+Augustinian Church-Ribera,Augustinian Church,Ribera,"altarpieces,commission",->,framework
+Neapolitan School-Ribera,Neapolitan School,Ribera,"membership,practice",->,framework
+Drunken Silenus-Ribera,Drunken Silenus,Ribera,"created,painting",->,framework
+Count Of Monterey-Naples,Count Of Monterey,Naples,"artistic patronage,viceroyalty",->,framework
+Count Of Monterey-Rome,Count Of Monterey,Rome,"art collecting,patronage",->,framework
+Count Of Monterey-Count-Duke Olivarez,Count Of Monterey,Count-Duke Olivarez,"brother-in-law,influence",->,framework
+Count Of Monterey-Velasquez,Count Of Monterey,Velasquez,"hospitality,welcomed",->,framework
+Bacchanal-Count Of Monterey,Bacchanal,Count Of Monterey,purchased masterpiece,->,framework
+Count Of Monterey-Worship Of Venus,Count Of Monterey,Worship Of Venus,purchased masterpiece,->,framework
+Count Of Monterey-King Of Spain,Count Of Monterey,King Of Spain,acquired for monarch,->,framework
+Count Of Monterey-Domenichino,Count Of Monterey,Domenichino,"contract,employment,protection",->,framework
+Count Of Monterey-Lanfranco,Count Of Monterey,Lanfranco,"commissions,employment",->,framework
+Augustinian Convent And Church-Count Of Monterey,Augustinian Convent And Church,Count Of Monterey,"commissioned altarpieces,founded",->,framework
+Count Of Monterey-Giuliano Finelli,Count Of Monterey,Giuliano Finelli,"employment,portraits",->,framework
+Cathedral Authorities-Count Of Monterey,Cathedral Authorities,Count Of Monterey,"decoration,influence",->,framework
+Count Of Monterey-Italy,Count Of Monterey,Italy,"Spanish patron,conspicuous patronage",->,framework
+Count Of Monterey-Salamanca,Count Of Monterey,Salamanca,founded church,->,framework
+Count Of Monterey-Ludovisi Family,Count Of Monterey,Ludovisi Family,"provenance,purchase",->,framework
+Count Of Monterey-Italians,Count Of Monterey,Italians,"grief,indignation",->,framework
+Count Of Monterey-Neapolitan School,Count Of Monterey,Neapolitan School,"did not neglect,patronage",->,framework
+Philip IV-Velasquez,Philip IV,Velasquez,"employment,patronage",->,framework
+Royal Palace Of The Alcazar-Velasquez,Royal Palace Of The Alcazar,Velasquez,"acquisition,paintings and sculpture",->,framework
+Velasquez-Venice,Velasquez,Venice,"picture buying,picture viewing",->,framework
+Pietro Da Cortona-Velasquez,Pietro Da Cortona,Velasquez,"painter,recruitment",->,framework
+Angelo Michele Colonna-Velasquez,Angelo Michele Colonna,Velasquez,"architectural painter,recruitment",->,framework
+Agostino Mitelli-Velasquez,Agostino Mitelli,Velasquez,"architectural painter,recruitment",->,framework
+Modena-Velasquez,Modena,Velasquez,"recruitment,stopover",->,framework
+Giuliano Finelli-Velasquez,Giuliano Finelli,Velasquez,"employment,sculptor",->,framework
+Alessandro Algardi-Velasquez,Alessandro Algardi,Velasquez,"employment,sculptor",->,framework
+Toilet Of Venus-Velasquez,Toilet Of Venus,Velasquez,"authorship,painting",->,framework
+Donna Olimpia-Velasquez,Donna Olimpia,Velasquez,"painting,portrait",->,framework
+Italy-Velasquez,Italy,Velasquez,"art acquisition,visit",->,framework
+Rome-Velasquez,Rome,Velasquez,"recruitment,visit",->,framework
+Cardinal Camillo Massimi-Velasquez,Cardinal Camillo Massimi,Velasquez,"painting,portrait",->,framework
+Madrid-Velasquez,Madrid,Velasquez,"failure to recruit,return",->,framework
+Don Gasparo De Haro Y Guzman-Velasquez,Don Gasparo De Haro Y Guzman,Velasquez,"ownership,painting",->,framework
+Luca Giordano-Velasquez,Luca Giordano,Velasquez,appreciated,->,framework
+Bacchanal-Cardinal Aldobrandini,Bacchanal,Cardinal Aldobrandini,"collection,ownership",->,framework
+Bacchanal-Ludovisi Family,Bacchanal,Ludovisi Family,"ownership,possession",->,framework
+Bacchanal-King Of Spain,Bacchanal,King Of Spain,"acquired,royal collection",->,framework
+Bacchanal-Roman Artists,Bacchanal,Roman Artists,"admiration,intoxication",->,framework
+Bacchanal-Carlo Cignani,Bacchanal,Carlo Cignani,"artwork,painted",->,framework
+Bacchanal-Prince Of Liechtenstein,Bacchanal,Prince Of Liechtenstein,"commentary,patronage",->,framework
+Cardinal Aldobrandini-Worship Of Venus,Cardinal Aldobrandini,Worship Of Venus,"collection,ownership",->,framework
+Ludovisi Family-Worship Of Venus,Ludovisi Family,Worship Of Venus,"ownership,possession",->,framework
+King Of Spain-Worship Of Venus,King Of Spain,Worship Of Venus,"acquired,royal collection",->,framework
+Roman Artists-Worship Of Venus,Roman Artists,Worship Of Venus,"admiration,intoxication",->,framework
+Cardinal Aldobrandini-Ludovisi Family,Cardinal Aldobrandini,Ludovisi Family,"provenance,transfer",->,framework
+King Of Spain-Lanfranco,King Of Spain,Lanfranco,painted for,->,framework
+King Of Spain-Prado,King Of Spain,Prado,"holds works,royal commission",->,framework
+Ancient Roman Scenes-King Of Spain,Ancient Roman Scenes,King Of Spain,painted for,->,framework
+Cathedral-Domenichino,Cathedral,Domenichino,fresco painting,->,framework
+Domenichino-Ecclesiastical Authorities,Domenichino,Ecclesiastical Authorities,"broken contract,contract",->,framework
+Domenichino-Neapolitan Artists,Domenichino,Neapolitan Artists,"competition,jealousy,threats",->,framework
+Domenichino-Landscape Painting,Domenichino,Landscape Painting,"influence,revival",->,framework
+Jesuit Church-Lanfranco,Jesuit Church,Lanfranco,fresco painting,->,framework
+Augustinian Convent And Church-Lanfranco,Augustinian Convent And Church,Lanfranco,altarpieces,->,framework
+Lanfranco-Prado,Lanfranco,Prado,holds works,->,framework
+Ancient Roman Scenes-Lanfranco,Ancient Roman Scenes,Lanfranco,some painted by,->,framework
+Jesuit Church-Naples,Jesuit Church,Naples,located in,->,framework
+Augustinian Convent And Church-Salamanca,Augustinian Convent And Church,Salamanca,located in,->,framework
+Cathedral-Giuliano Finelli,Cathedral,Giuliano Finelli,sculpture decoration,->,framework
+Cosimo Fanzago-Giuliano Finelli,Cosimo Fanzago,Giuliano Finelli,opposition,->,framework
+Giuliano Finelli-Royal Palace Of The Alcazar,Giuliano Finelli,Royal Palace Of The Alcazar,"royal collection,sculpture",->,framework
+Giuliano Finelli-Naples,Giuliano Finelli,Naples,"royal collection,sculpture",->,framework
+Cosimo Fanzago-Monterey,Cosimo Fanzago,Monterey,"decoration,opposition",->,framework
+Cathedral-Naples,Cathedral,Naples,located in,->,framework
+Ancient Roman Scenes-Prado,Ancient Roman Scenes,Prado,held in,->,framework
+Naples-Neapolitan Artists,Naples,Neapolitan Artists,"local commissions,monopoly",->,framework
+Monterey-Neapolitan School,Monterey,Neapolitan School,"patronage,support",->,framework
+Classical Mythology-Italian Humanists,Classical Mythology,Italian Humanists,"meant much,valued",->,framework
+Monterey-Thirty Years War,Monterey,Thirty Years War,"Spanish cause,financial drain",->,framework
+Monterey-Spanish Cause,Monterey,Spanish Cause,"resource extraction,support",->,framework
+Monterey-Rome,Monterey,Rome,"artistic preference,prior acquaintance",->,framework
+Monterey-Naples,Monterey,Naples,"crisis,misgovernment,resource extraction,viceroyalty",->,framework
+Augustinian Church-Monterey,Augustinian Church,Monterey,"commission,patronage",->,framework
+Central Europe-Thirty Years War,Central Europe,Thirty Years War,devastated,->,framework
+Thirty Years War-Vienna,Thirty Years War,Vienna,"military occupation,threatened",->,framework
+Thirty Years War-Witt,Thirty Years War,Witt,"effects,recovery",->,framework
+Thirty Years War-Wittelsbachs,Thirty Years War,Wittelsbachs,"aftermath,recovery",->,framework
+Guido Reni-Philip IV,Guido Reni,Philip IV,commission,->,framework
+Guercino-Philip IV,Guercino,Philip IV,commission,->,framework
+Landscape Painting-Philip IV,Landscape Painting,Philip IV,"commission,patronage",->,framework
+Nicolas Poussin-Philip IV,Nicolas Poussin,Philip IV,"commission,patronage",->,framework
+Philip IV-Rubens,Philip IV,Rubens,"employment,patronage",->,framework
+Claude-Philip IV,Claude,Philip IV,"commission,patronage",->,framework
+Philip IV-Rome,Philip IV,Rome,"artistic attention,interest",->,framework
+Buen Retiro-Philip IV,Buen Retiro,Philip IV,"decoration,palace",->,framework
+Italy-Philip IV,Italy,Philip IV,foreign commission,->,framework
+Mantua-Rubens,Mantua,Rubens,"court connection,selection",->,framework
+Marie De Medici-Rubens,Marie De Medici,Rubens,"artistic patronage,commission",->,framework
+Luxembourg Palace-Rubens,Luxembourg Palace,Rubens,"allegorical painting,gallery decoration",->,framework
+Louis Le Nain-Rubens,Louis Le Nain,Rubens,"influence,style",->,framework
+Laurent de la Hyre-Rubens,Laurent de la Hyre,Rubens,"influence,style",->,framework
+Philippe de Champaigne-Rubens,Philippe de Champaigne,Rubens,"influence,style",->,framework
+Cardinal Richelieu-Rubens,Cardinal Richelieu,Rubens,"art patronage,dealings",->,framework
+Gentileschi-Rubens,Gentileschi,Rubens,"parallel activity,prestige promotion",->,framework
+Charles I-Rubens,Charles I,Rubens,"employed,patronage",->,framework
+Divine Right of Kings-Rubens,Divine Right of Kings,Rubens,"Stuart propaganda,painting",->,framework
+Orazio Gentileschi-Rubens,Orazio Gentileschi,Rubens,"comparison,surpassing",->,framework
+Luca Giordano-Rubens,Luca Giordano,Rubens,copied,->,framework
+Guido Reni-The Abduction Of Helen,Guido Reni,The Abduction Of Helen,authorship,->,framework
+Bacchus And Ariadne-Guido Reni,Bacchus And Ariadne,Guido Reni,"creation,painting",->,framework
+Guido Reni-Scipione Borghese,Guido Reni,Scipione Borghese,patronage,->,framework
+Aurora-Guido Reni,Aurora,Guido Reni,authorship,->,framework
+Guido Reni-Mazarin,Guido Reni,Mazarin,"art collection,ownership",->,framework
+Guido Reni-The Rape Of Helen,Guido Reni,The Rape Of Helen,"authorship,painting",->,framework
+Guido Reni-Sir Thomas Isham,Guido Reni,Sir Thomas Isham,"acquisition,copying",->,framework
+The Abduction Of Helen-The Death Of Dido,The Abduction Of Helen,The Death Of Dido,"companion piece,pendant",->,framework
+Madrid-The Abduction Of Helen,Madrid,The Abduction Of Helen,non-delivery,->,framework
+Guercino-The Death Of Dido,Guercino,The Death Of Dido,authorship,->,framework
+Madrid-The Death Of Dido,Madrid,The Death Of Dido,non-delivery,->,framework
+Angelo Michele Colonna-Madrid,Angelo Michele Colonna,Madrid,"arrival,employment",->,framework
+Agostino Mitelli-Madrid,Agostino Mitelli,Madrid,"arrival,employment",->,framework
+Del Carpios Descendants-Madrid,Del Carpios Descendants,Madrid,"collections,residence",->,framework
+Madrid-Naples,Madrid,Naples,"art shipments,transfer",->,framework
+Italian Artists-Madrid,Italian Artists,Madrid,"art export,artistic diffusion",->,framework
+Buen Retiro-Landscape Painting,Buen Retiro,Landscape Painting,decoration,->,framework
+Buen Retiro-Jeronymites,Buen Retiro,Jeronymites,building site,->,framework
+Buen Retiro-Giovanni Battista Crescenzi,Buen Retiro,Giovanni Battista Crescenzi,"architecture,construction",->,framework
+Annibale Carracci-Landscape Painting,Annibale Carracci,Landscape Painting,"influence,revival",->,framework
+Annibale Carracci-Luigi Pozzi,Annibale Carracci,Luigi Pozzi,"copying,painting",->,framework
+Claude-Giovanni Battista Crescenzi,Claude,Giovanni Battista Crescenzi,"employment,patronage",->,framework
+Claude-Crescenzi's Brother (Cardinal),Claude,Crescenzi's Brother (Cardinal),"employment,patronage",->,framework
+Claude-Claude's Palace Frescoes,Claude,Claude's Palace Frescoes,authorship,->,framework
+Claude-Landscape Painting,Claude,Landscape Painting,leading practitioner,->,framework
+Claude-Mazarin,Claude,Mazarin,"commission,patronage",->,framework
+Claude-Landscape with the Flight into Egypt,Claude,Landscape with the Flight into Egypt,authorship,->,framework
+Jan Both-Landscape Painting,Jan Both,Landscape Painting,practice,->,framework
+Flemish Painters-Jan Both,Flemish Painters,Jan Both,"distinction,membership",->,framework
+Landscape Painting-Nicolas Poussin,Landscape Painting,Nicolas Poussin,practice,->,framework
+Cardinal Richelieu-Nicolas Poussin,Cardinal Richelieu,Nicolas Poussin,"Bacchanals,commission",->,framework
+Jean Lemaire-Nicolas Poussin,Jean Lemaire,Nicolas Poussin,"correspondence,friendship",->,framework
+France-Nicolas Poussin,France,Nicolas Poussin,"relocation,resistance",->,framework
+Nicolas Poussin-Paul-Fréart de Chantelou,Nicolas Poussin,Paul-Fréart de Chantelou,"agent,recruitment",->,framework
+Nicolas Poussin-Rome,Nicolas Poussin,Rome,"recruitment,residence",->,framework
+Duquesnoy-Nicolas Poussin,Duquesnoy,Nicolas Poussin,"resistance,shared pressure",->,framework
+Nicolas Poussin-Surintendant des Bâtiments,Nicolas Poussin,Surintendant des Bâtiments,"mission,recruitment",->,framework
+Italy-Spain,Italy,Spain,"commissions,foreign clients,impact,influence,patronage competition,political influence",->,framework
+Naples-Spain,Naples,Spain,commissioned works,->,framework
+Rome-Spain,Rome,Spain,political pressure,->,framework
+Giovanni Battista Crescenzi-Spain,Giovanni Battista Crescenzi,Spain,"architectural service,travel",->,framework
+France-Spain,France,Spain,"Mantuan succession,hostilities,war",->,framework
+Cardinal Mazarin-Spain,Cardinal Mazarin,Spain,"diplomacy,travel",->,framework
+Spain-War Of The Mantuan Succession,Spain,War Of The Mantuan Succession,"Mantua succession,war",->,framework
+Italian Painting-Spain,Italian Painting,Spain,"interest,patronage",->,framework
+Luca Giordano-Spain,Luca Giordano,Spain,"decoration,introduced painting style,residence,worked",->,framework
+Marcantonio Franceschini-Spain,Marcantonio Franceschini,Spain,"invitation,refused",->,framework
+Alcazar-Spain,Alcazar,Spain,"pictures,royal palace",->,framework
+3rd Earl of Peterborough-Spain,3rd Earl of Peterborough,Spain,"origin,travel",->,framework
+Spain-Tiepolo,Spain,Tiepolo,"location,residence",->,framework
+Giovanni Battista Crescenzi-Marcel Rothlisberger,Giovanni Battista Crescenzi,Marcel Rothlisberger,"identification,scholarship",->,framework
+Giovanni Battista Crescenzi-Landscape Painting,Giovanni Battista Crescenzi,Landscape Painting,"commission,ordering",->,framework
+Giovanni Battista Crescenzi-Spanish Cause,Giovanni Battista Crescenzi,Spanish Cause,"devotion,support",->,framework
+Crescenzi's Brother (Cardinal)-Landscape Painting,Crescenzi's Brother (Cardinal),Landscape Painting,possible commissioning,->,framework
+Crescenzi's Brother (Cardinal)-Spanish Cause,Crescenzi's Brother (Cardinal),Spanish Cause,"devotion,support",->,framework
+Henry IV-Paris,Henry IV,Paris,"architectural patronage,architecture,royal programme,royal supremacy",->,framework
+French Monarchs-Henry IV,French Monarchs,Henry IV,"boast,royal membership",->,framework
+Henry IV-Marie De Medici,Henry IV,Marie De Medici,"marriage,queen consort",->,framework
+French Architects And Craftsmen-Henry IV,French Architects And Craftsmen,Henry IV,"architectural programme,execution",->,framework
+Henry IV-Pietro Francavilla,Henry IV,Pietro Francavilla,"patronage,summons",->,framework
+Henry IV-Marie De Medici's Regency,Henry IV,Marie De Medici's Regency,"assassination,regency",->,framework
+La Monarchia Latina Trionfante-Vienna,La Monarchia Latina Trionfante,Vienna,"location,performance",->,framework
+Hapsburg Empire-Vienna,Hapsburg Empire,Vienna,capital,->,framework
+Pietro Liberi-Vienna,Pietro Liberi,Vienna,"painted,worked",->,framework
+Turks-Vienna,Turks,Vienna,"conflict,deliverance,delivery,fortification,military threat,threat,victory,warfare",->,framework
+Vaduz-Vienna,Vaduz,Vienna,"collections,comparison",->,framework
+Guido Cagnacci-Vienna,Guido Cagnacci,Vienna,"city,summons",->,framework
+Italian Artists-Vienna,Italian Artists,Vienna,"art export,artistic diffusion",->,framework
+Count Daun-Vienna,Count Daun,Vienna,"location,palace",->,framework
+Paolo De Matteis-Vienna,Paolo De Matteis,Vienna,"artwork,decoration",->,framework
+Solimena-Vienna,Solimena,Vienna,"artwork,decoration",->,framework
+Giacomo Del Po-Vienna,Giacomo Del Po,Vienna,"artwork,decoration",->,framework
+Marc'antonio Chiarini-Vienna,Marc'antonio Chiarini,Vienna,"decoration,frescoes",->,framework
+Imperial Army-Vienna,Imperial Army,Vienna,"patronage,service",->,framework
+Count Daun's Palace-Vienna,Count Daun's Palace,Vienna,location,->,framework
+Italy-Vienna,Italy,Vienna,"artistic migration,pictures",->,framework
+Prince Eugene-Vienna,Prince Eugene,Vienna,"noble patron,patronage",->,framework
+Ferdinando Galli-Bibbiena-Vienna,Ferdinando Galli-Bibbiena,Vienna,theatrical spectacles,->,framework
+French-Vienna,French,Vienna,victory,->,framework
+Rome-Vienna,Rome,Vienna,"comparison,new Rome",->,framework
+Lorenzo Mattielli-Vienna,Lorenzo Mattielli,Vienna,"aristocratic gardens,sculpture",->,framework
+Landscape Painting-Venice,Landscape Painting,Venice,"creation,origin",->,framework
+Landscape Painting-Rome,Landscape Painting,Rome,revival,->,framework
+Landscape Painting-Northern Artists,Landscape Painting,Northern Artists,"enrichment,monopoly",->,framework
+Flemish Painters-Landscape Painting,Flemish Painters,Landscape Painting,"genre,practice",->,framework
+Italy-Rome,Italy,Rome,"decline,painting,recession",->,framework
+Cardinal Richelieu-Italy,Cardinal Richelieu,Italy,"acquisition,agents",->,framework
+Italy-Lord Arundel,Italy,Lord Arundel,"collecting,sought treasures",->,framework
+England-Italy,England,Italy,"appreciation,cultural respect,patronage,successors",->,framework
+Italy-Paris,Italy,Paris,artistic diffusion,->,framework
+Italy-Mazarin,Italy,Mazarin,"art patronage,artistic familiarity,gifts,residence",->,framework
+Italy-Stefano della Bella,Italy,Stefano della Bella,"escape,return",->,framework
+Italy-Louis XIV,Italy,Louis XIV,"employed artists,looked to",->,framework
+Colbert-Italy,Colbert,Italy,"sought designs,turned to",->,framework
+Don Gasparo De Haro Y Guzman-Italy,Don Gasparo De Haro Y Guzman,Italy,"collecting,travel",->,framework
+Italy-Luca Giordano,Italy,Luca Giordano,returned,->,framework
+France-Italy,France,Italy,"impact,influence",->,framework
+Holy Roman Empire-Italy,Holy Roman Empire,Italy,"patronage,successors",->,framework
+Alps-Italy,Alps,Italy,"export of paintings,patronage",->,framework
+Benedetto Gennari-Italy,Benedetto Gennari,Italy,return,->,framework
+Italy-Sir Thomas Isham,Italy,Sir Thomas Isham,travel,->,framework
+5th Lord Exeter-Italy,5th Lord Exeter,Italy,travel,->,framework
+3rd Earl of Shaftesbury-Italy,3rd Earl of Shaftesbury,Italy,"art education,travel",->,framework
+Italy-Victor Amadeus Of Savoy,Italy,Victor Amadeus Of Savoy,rulership,->,framework
+Italy-War of the Spanish Succession,Italy,War of the Spanish Succession,political impact,->,framework
+Italy-Prince Eugene of Savoy,Italy,Prince Eugene of Savoy,"arts,loyalty",->,framework
+3rd Earl of Peterborough-Italy,3rd Earl of Peterborough,Italy,"arrival,travel",->,framework
+Italy-Tiepolo,Italy,Tiepolo,"absence,return",->,framework
+Alticchiero-Italy,Alticchiero,Italy,uniqueness,->,framework
+French Monarchs-Italian Artists,French Monarchs,Italian Artists,"diplomacy,patronage",->,framework
+French Academy in Rome-Italian Artists,French Academy in Rome,Italian Artists,"replacement,rivalry",->,framework
+Italian Artists-Louis XIV,Italian Artists,Louis XIV,"employment,patronage",->,framework
+Italian Artists-Paris,Italian Artists,Paris,"art export,artistic diffusion,patronage,seeking support",->,framework
+Italian Artists-Papacy,Italian Artists,Papacy,"decline in patronage,employment",->,framework
+Italian Artists-Versailles,Italian Artists,Versailles,negligible participation,->,framework
+Bellori-Italian Artists,Bellori,Italian Artists,"advocacy,hints",->,framework
+Italian Artists-London,Italian Artists,London,"art export,artistic diffusion",->,framework
+Italian Artists-Munich,Italian Artists,Munich,"art export,artistic diffusion",->,framework
+Italian Artists-Stockholm,Italian Artists,Stockholm,"art export,artistic diffusion",->,framework
+Marie De Medici-Paris,Marie De Medici,Paris,"arrival,patronage",->,framework
+Marie De Medici-Medici Family,Marie De Medici,Medici Family,"family membership,kinship",->,framework
+Grand Duke Ferdinand-Marie De Medici,Grand Duke Ferdinand,Marie De Medici,"persuasion,uncle-niece kinship",->,framework
+Gonzaga Family-Marie De Medici,Gonzaga Family,Marie De Medici,"family connection,kinship",->,framework
+Italian Influence-Marie De Medici,Italian Influence,Marie De Medici,"cultural influence,guidance",->,framework
+Louvre-Marie De Medici,Louvre,Marie De Medici,"arrival,criticism",->,framework
+Marie De Medici-Palace Of The Gondi,Marie De Medici,Palace Of The Gondi,"hospitality,residence",->,framework
+Duke Vincenzo-Marie De Medici,Duke Vincenzo,Marie De Medici,"kinship by marriage,sister's husband",->,framework
+Franz Pourbus The Younger-Marie De Medici,Franz Pourbus The Younger,Marie De Medici,"artistic patronage,court painter,portraiture,summons",->,framework
+Marie De Medici-Marie De Medici's Regency,Marie De Medici,Marie De Medici's Regency,"regency,rule",->,framework
+Marie De Medici-Salomon De Brosse,Marie De Medici,Salomon De Brosse,"architectural patronage,commission",->,framework
+Luxembourg Palace-Marie De Medici,Luxembourg Palace,Marie De Medici,"palace commission,patronage",->,framework
+Marie De Medici-Palazzo Pitti,Marie De Medici,Palazzo Pitti,"architectural inspiration,plans request",->,framework
+Marie De Medici-Orazio Gentileschi,Marie De Medici,Orazio Gentileschi,"artistic patronage,service",->,framework
+Grand Duchess-Marie De Medici,Grand Duchess,Marie De Medici,"aunt-niece kinship,plans request",->,framework
+Duc Du Luxembourg-Marie De Medici,Duc Du Luxembourg,Marie De Medici,property purchase,->,framework
+Marie De Medici-The Rape Of Helen,Marie De Medici,The Rape Of Helen,"ownership,prior purchase",->,framework
+Inspiration Du Poète-Louvre,Inspiration Du Poète,Louvre,"collection,location",->,framework
+Louvre-Romanelli,Louvre,Romanelli,"location,work",->,framework
+Louvre-Queen Mother,Louvre,Queen Mother,"patronage,presence",->,framework
+Louis XIV-Louvre,Louis XIV,Louvre,"eastern front,plans",->,framework
+Colbert-Louvre,Colbert,Louvre,"eastern front,proposed",->,framework
+Bernini-Louvre,Bernini,Louvre,"first plans rejected,submitted plans",->,framework
+Louvre-Pietro da Cortona,Louvre,Pietro da Cortona,"criticized,submitted drawing",->,framework
+Carlo Rainaldi-Louvre,Carlo Rainaldi,Louvre,"criticized,submitted plans",->,framework
+Candiani-Louvre,Candiani,Louvre,"criticized,submitted plans",->,framework
+Le Vau-Louvre,Le Vau,Louvre,"design proposal,plans",->,framework
+Florence-Medici Family,Florence,Medici Family,"family seat,location",->,framework
+Grand Duke Ferdinand-Medici Family,Grand Duke Ferdinand,Medici Family,"Florence,family membership",->,framework
+Equestrian Statue Of Henry IV-Grand Duke Ferdinand,Equestrian Statue Of Henry IV,Grand Duke Ferdinand,"dismantling request,own monument",->,framework
+Duke Vincenzo-Gonzaga Family,Duke Vincenzo,Gonzaga Family,"Mantua,family membership",->,framework
+Gonzaga Family-Mantua,Gonzaga Family,Mantua,"family seat,location",->,framework
+Gondi Family-Palace Of The Gondi,Gondi Family,Palace Of The Gondi,"family palace,ownership",->,framework
+Orpheus Fountain-Palace Of The Gondi,Orpheus Fountain,Palace Of The Gondi,"fountain,garden feature",->,framework
+Francesco Bordoni-Pietro Francavilla,Francesco Bordoni,Pietro Francavilla,"assistant,future son-in-law",->,framework
+Orpheus Fountain-Pietro Francavilla,Orpheus Fountain,Pietro Francavilla,"creation,sculpture",->,framework
+Giambologna-Pietro Francavilla,Giambologna,Pietro Francavilla,"master-pupil relationship,sculpture",->,framework
+Equestrian Statue Of Henry IV-Pietro Francavilla,Equestrian Statue Of Henry IV,Pietro Francavilla,"completion,sculpture",->,framework
+Equestrian Statue Of Henry IV-Giambologna,Equestrian Statue Of Henry IV,Giambologna,"commission,sculpture",->,framework
+Francesco Fanelli-Giambologna,Francesco Fanelli,Giambologna,artistic tradition,->,framework
+Giambologna-Giambologna's Mercury,Giambologna,Giambologna's Mercury,"creator,sculpture",->,framework
+Equestrian Statue Of Henry IV-Pont Neuf,Equestrian Statue Of Henry IV,Pont Neuf,"intended placement,monument",->,framework
+Equestrian Statue Of Henry IV-Pietro Tacca,Equestrian Statue Of Henry IV,Pietro Tacca,"completion,sculpture",->,framework
+Philip III Of Spain-Pietro Tacca,Philip III Of Spain,Pietro Tacca,sculpture commission,->,framework
+London-Pietro Tacca,London,Pietro Tacca,"location,proposed visit",->,framework
+Grand Duke of Tuscany-Pietro Tacca,Grand Duke of Tuscany,Pietro Tacca,"authorization,refusal",->,framework
+Charles I-Pietro Tacca,Charles I,Pietro Tacca,"invitation,patronage",->,framework
+Francesco Fanelli-Pietro Tacca,Francesco Fanelli,Pietro Tacca,artistic tradition,->,framework
+Luxembourg Palace-Salomon De Brosse,Luxembourg Palace,Salomon De Brosse,"architecture,construction",->,framework
+Luxembourg Palace-Palazzo Pitti,Luxembourg Palace,Palazzo Pitti,"architectural inspiration,plans",->,framework
+Duc Du Luxembourg-Luxembourg Palace,Duc Du Luxembourg,Luxembourg Palace,former site owner,->,framework
+Grand Duchess-Palazzo Pitti,Grand Duchess,Palazzo Pitti,"plans,residence",->,framework
+Orazio Gentileschi-Paris,Orazio Gentileschi,Paris,"arrival,residence,work location",->,framework
+England-Orazio Gentileschi,England,Orazio Gentileschi,"relocation,work location",->,framework
+Duke of Buckingham-Orazio Gentileschi,Duke of Buckingham,Orazio Gentileschi,"patronage,welcome",->,framework
+Orazio Gentileschi-Queen's House,Orazio Gentileschi,Queen's House,"commission,painting",->,framework
+Muses and Virtues-Orazio Gentileschi,Muses and Virtues,Orazio Gentileschi,"artwork,creation",->,framework
+Charles I-Orazio Gentileschi,Charles I,Orazio Gentileschi,"employment,patronage,welcome",->,framework
+Artemisia Gentileschi-Orazio Gentileschi,Artemisia Gentileschi,Orazio Gentileschi,"daughter,painter,parentage",->,framework
+Caravaggio-Orazio Gentileschi,Caravaggio,Orazio Gentileschi,"artistic influence,stylistic change",->,framework
+Mannerists-Toussaint Du Breuil,Mannerists,Toussaint Du Breuil,"painting style,provincial decoration",->,framework
+Ambroise Dubois-Mannerists,Ambroise Dubois,Mannerists,"painting style,provincial decoration",->,framework
+Italian Influence-Paris,Italian Influence,Paris,"Italian art,cultural influence",->,framework
+Florence-Francesco Fanelli,Florence,Francesco Fanelli,"origin,upbringing",->,framework
+Florence-Lord Arundel,Florence,Lord Arundel,"commission,marble basso rilievo",->,framework
+Baldassare Franceschini-Florence,Baldassare Franceschini,Florence,"commissioned in,painted",->,framework
+Florence-John Finch,Florence,John Finch,residency,->,framework
+5th Lord Exeter-Florence,5th Lord Exeter,Florence,commissioning paintings,->,framework
+Cardinal Richelieu-Mantua,Cardinal Richelieu,Mantua,"acquisition,attention",->,framework
+Mantua-War Of The Mantuan Succession,Mantua,War Of The Mantuan Succession,succession conflict,->,framework
+Gaspare Vigarani-Mantua,Gaspare Vigarani,Mantua,"origin,summoning",->,framework
+Catherine De' Medici-Henri II,Catherine De' Medici,Henri II,"commemoration,sculpture commission",->,framework
+Catherine de Medici-Henri II,Catherine de Medici,Henri II,"commemorative statue,commission",->,framework
+Philip III of Spain-Tacca,Philip III of Spain,Tacca,"monument,similar monument",->,framework
+Marie de Medici-Public Felicity Triumphant over Dangers,Marie de Medici,Public Felicity Triumphant over Dangers,"allegorical painting,commission",->,framework
+"Ferdinando, Duke of Mantua-Marie de Medici","Ferdinando, Duke of Mantua",Marie de Medici,"aunt-nephew,kinship",->,framework
+Cardinal Richelieu-Marie de Medici,Cardinal Richelieu,Marie de Medici,"minister,service",->,framework
+Apollo and the Muses-Marie de Medici,Apollo and the Muses,Marie de Medici,"modification,request",->,framework
+Cardinal Richelieu-Philippe de Champaigne,Cardinal Richelieu,Philippe de Champaigne,"art patronage,dealings",->,framework
+"Ferdinando, Duke of Mantua-French Court","Ferdinando, Duke of Mantua",French Court,"recognition,title",->,framework
+"Ferdinando, Duke of Mantua-Paris","Ferdinando, Duke of Mantua",Paris,"communication,diplomacy",->,framework
+"Apollo and the Muses-Ferdinando, Duke of Mantua",Apollo and the Muses,"Ferdinando, Duke of Mantua","gift,proposed sending",->,framework
+"Ferdinando, Duke of Mantua-Vincenzo","Ferdinando, Duke of Mantua",Vincenzo,"father-son,kinship",->,framework
+"Domenico Fetti-Ferdinando, Duke of Mantua",Domenico Fetti,"Ferdinando, Duke of Mantua","employment,patronage",->,framework
+Apollo and the Muses-Giovanni Baglione,Apollo and the Muses,Giovanni Baglione,"brought from Rome,painting",->,framework
+Giovanni Baglione-Rome,Giovanni Baglione,Rome,"artwork,origin",->,framework
+Cardinal Richelieu-Isabella dEste,Cardinal Richelieu,Isabella dEste,"acquisition,studiolo",->,framework
+Cardinal Richelieu-Perugino,Cardinal Richelieu,Perugino,"acquisition,masterpiece",->,framework
+Cardinal Richelieu-Mantegna,Cardinal Richelieu,Mantegna,"acquisition,masterpiece",->,framework
+Cardinal Richelieu-Costa,Cardinal Richelieu,Costa,"acquisition,masterpiece",->,framework
+Cardinal Richelieu-Correggio,Cardinal Richelieu,Correggio,"acquisition,masterpiece",->,framework
+Cardinal Richelieu-Simon Vouet,Cardinal Richelieu,Simon Vouet,"art patronage,dealings",->,framework
+Bacchanals-Cardinal Richelieu,Bacchanals,Cardinal Richelieu,"commission,work",->,framework
+Cardinal Richelieu-Paris,Cardinal Richelieu,Paris,"artist recruitment,policy",->,framework
+Cardinal Richelieu-Giulio Mazzarini,Cardinal Richelieu,Giulio Mazzarini,"political promotion,protégé",->,framework
+Cardinal Richelieu-France,Cardinal Richelieu,France,"ministry,service",->,framework
+Cardinal Richelieu-Chateau at Richelieu,Cardinal Richelieu,Chateau at Richelieu,"commission,residence",->,framework
+French Court-Giulio Mazzarini,French Court,Giulio Mazzarini,"representation,service",->,framework
+Canini-French Court,Canini,French Court,employed at,->,framework
+Isabella dEste-Perugino,Isabella dEste,Perugino,"painting,studiolo",->,framework
+Isabella dEste-Mantegna,Isabella dEste,Mantegna,"painting,studiolo",->,framework
+Costa-Isabella dEste,Costa,Isabella dEste,"painting,studiolo",->,framework
+Correggio-Isabella dEste,Correggio,Isabella dEste,"painting,studiolo",->,framework
+Correggio-Jupiter And Antiope,Correggio,Jupiter And Antiope,"authorship,painting",->,framework
+Correggio-Jupiter and Antiope,Correggio,Jupiter and Antiope,"creator,painting",->,framework
+France-Giulio Mazzarini,France,Giulio Mazzarini,"service,settlement",->,framework
+Congress of Cologne-Giulio Mazzarini,Congress of Cologne,Giulio Mazzarini,"delegate,representation",->,framework
+Giulio Mazzarini-Paris,Giulio Mazzarini,Paris,"attracting Italians,policy",->,framework
+Duquesnoy-France,Duquesnoy,France,"relocation,resistance",->,framework
+Paul-Fréart de Chantelou-Rome,Paul-Fréart de Chantelou,Rome,"mission,travel",->,framework
+France-Paul-Fréart de Chantelou,France,Paul-Fréart de Chantelou,"mission,recruitment",->,framework
+Paul-Fréart de Chantelou-Surintendant des Bâtiments,Paul-Fréart de Chantelou,Surintendant des Bâtiments,"agent,dispatch",->,framework
+Gentileschi-Public Felicity Triumphant Over Dangers,Gentileschi,Public Felicity Triumphant Over Dangers,"authorship,painting",->,framework
+Rome-Surintendant des Bâtiments,Rome,Surintendant des Bâtiments,"artist recruitment,mission",->,framework
+Paul-Fréart De Chantelou-Surintendant Des Bâtiments,Paul-Fréart De Chantelou,Surintendant Des Bâtiments,"agent,recruitment,sent",->,framework
+Paul-Fréart De Chantelou-Rome,Paul-Fréart De Chantelou,Rome,"recruitment mission,traveled to",->,framework
+Paul-Fréart De Chantelou-Poussin,Paul-Fréart De Chantelou,Poussin,"escorted,recruitment",->,framework
+Poussin-Surintendant Des Bâtiments,Poussin,Surintendant Des Bâtiments,"recruitment,sought to bring back",->,framework
+Pietro Da Cortona-Surintendant Des Bâtiments,Pietro Da Cortona,Surintendant Des Bâtiments,"informed,troupe des vertueux",->,framework
+Alessandro Algardi-Surintendant Des Bâtiments,Alessandro Algardi,Surintendant Des Bâtiments,"informed,troupe des vertueux",->,framework
+François Duquesnoy-Surintendant Des Bâtiments,François Duquesnoy,Surintendant Des Bâtiments,"informed,troupe des vertueux",->,framework
+Surintendant Des Bâtiments-Toute La Troupe Des Vertueux,Surintendant Des Bâtiments,Toute La Troupe Des Vertueux,"after Richelieus death,informed",->,framework
+Poussin-Rome,Poussin,Rome,"residence,returned to",->,framework
+Paris-Poussin,Paris,Poussin,"residence,unfruitful stay",->,framework
+Poussin-Toute La Troupe Des Vertueux,Poussin,Toute La Troupe Des Vertueux,"included,membership",->,framework
+Inspiration du Poète-Poussin,Inspiration du Poète,Poussin,"creation,painting",->,framework
+Diana and Endymion-Poussin,Diana and Endymion,Poussin,"creation,painting",->,framework
+Mazarin-Poussin,Mazarin,Poussin,"art patronage,commentary,commission,later neglect,ownership,probable relations",->,framework
+Barberini Family-Poussin,Barberini Family,Poussin,"accessibility,artistic circle",->,framework
+Mahon-Poussin,Mahon,Poussin,"dating,scholarly suggestion",->,framework
+Camillus Handing The Schoolmaster Of The Falerii To His Pupils-Poussin,Camillus Handing The Schoolmaster Of The Falerii To His Pupils,Poussin,"authorship,painting",->,framework
+Louis Phélipeaux De La Vrillière-Poussin,Louis Phélipeaux De La Vrillière,Poussin,"commission,patronage",->,framework
+Poussin-Sir Thomas Isham,Poussin,Sir Thomas Isham,"acquisition,copying",->,framework
+Mazarin-Pietro Da Cortona,Mazarin,Pietro Da Cortona,"recruitment,wished to attract",->,framework
+Guercino-Mazarin,Guercino,Mazarin,"acquisition,art collection,ownership,recruitment,wished to attract",->,framework
+Mazarin-Richelieu,Mazarin,Richelieu,"death,enabling patronage,replaced,succession",->,framework
+Bernini-Mazarin,Bernini,Mazarin,"failed commission,offered salary,palace enlargement,recruitment",->,framework
+Mazarin-Rome,Mazarin,Rome,"absence,collecting focus,duties,friends in Roman society,position,property,recruitment",->,framework
+Death Of François Duquesnoy-Mazarin,Death Of François Duquesnoy,Mazarin,"motivated,spurred",->,framework
+Barberini Family-Mazarin,Barberini Family,Mazarin,"art patronage,association,collecting",->,framework
+Mazarin-Sacchetti Family,Mazarin,Sacchetti Family,"art patronage,association",->,framework
+Bentivoglio Family-Mazarin,Bentivoglio Family,Mazarin,"art patronage,association,financial support,loan,patronage,purchase",->,framework
+Leonora Baroni-Mazarin,Leonora Baroni,Mazarin,"mistress,relationship",->,framework
+Mazarin-S. Giovanni in Laterano,Mazarin,S. Giovanni in Laterano,"appointment,canonry,income",->,framework
+Inspiration du Poète-Mazarin,Inspiration du Poète,Mazarin,"commission,ownership",->,framework
+Diana and Endymion-Mazarin,Diana and Endymion,Mazarin,"commission,ownership",->,framework
+Loménie de Brienne-Mazarin,Loménie de Brienne,Mazarin,"analysis,description,reproach",->,framework
+France-Mazarin,France,Mazarin,"association,political power,political ties,rule",->,framework
+Mazarin-Paris,Mazarin,Paris,"residence,settlement",->,framework
+Mazarin-Urban VIII,Mazarin,Urban VIII,"failed artistic recruitment,papacy",->,framework
+Jacques Tubeuf-Mazarin,Jacques Tubeuf,Mazarin,"forced acquisition,property",->,framework
+Mazarin-Mazarin's Palace,Mazarin,Mazarin's Palace,"acquisition,ownership,purchase",->,framework
+Francesco Barberini-Mazarin,Francesco Barberini,Mazarin,"former protégé,protection",->,framework
+Giovan Francesco Romanelli-Mazarin,Giovan Francesco Romanelli,Mazarin,"artistic choice,proposal",->,framework
+Mazarin-Ovid,Mazarin,Ovid,"preference,subject matter",->,framework
+Mazarin-Metamorphoses,Mazarin,Metamorphoses,"decoration,preference",->,framework
+Louis XIII-Mazarin,Louis XIII,Mazarin,"death,enabling patronage",->,framework
+Garde-Meuble-Mazarin,Garde-Meuble,Mazarin,"arrangement,collecting pleasure",->,framework
+Mazarin-Objets D'Art,Mazarin,Objets D'Art,"collecting,love of finery,taste",->,framework
+Mazarin-Romanelli,Mazarin,Romanelli,"gallery decoration,patronage",->,framework
+Grimaldi-Mazarin,Grimaldi,Mazarin,"gallery decoration,patronage",->,framework
+Brienne-Mazarin,Brienne,Mazarin,"art ownership,commentary",->,framework
+Marchese Bentivoglio-Mazarin,Marchese Bentivoglio,Mazarin,"commissioning,friendship",->,framework
+Mazarin-St Peter,Mazarin,St Peter,acquisition,->,framework
+Mazarin-Venus Mourning over the Death of Adonis,Mazarin,Venus Mourning over the Death of Adonis,acquisition,->,framework
+Carità Romana-Mazarin,Carità Romana,Mazarin,"commission,ownership",->,framework
+Landscape with the Flight into Egypt-Mazarin,Landscape with the Flight into Egypt,Mazarin,"acquisition,commission",->,framework
+Algardi-Mazarin,Algardi,Mazarin,"patronage,recruitment",->,framework
+Innocent X-Mazarin,Innocent X,Mazarin,hostility,->,framework
+Girl with a Basket of Fruit-Mazarin,Girl with a Basket of Fruit,Mazarin,acquisition,->,framework
+Bentivoglio Palace-Mazarin,Bentivoglio Palace,Mazarin,ownership,->,framework
+Mazarin-Paolo Maccarani,Mazarin,Paolo Maccarani,"agency,communication,service",->,framework
+Martino Longhi the Younger-Mazarin,Martino Longhi the Younger,Mazarin,"architectural patronage,architecture,commission",->,framework
+Anne of Austria-Mazarin,Anne of Austria,Mazarin,nominal dependence,->,framework
+Louis XIV-Mazarin,Louis XIV,Mazarin,nominal dependence,->,framework
+Mazarin-Palazzo Barberini,Mazarin,Palazzo Barberini,"comparison,gallery decoration",->,framework
+Mazarin-Mazarin's Gallery,Mazarin,Mazarin's Gallery,"ownership,patronage",->,framework
+Church of SS. Vincenzo ed Anastasio-Mazarin,Church of SS. Vincenzo ed Anastasio,Mazarin,"commission,façade",->,framework
+First Fronde-Mazarin,First Fronde,Mazarin,"opposition,political conflict",->,framework
+Everard Jabach-Mazarin,Everard Jabach,Mazarin,"art acquisition,commission",->,framework
+Charles I-Mazarin,Charles I,Mazarin,"art collection,rivalry",->,framework
+Mazarin-Sacchi,Mazarin,Sacchi,"art collection,ownership",->,framework
+Mazarin-Pietro da Cortona,Mazarin,Pietro da Cortona,"art collection,ownership",->,framework
+Landscape with Apollo-Mazarin,Landscape with Apollo,Mazarin,"acquisition,ownership",->,framework
+Louis Phélipeaux de la Vrillière-Mazarin,Louis Phélipeaux de la Vrillière,Mazarin,"collecting taste,comparison",->,framework
+Bologna-Mazarin,Bologna,Mazarin,collecting focus,->,framework
+Lante Family-Mazarin,Lante Family,Mazarin,"property transaction,purchase",->,framework
+Mazarin-Mazarin's Picture Collection,Mazarin,Mazarin's Picture Collection,"collecting,ownership",->,framework
+Mazarin-Mazarin's Library,Mazarin,Mazarin's Library,"ownership,sale",->,framework
+Giacomo Torelli-Mazarin,Giacomo Torelli,Mazarin,"employment,patronage",->,framework
+Mazarin-Stefano della Bella,Mazarin,Stefano della Bella,"employment,patronage",->,framework
+Giovanni Francesco Grimaldi-Mazarin,Giovanni Francesco Grimaldi,Mazarin,"employment,patronage",->,framework
+De Ridicules Personnages Avec De Lascives Images-Mazarin,De Ridicules Personnages Avec De Lascives Images,Mazarin,"criticism,lampoon",->,framework
+Fouquet-Mazarin,Fouquet,Mazarin,employed by,->,framework
+Colbert-Mazarin,Colbert,Mazarin,employed by,->,framework
+Le Vau-Mazarin,Le Vau,Mazarin,principal architect,->,framework
+Arrogant Nationalism-Mazarin,Arrogant Nationalism,Mazarin,"nationalism,policies",->,framework
+Pietro Da Cortona-Toute La Troupe Des Vertueux,Pietro Da Cortona,Toute La Troupe Des Vertueux,"included,membership",->,framework
+Caesar Restoring Cleopatra To Her Usurped Throne-Pietro Da Cortona,Caesar Restoring Cleopatra To Her Usurped Throne,Pietro Da Cortona,"authorship,painting",->,framework
+Pietro Da Cortona-The Sibyl Announcing The Birth Of Christ To Augustus,Pietro Da Cortona,The Sibyl Announcing The Birth Of Christ To Augustus,"authorship,painting",->,framework
+Finding Of Romulus And Remus-Pietro Da Cortona,Finding Of Romulus And Remus,Pietro Da Cortona,"authorship,painting",->,framework
+Oratorians-Pietro Da Cortona,Oratorians,Pietro Da Cortona,"busy,engagement",->,framework
+Bust Of Cardinal Richelieu-Richelieu,Bust Of Cardinal Richelieu,Richelieu,"depicts,subject",->,framework
+Death Of Richelieu-Richelieu,Death Of Richelieu,Richelieu,"death,died",->,framework
+Cardinal Mazarin-Richelieu,Cardinal Mazarin,Richelieu,"government,succession",->,framework
+Arrogant Nationalism-Richelieu,Arrogant Nationalism,Richelieu,"nationalism,patriotic policies",->,framework
+Paris-Stefano Della Bella,Paris,Stefano Della Bella,"settled,worked",->,framework
+Florentine Ambassador-Stefano Della Bella,Florentine Ambassador,Stefano Della Bella,"employment,served",->,framework
+Cardinal Mazarin-France,Cardinal Mazarin,France,government control,->,framework
+Bacchus And Ariadne-France,Bacchus And Ariadne,France,"French possession,transfer",->,framework
+France-War Of The Mantuan Succession,France,War Of The Mantuan Succession,"Mantua succession,war",->,framework
+Corneille-France,Corneille,France,"cultural association,dramatic tradition",->,framework
+Bernini-France,Bernini,France,"contempt,hostility",->,framework
+France-Louis XIV,France,Louis XIV,"king,monarchy",->,framework
+Bolognese Artists-France,Bolognese Artists,France,"French attention,patronage",->,framework
+France-Hampton Court Allegorical Fresco,France,Hampton Court Allegorical Fresco,"portrayal,triumph",->,framework
+Benedetto Gennari-France,Benedetto Gennari,France,return,->,framework
+3rd Earl of Shaftesbury-France,3rd Earl of Shaftesbury,France,"hostility,political opposition",->,framework
+Philippe De Champaigne-Triple Portrait Of Cardinal Richelieu,Philippe De Champaigne,Triple Portrait Of Cardinal Richelieu,"painted,portrait",->,framework
+Alessandro Algardi-Toute La Troupe Des Vertueux,Alessandro Algardi,Toute La Troupe Des Vertueux,"included,membership",->,framework
+Alessandro Algardi-Royal Palace Of The Alcazar,Alessandro Algardi,Royal Palace Of The Alcazar,"royal collection,sculpture",->,framework
+Alessandro Algardi-Rome,Alessandro Algardi,Rome,"royal collection,sculpture",->,framework
+François Duquesnoy-Paris,François Duquesnoy,Paris,"agreed to go,recruitment",->,framework
+François Duquesnoy-Livorno,François Duquesnoy,Livorno,"departure,died",->,framework
+François Duquesnoy-Toute La Troupe Des Vertueux,François Duquesnoy,Toute La Troupe Des Vertueux,"included,membership",->,framework
+Death Of François Duquesnoy-François Duquesnoy,Death Of François Duquesnoy,François Duquesnoy,"death,died",->,framework
+Bernini-Urban VIII,Bernini,Urban VIII,"detained,retained authority",->,framework
+Gabriel Naudé-Lord Arundel,Gabriel Naudé,Lord Arundel,"art collecting,predicted",->,framework
+Charles I-Lord Arundel,Charles I,Lord Arundel,"art patronage,shared passion",->,framework
+Francesco Fanelli-Lord Arundel,Francesco Fanelli,Lord Arundel,"planned employment,tomb",->,framework
+Fanelli-Lord Arundel,Fanelli,Lord Arundel,"employment,tomb commission",->,framework
+Lord Arundel-William Petty,Lord Arundel,William Petty,"commission,letter",->,framework
+Francesco Duquesnoy-Lord Arundel,Francesco Duquesnoy,Lord Arundel,"sculpture commission,wish",->,framework
+Gian Lorenzo Bernini-Lord Arundel,Gian Lorenzo Bernini,Lord Arundel,"sculpture commission,wish",->,framework
+Del Carpio-Naples,Del Carpio,Naples,"administration,death,governed,patronage,reforms,viceroyalty",->,framework
+Luca Giordano-Naples,Luca Giordano,Naples,"location,painter",->,framework
+Francesco Solimena-Naples,Francesco Solimena,Naples,"location,painter",->,framework
+Naples-Thomas Killigrew,Naples,Thomas Killigrew,portrait painting,->,framework
+James Altham-Naples,James Altham,Naples,portrait painting,->,framework
+Naples-Sir Thomas Baines,Naples,Sir Thomas Baines,portrait painting,->,framework
+3rd Earl of Shaftesbury-Naples,3rd Earl of Shaftesbury,Naples,"ill-health,intellectual circles,retirement",->,framework
+Naples-Treaties of Utrecht and Rastatt,Naples,Treaties of Utrecht and Rastatt,"confirmation,territory",->,framework
+Naples-Philip V,Naples,Philip V,"travel,visit",->,framework
+Naples-Paolo De Matteis,Naples,Paolo De Matteis,"return,work",->,framework
+Austrians-Naples,Austrians,Naples,"conquest,seizure",->,framework
+Admiral Byng-Naples,Admiral Byng,Naples,"capture,command",->,framework
+Count Daun-Naples,Count Daun,Naples,"capture,viceroy",->,framework
+Duc dEstrées-Naples,Duc dEstrées,Naples,arrival,->,framework
+Giacomo Del Po-Naples,Giacomo Del Po,Naples,Neapolitan origin,->,framework
+Naples-Solimena,Naples,Solimena,Neapolitan origin,->,framework
+Dominique De Non-Naples,Dominique De Non,Naples,work location,->,framework
+Duke Of Mantua-Duke Of Mantua's Collection Of Pictures,Duke Of Mantua,Duke Of Mantua's Collection Of Pictures,"art collection,owned",->,framework
+Bologna-Guercino,Bologna,Guercino,"location,work",->,framework
+Charles I-Guercino,Charles I,Guercino,"attempted patronage,attempted recruitment,invitation,patronage,refusal",->,framework
+Guercino-Semiramis,Guercino,Semiramis,"artwork,creation",->,framework
+Guercino-Marchese Bentivoglio,Guercino,Marchese Bentivoglio,commission,->,framework
+Carità Romana-Guercino,Carità Romana,Guercino,authorship,->,framework
+Guercino-St Peter,Guercino,St Peter,authorship,->,framework
+Girl with a Basket of Fruit-Guercino,Girl with a Basket of Fruit,Guercino,authorship,->,framework
+Guercino-Venus Mourning over the Death of Adonis,Guercino,Venus Mourning over the Death of Adonis,authorship,->,framework
+Guercino-Louis Phélipeaux De La Vrillière,Guercino,Louis Phélipeaux De La Vrillière,"commission,patronage",->,framework
+Guercino-Scene From The Life Of Cato,Guercino,Scene From The Life Of Cato,"authorship,painting",->,framework
+Guercino-The War Between The Romans And The Sabines,Guercino,The War Between The Romans And The Sabines,"authorship,painting",->,framework
+Coriolanus And His Mother-Guercino,Coriolanus And His Mother,Guercino,"authorship,painting",->,framework
+Guercino-Marseilles,Guercino,Marseilles,location of painting,->,framework
+Benedetto Gennari-Guercino,Benedetto Gennari,Guercino,"family,nephew,uncle-nephew",->,framework
+England-Inquisition,England,Inquisition,"religious relaxation,travel without fear",->,framework
+Cardinal Barberini-England,Cardinal Barberini,England,"diplomatic exchanges,welcomed",->,framework
+Cardinal Barberini-Queen,Cardinal Barberini,Queen,"gift,pictures",->,framework
+Charles I-Counter-Reformation,Charles I,Counter-Reformation,"break isolation,religious policy",->,framework
+Catholic Humanism-England,Catholic Humanism,England,"appealed,cultural influence",->,framework
+Connoisseurship-England,Connoisseurship,England,"aesthetic discrimination,cultural change",->,framework
+Connoisseurship-Puritan Objection,Connoisseurship,Puritan Objection,"difficulty,pressure",->,framework
+Charles I-Van Dyck,Charles I,Van Dyck,"employed,patronage",->,framework
+The Children Of Charles I-Van Dyck,The Children Of Charles I,Van Dyck,"authorship,painting",->,framework
+The Children of Charles I-Van Dyck,The Children of Charles I,Van Dyck,"creator,painting",->,framework
+Bust Of Cardinal Richelieu-Triple Portrait Of Cardinal Richelieu,Bust Of Cardinal Richelieu,Triple Portrait Of Cardinal Richelieu,"derived from,source",->,framework
+Bernini-Bust Of Cardinal Richelieu,Bernini,Bust Of Cardinal Richelieu,"created,sculpture",->,framework
+Bust Of Cardinal Richelieu-Paris,Bust Of Cardinal Richelieu,Paris,"arrived in,delivery",->,framework
+Charles I-Duke Of Mantua's Collection Of Pictures,Charles I,Duke Of Mantua's Collection Of Pictures,"art collection,purchased",->,framework
+England-Penal Laws,England,Penal Laws,"applied less rigorously,remained in force",->,framework
+Charles I's Court-Puritan Objection,Charles I's Court,Puritan Objection,"objection,tension",->,framework
+Charles I's Artistic Policy-Puritan Objection,Charles I's Artistic Policy,Puritan Objection,"historical assessment,tension",->,framework
+Charles I-Charles I's Court,Charles I,Charles I's Court,"artistic patronage,court",->,framework
+Charles I-Charles I's Artistic Policy,Charles I,Charles I's Artistic Policy,"conduct,policy",->,framework
+Charles I-Semiramis,Charles I,Semiramis,"inspiration,viewing",->,framework
+London-Sale Of Charles I's Pictures,London,Sale Of Charles I's Pictures,"event,location",->,framework
+Grand Duke of Tuscany-Querini's Villa,Grand Duke of Tuscany,Querini's Villa,visit,->,framework
+Angelo Querini-Grand Duke of Tuscany,Angelo Querini,Grand Duke of Tuscany,"commemoration,monument",->,framework
+Apollo-Grand Duke of Tuscany,Apollo,Grand Duke of Tuscany,"allegory,bas-relief",->,framework
+Inigo Jones-Queen's House,Inigo Jones,Queen's House,"architecture,construction",->,framework
+Muses and Virtues-Queen's House,Muses and Virtues,Queen's House,"ceiling painting,location",->,framework
+Muses and Virtues-Veronese,Muses and Virtues,Veronese,artistic reference,->,framework
+Libreria in Venice-Muses and Virtues,Libreria in Venice,Muses and Virtues,artistic reference,->,framework
+England-Francesco Fanelli,England,Francesco Fanelli,"sculpture,work location",->,framework
+Charles I-Francesco Fanelli,Charles I,Francesco Fanelli,"employment,patronage,portrait bust",->,framework
+Francavilla-Francesco Fanelli,Francavilla,Francesco Fanelli,artistic tradition,->,framework
+Duke of Newcastle-Francesco Fanelli,Duke of Newcastle,Francesco Fanelli,"horse portrayals,patronage,principal patron",->,framework
+"Charles, Prince of Wales-Francesco Fanelli","Charles, Prince of Wales",Francesco Fanelli,portrait bust,->,framework
+"Charles, Prince of Wales-Duke of Newcastle","Charles, Prince of Wales",Duke of Newcastle,governorship,->,framework
+English Catholics-Pope,English Catholics,Pope,"concern,hopes and fears",->,framework
+Charles I-Pope,Charles I,Pope,"influence,negotiation",->,framework
+Papacy-Pope,Papacy,Pope,"office,succession",->,framework
+Italian Painting-Pope,Italian Painting,Pope,"employment,patronage",->,framework
+Pope-Prà Della Valle,Pope,Prà Della Valle,"example,patronage",->,framework
+Artemisia Gentileschi-England,Artemisia Gentileschi,England,"residence,travel",->,framework
+Duke of Modena-Gabriele Balestrieri,Duke of Modena,Gabriele Balestrieri,"letter,report",->,framework
+Fanelli-Paris,Fanelli,Paris,relocation,->,framework
+Barberini Family-Charles I,Barberini Family,Charles I,"authorization,influence",->,framework
+Barberini Family-Gian Lorenzo Bernini,Barberini Family,Gian Lorenzo Bernini,"authorization,patronage",->,framework
+Barberini Family-Sacchi,Barberini Family,Sacchi,"favourite,patronage",->,framework
+Barberini Family-Pietro da Cortona,Barberini Family,Pietro da Cortona,"favourite,patronage",->,framework
+Anthony Van Dyck-Gian Lorenzo Bernini,Anthony Van Dyck,Gian Lorenzo Bernini,"bust,portrait source",->,framework
+Gian Lorenzo Bernini-Queen,Gian Lorenzo Bernini,Queen,"cancellation,planned bust",->,framework
+Charles I-Gian Lorenzo Bernini,Charles I,Gian Lorenzo Bernini,"bust,gifts,portrait commission",->,framework
+England-Pope Urban VIII,England,Pope Urban VIII,"English commissions,restriction",->,framework
+Charles I-Pope Urban VIII,Charles I,Pope Urban VIII,"English Catholics,diplomatic pressure",->,framework
+Pope Urban VIII-Rome,Pope Urban VIII,Rome,"death,papal court",->,framework
+Cardinal Mazarin-Pope Urban VIII,Cardinal Mazarin,Pope Urban VIII,"diplomacy,fulfilled papal hopes",->,framework
+Anthony Van Dyck-Charles I,Anthony Van Dyck,Charles I,"source,triple portrait",->,framework
+Anthony Van Dyck-Thomas Baker,Anthony Van Dyck,Thomas Baker,portrait transport,->,framework
+Queen-Somerset House,Queen,Somerset House,"display,private chapel",->,framework
+Rome-Thomas Baker,Rome,Thomas Baker,"portrait,travel",->,framework
+Angelo Caroselli-Charles I,Angelo Caroselli,Charles I,painting commission,->,framework
+Bacchus And Ariadne-England,Bacchus And Ariadne,England,"arrival,gift",->,framework
+Italian Baroque-Romanelli,Italian Baroque,Romanelli,"artistic style,contrast",->,framework
+Abruzzi-Cardinal Mazarin,Abruzzi,Cardinal Mazarin,birthplace,->,framework
+Cardinal Mazarin-Jesuits,Cardinal Mazarin,Jesuits,education,->,framework
+Cardinal Mazarin-Rome,Cardinal Mazarin,Rome,"education,return",->,framework
+Cardinal Mazarin-Colonna Family,Cardinal Mazarin,Colonna Family,"captain,service",->,framework
+Cardinal Mazarin-Girolamo Colonna,Cardinal Mazarin,Girolamo Colonna,"Spain,accompaniment",->,framework
+Cardinal Mazarin-Giovanni Francesco Sacchetti,Cardinal Mazarin,Giovanni Francesco Sacchetti,diplomatic recognition,->,framework
+Cardinal Mazarin-Sacchetti Family,Cardinal Mazarin,Sacchetti Family,"patronage,protégé",->,framework
+Bentivoglio Family-Cardinal Mazarin,Bentivoglio Family,Cardinal Mazarin,"patronage,support",->,framework
+Cardinal Antonio Barberini-Cardinal Mazarin,Cardinal Antonio Barberini,Cardinal Mazarin,"diplomacy,service",->,framework
+Cardinal Mazarin-War Of The Mantuan Succession,Cardinal Mazarin,War Of The Mantuan Succession,diplomatic coup,->,framework
+Cardinal Mazarin-Leonora Baroni,Cardinal Mazarin,Leonora Baroni,"mistress,relationship",->,framework
+Cardinal Mazarin-Valtellina,Cardinal Mazarin,Valtellina,"captain,military service",->,framework
+Cardinal Mazarin-M. De Bordeaux,Cardinal Mazarin,M. De Bordeaux,"ambassador,art acquisition",->,framework
+Cardinal Mazarin-Jupiter And Antiope,Cardinal Mazarin,Jupiter And Antiope,"acquisition,collecting",->,framework
+Cardinal Mazarin-Venus Of The Pardo,Cardinal Mazarin,Venus Of The Pardo,"acquisition,collecting",->,framework
+Cardinal Mazarin-The Children Of Charles I,Cardinal Mazarin,The Children Of Charles I,"acquisition,collecting",->,framework
+Cardinal Mazarin-Nanteuil,Cardinal Mazarin,Nanteuil,"depiction,portrait",->,framework
+Cardinal Mazarin-Giovanni Andrea Podesta,Cardinal Mazarin,Giovanni Andrea Podesta,"inventory,professional connection",->,framework
+Cardinal Mazarin-Louis Phélipeaux De La Vrillière,Cardinal Mazarin,Louis Phélipeaux De La Vrillière,"contemporary patrons,taste comparison",->,framework
+Cardinal Mazarin-Paris,Cardinal Mazarin,Paris,"residence,return",->,framework
+Cardinal Mazarin-Sale Of Charles I's Pictures,Cardinal Mazarin,Sale Of Charles I's Pictures,"collecting,purchasing",->,framework
+Cardinal Mazarin-Inventory Of 1661,Cardinal Mazarin,Inventory Of 1661,"collection,documentation",->,framework
+Cardinal Mazarin-Jupiter and Antiope,Cardinal Mazarin,Jupiter and Antiope,"acquisition,collection",->,framework
+Cardinal Mazarin-Venus of the Pardo,Cardinal Mazarin,Venus of the Pardo,"acquisition,collection,lament",->,framework
+Cardinal Mazarin-The Children of Charles I,Cardinal Mazarin,The Children of Charles I,"acquisition,collection",->,framework
+Cardinal Mazarin-M. de Bordeaux,Cardinal Mazarin,M. de Bordeaux,"ambassador,art acquisition",->,framework
+Cardinal Mazarin-Roman Histories,Cardinal Mazarin,Roman Histories,"earlier decision,rejection",->,framework
+Cardinal Mazarin-Louis XIV,Cardinal Mazarin,Louis XIV,"foreshadowing,monarch,name",->,framework
+Cardinal Mazarin-Fronde,Cardinal Mazarin,Fronde,"effect,hostility",->,framework
+Brienne-Cardinal Mazarin,Brienne,Cardinal Mazarin,"account,last visit",->,framework
+Cardinal Mazarin-Scipio Tapestry,Cardinal Mazarin,Scipio Tapestry,"collection,ownership",->,framework
+Cardinal Mazarin-Cortège,Cardinal Mazarin,Cortège,"lament,ownership",->,framework
+Cardinal Mazarin-Déluge d'Antoine Carrache,Cardinal Mazarin,Déluge d'Antoine Carrache,"lament,ownership",->,framework
+Cardinal Mazarin-Theatine Order,Cardinal Mazarin,Theatine Order,"legacy,patronage,summoning",->,framework
+Cardinal Mazarin-St Anne-la-Royale,Cardinal Mazarin,St Anne-la-Royale,"burial,legacy",->,framework
+Cardinal Mazarin-Gaspare Vigarani,Cardinal Mazarin,Gaspare Vigarani,"patronage,summoning,theatre",->,framework
+Colonna Family-Valtellina,Colonna Family,Valtellina,"military expedition,reconquest",->,framework
+Colonna Family-Mazarin's Father,Colonna Family,Mazarin's Father,"employment,intendancy",->,framework
+Giovanni Francesco Sacchetti-Sacchetti Family,Giovanni Francesco Sacchetti,Sacchetti Family,"brother,family member",->,framework
+Giulio Sacchetti-Sacchetti Family,Giulio Sacchetti,Sacchetti Family,"brother,family membership",->,framework
+Marcello Sacchetti-Sacchetti Family,Marcello Sacchetti,Sacchetti Family,"brother,family membership",->,framework
+Bentivoglio Family-Bentivoglio Palace,Bentivoglio Family,Bentivoglio Palace,ownership,->,framework
+Bentivoglio Family-Lante Family,Bentivoglio Family,Lante Family,"acquisition,property transfer",->,framework
+Cardinal Antonio Barberini-War Of The Mantuan Succession,Cardinal Antonio Barberini,War Of The Mantuan Succession,peace negotiation,->,framework
+Leonora Baroni-Operatic Stardom,Leonora Baroni,Operatic Stardom,"inauguration,operatic tradition",->,framework
+Giovan Francesco Romanelli-Mazarin's Palace,Giovan Francesco Romanelli,Mazarin's Palace,"decoration,painting",->,framework
+Gaspare Vigarani-Mazarin's Palace,Gaspare Vigarani,Mazarin's Palace,"construction,theatre",->,framework
+Mazarin's Palace-Scipio Tapestry,Mazarin's Palace,Scipio Tapestry,"gallery,location",->,framework
+Francesco Barberini-Innocent X,Francesco Barberini,Innocent X,"flight,persecution",->,framework
+Francesco Barberini-Paris,Francesco Barberini,Paris,"arrival,flight",->,framework
+Francesco Barberini-Giovan Francesco Romanelli,Francesco Barberini,Giovan Francesco Romanelli,"favourite painter,patronage",->,framework
+Francesco Barberini-Romanelli,Francesco Barberini,Romanelli,correspondence,->,framework
+Algardi-Innocent X,Algardi,Innocent X,"prevention,service",->,framework
+Metamorphoses-Ovid,Metamorphoses,Ovid,authorship,->,framework
+Giorgione-Poesie Of Giorgione,Giorgione,Poesie Of Giorgione,authorship,->,framework
+Giorgione-Pietro Della Vecchia,Giorgione,Pietro Della Vecchia,forged,->,framework
+Inspiration Du Poète-Poesie Of Giorgione,Inspiration Du Poète,Poesie Of Giorgione,"artistic comparison,influence",->,framework
+"Diana And Endymion-Institute Of Arts, Detroit",Diana And Endymion,"Institute Of Arts, Detroit","collection,location",->,framework
+Diana And Endymion-Nicolas Poussin Publication,Diana And Endymion,Nicolas Poussin Publication,"documentation,reference",->,framework
+Inspiration Du Poète-Nicolas Poussin Publication,Inspiration Du Poète,Nicolas Poussin Publication,"documentation,reference",->,framework
+Brienne-Louis Phélipeaux De La Vrillière,Brienne,Louis Phélipeaux De La Vrillière,"art judgment,comparison",->,framework
+Brienne-M. de Bordeaux,Brienne,M. de Bordeaux,"correspondence,letter",->,framework
+Brienne-Scipio Tapestry,Brienne,Scipio Tapestry,"behind tapestry,hiding",->,framework
+Grimaldi-Romanelli,Grimaldi,Romanelli,"gallery decoration,succession",->,framework
+Ariadne Being Woken by Love-Romanelli,Ariadne Being Woken by Love,Romanelli,"artistic subject,suitability",->,framework
+Narcissus-Romanelli,Narcissus,Romanelli,"artistic subject,suitability",->,framework
+Romanelli-Romulus and Remus,Romanelli,Romulus and Remus,"artistic subject,suitability",->,framework
+Jupiter Sending Down His Thunderbolts on the Gods-Romanelli,Jupiter Sending Down His Thunderbolts on the Gods,Romanelli,"contrast,unsuitability",->,framework
+Paris-Romanelli,Paris,Romanelli,"arrival,artistic activity,recall,return,work",->,framework
+Mazarin's Gallery-Romanelli,Mazarin's Gallery,Romanelli,"decoration,frescoes",->,framework
+Palais Mazarin-Romanelli,Palais Mazarin,Romanelli,"ceiling decoration,commission",->,framework
+Romanelli-Romulus And Remus,Romanelli,Romulus And Remus,"authorship,painting",->,framework
+Queen Mother-Romanelli,Queen Mother,Romanelli,"employment,patronage",->,framework
+Roman Histories-Romanelli,Roman Histories,Romanelli,"painting,subject",->,framework
+Duke of Parma-Giacomo Torelli,Duke of Parma,Giacomo Torelli,"dispatch,employment",->,framework
+Giacomo Torelli-Paris,Giacomo Torelli,Paris,"arrival,stage design",->,framework
+First Fronde-Giacomo Torelli,First Fronde,Giacomo Torelli,"imprisonment,persecution",->,framework
+Giovanni Francesco Grimaldi-Jesuit Seminary,Giovanni Francesco Grimaldi,Jesuit Seminary,"hiding,refuge",->,framework
+Del Carpio-Giovanni Francesco Grimaldi,Del Carpio,Giovanni Francesco Grimaldi,"patronage,studio visits",->,framework
+Algardi-Pamfili Court,Algardi,Pamfili Court,"principal artist,service",->,framework
+Algardi-Bernini,Algardi,Bernini,parallel status,->,framework
+Algardi-Querini,Algardi,Querini,collecting,->,framework
+Algardi-Hercules,Algardi,Hercules,authorship,->,framework
+Anne of Austria-Louis XIV,Anne of Austria,Louis XIV,"regency,royal relation",->,framework
+La Monarchia Latina Trionfante-Venice,La Monarchia Latina Trionfante,Venice,performance context,->,framework
+Antonio Balestra-Venice,Antonio Balestra,Venice,"location,painter",->,framework
+Gregorio Lazzarini-Venice,Gregorio Lazzarini,Venice,"location,painter",->,framework
+Guido Cagnacci-Venice,Guido Cagnacci,Venice,"city,migration",->,framework
+5th Lord Exeter-Venice,5th Lord Exeter,Venice,purchase,->,framework
+Lord Exeter-Venice,Lord Exeter,Venice,"art collecting,purchase",->,framework
+Holy League-Venice,Holy League,Venice,alliance,->,framework
+Venice-Zuccarelli,Venice,Zuccarelli,"Venice,absence",->,framework
+Farsetti Family Palace-Venice,Farsetti Family Palace,Venice,"location,palace",->,framework
+Venetian Art-Venice,Venetian Art,Venice,artistic centre,->,framework
+Enlightenment-Venice,Enlightenment,Venice,"intellectual movement,transmission",->,framework
+Venice-Zanetti,Venice,Zanetti,"Venice,collection,departure",->,framework
+Mariette-Venice,Mariette,Venice,"Venice,collecting,decline",->,framework
+Neo-Classical Movement-Venice,Neo-Classical Movement,Venice,"Venice,movement",->,framework
+Antonio Canova-Venice,Antonio Canova,Venice,"1768,came to",->,framework
+Raphael's Loggie-Venice,Raphael's Loggie,Venice,"study,version known",->,framework
+Farsetti-Venice,Farsetti,Venice,"cultural revival,patronage,public life",->,framework
+Angelo Querini-Venice,Angelo Querini,Venice,"last important patron,patronage",->,framework
+Andrea Memmo-Venice,Andrea Memmo,Venice,"declining fortunes,political ambitions",->,framework
+Alticchiero (1787 Publication)-Venice,Alticchiero (1787 Publication),Venice,publication place,->,framework
+"Archivio Di Stato, Venice-Venice","Archivio Di Stato, Venice",Venice,location,->,framework
+Alticchiero (Book)-Venice,Alticchiero (Book),Venice,publication place,->,framework
+Dominique De Non-Venice,Dominique De Non,Venice,residence,->,framework
+Martino Longhi the Younger-Paolo Maccarani,Martino Longhi the Younger,Paolo Maccarani,agency,->,framework
+Martino Longhi the Younger-SS. Vincenzo ed Anastasio,Martino Longhi the Younger,SS. Vincenzo ed Anastasio,architectural work,->,framework
+Church of SS. Vincenzo ed Anastasio-Martino Longhi the Younger,Church of SS. Vincenzo ed Anastasio,Martino Longhi the Younger,"architecture,façade",->,framework
+Aurora-Scipione Borghese,Aurora,Scipione Borghese,"commission,patronage",->,framework
+Mazarin's Gallery-Palazzo Barberini,Mazarin's Gallery,Palazzo Barberini,"architectural form,comparison",->,framework
+Piazza di Trevi-SS. Vincenzo ed Anastasio,Piazza di Trevi,SS. Vincenzo ed Anastasio,location,->,framework
+Piazza di Trevi-Rome,Piazza di Trevi,Rome,location,->,framework
+Church of SS. Vincenzo ed Anastasio-Piazza di Trevi,Church of SS. Vincenzo ed Anastasio,Piazza di Trevi,location,->,framework
+Aurora-Bentivoglio Palace,Aurora,Bentivoglio Palace,location,->,framework
+Landscape with the Flight into Egypt-M. Parasson,Landscape with the Flight into Egypt,M. Parasson,recorded purchaser,->,framework
+Dresden-Landscape with the Flight into Egypt,Dresden,Landscape with the Flight into Egypt,location,->,framework
+Barberini Court-Bernini,Barberini Court,Bernini,"pre-eminent position,service",->,framework
+Grimaldi-Mazarin's Gallery,Grimaldi,Mazarin's Gallery,"completion,decoration",->,framework
+Dresden-Stefano Cadani,Dresden,Stefano Cadani,"employment,painter",->,framework
+Charles I-Parliament,Charles I,Parliament,"execution aftermath,gallery sale",->,framework
+Charles I-Everard Jabach,Charles I,Everard Jabach,"intermediary,purchase",->,framework
+French Hostility to Italian Art-Pietro da Cortona,French Hostility to Italian Art,Pietro da Cortona,criticism of drawing,->,framework
+Pietro da Cortona-Sir Thomas Isham,Pietro da Cortona,Sir Thomas Isham,"acquisition,copying",->,framework
+Louis Phélipeaux De La Vrillière-The Rape Of Helen,Louis Phélipeaux De La Vrillière,The Rape Of Helen,"acquisition,patronage",->,framework
+Louis Phélipeaux De La Vrillière-Scene From The Life Of Cato,Louis Phélipeaux De La Vrillière,Scene From The Life Of Cato,"commission,patronage",->,framework
+Louis Phélipeaux De La Vrillière-The War Between The Romans And The Sabines,Louis Phélipeaux De La Vrillière,The War Between The Romans And The Sabines,"collection,commission",->,framework
+Coriolanus And His Mother-Louis Phélipeaux De La Vrillière,Coriolanus And His Mother,Louis Phélipeaux De La Vrillière,"collection,commission",->,framework
+Louis Phélipeaux De La Vrillière-The Death Of Cleopatra,Louis Phélipeaux De La Vrillière,The Death Of Cleopatra,"acquisition,collection",->,framework
+Augustus Closing The Temple Of Janus-Louis Phélipeaux De La Vrillière,Augustus Closing The Temple Of Janus,Louis Phélipeaux De La Vrillière,"collection,completion of series",->,framework
+François Mansart-La Vrillière's Palace,François Mansart,La Vrillière's Palace,"architectural commission,palace construction",->,framework
+Giovanni Andrea Podesta-Inventory Of 1661,Giovanni Andrea Podesta,Inventory Of 1661,inventory compilation,->,framework
+Alessandro Turchi-The Death Of Cleopatra,Alessandro Turchi,The Death Of Cleopatra,"authorship,painting",->,framework
+Bologna-Carlo Cignani,Bologna,Carlo Cignani,"birthplace,location,origin,painter",->,framework
+Agostino Barelli-Bologna,Agostino Barelli,Bologna,"Bolognese,origin",->,framework
+Bologna-Marcantonio Franceschini,Bologna,Marcantonio Franceschini,"Bolognese,origin",->,framework
+Benedetto Gennari-Bologna,Benedetto Gennari,Bologna,"city,origin",->,framework
+Bologna-Lord Exeter,Bologna,Lord Exeter,"art collecting,purchase",->,framework
+Bologna-Marshal Caprara,Bologna,Marshal Caprara,"commissions,patronage",->,framework
+Bologna-Dal Sole,Bologna,Dal Sole,Bolognese origin,->,framework
+Bologna-Giacomo Antonio Boni,Bologna,Giacomo Antonio Boni,"commission,location",->,framework
+Andrea Memmo-Bologna,Andrea Memmo,Bologna,"inspiration,urban planning",->,framework
+Bologna-Memmo,Bologna,Memmo,inspiration,->,framework
+Camillus Handing The Schoolmaster Of The Falerii To His Pupils-Livy,Camillus Handing The Schoolmaster Of The Falerii To His Pupils,Livy,literary source,->,framework
+Livy-Prà Della Valle,Livy,Prà Della Valle,"commemorates,hero",->,framework
+Camillus-Camillus Handing The Schoolmaster Of The Falerii To His Pupils,Camillus,Camillus Handing The Schoolmaster Of The Falerii To His Pupils,"depicted figure,subject",->,framework
+Camillus-Falerii,Camillus,Falerii,"military campaign,siege",->,framework
+Camillus Handing The Schoolmaster Of The Falerii To His Pupils-Falerii,Camillus Handing The Schoolmaster Of The Falerii To His Pupils,Falerii,"depicted location,setting",->,framework
+Augustus Closing The Temple Of Janus-Carlo Maratta,Augustus Closing The Temple Of Janus,Carlo Maratta,"authorship,painting",->,framework
+Charles I-The Children Of Charles I,Charles I,The Children Of Charles I,"collection,subject",->,framework
+La Monarchia Latina Trionfante-The Elysian Fields,La Monarchia Latina Trionfante,The Elysian Fields,"derivation,opera excerpt",->,framework
+Cagnacci-Cagnacci's Death Of Cleopatra,Cagnacci,Cagnacci's Death Of Cleopatra,"authorship,painting",->,framework
+Burnacini-The Elysian Fields,Burnacini,The Elysian Fields,"authorship,stage design",->,framework
+Gregorio De Ferrari-Marseilles,Gregorio De Ferrari,Marseilles,"painting,work",->,framework
+Gaspare Vigarani-Tuileries,Gaspare Vigarani,Tuileries,"relocation,theatre",->,framework
+Marshal de Saint-André-Scipio Tapestry,Marshal de Saint-André,Scipio Tapestry,"former location,ownership",->,framework
+Jules Romain-Scipio Tapestry,Jules Romain,Scipio Tapestry,"design,tapestry",->,framework
+Antoine Carrache-Déluge d'Antoine Carrache,Antoine Carrache,Déluge d'Antoine Carrache,"creator,painting",->,framework
+Paris-Theatine Order,Paris,Theatine Order,"branch,settlement",->,framework
+Seine-Theatine Order,Seine,Theatine Order,"location,settlement",->,framework
+St Anne-la-Royale-Theatine Order,St Anne-la-Royale,Theatine Order,"church,rebuilding",->,framework
+Guarino Guarini-Theatine Order,Guarino Guarini,Theatine Order,"membership,summoning",->,framework
+S. Carlo alle Quattro Fontane-St Anne-la-Royale,S. Carlo alle Quattro Fontane,St Anne-la-Royale,"architectural inspiration,façade",->,framework
+Guarino Guarini-St Anne-la-Royale,Guarino Guarini,St Anne-la-Royale,"church,construction",->,framework
+Guarino Guarini-Theatines,Guarino Guarini,Theatines,"member,summoned",->,framework
+Guarino Guarini-Theatine Church,Guarino Guarini,Theatine Church,"began work,construction,design",->,framework
+Guarino Guarini-Paris,Guarino Guarini,Paris,"arrived,work",->,framework
+Adelaide Enrichetta of Savoy-Guarino Guarini,Adelaide Enrichetta of Savoy,Guarino Guarini,"attempted patronage,recruitment",->,framework
+Borromini-S. Carlo alle Quattro Fontane,Borromini,S. Carlo alle Quattro Fontane,"architect,church,designed",->,framework
+S. Carlo alle Quattro Fontane-Theatine Church,S. Carlo alle Quattro Fontane,Theatine Church,"architectural model,façade derived from",->,framework
+Theatine Church-Theatines,Theatine Church,Theatines,"commissioned,order's church",->,framework
+Agostino Barelli-Theatines,Agostino Barelli,Theatines,"church construction,commission",->,framework
+S. Andrea Della Valle-Theatines,S. Andrea Della Valle,Theatines,"architectural prototype,church design",->,framework
+Paris-Theatine Church,Paris,Theatine Church,"built in,located in",->,framework
+Italian Baroque Architecture-Theatine Church,Italian Baroque Architecture,Theatine Church,"isolated example,style",->,framework
+Grand Siècle-Paris,Grand Siècle,Paris,"Paris of,historical period",->,framework
+Fouquet-Louis XIV,Fouquet,Louis XIV,"arrested,took power",->,framework
+Colbert-Fouquet,Colbert,Fouquet,replaced,->,framework
+Colbert-Le Vau,Colbert,Le Vau,hostile,->,framework
+Colbert-Roman Architects,Colbert,Roman Architects,"proposed,submitted plans",->,framework
+Bernini-Colbert,Bernini,Colbert,"disagreement,expense,not helpful,practicality",->,framework
+Colbert-Louis XIV,Colbert,Louis XIV,"Louvre plans,collaboration",->,framework
+Colbert-Eastern Front of the Louvre,Colbert,Eastern Front of the Louvre,"designs sought,proposals considered",->,framework
+Colbert-Le Vite De' Pittori . . . Moderni,Colbert,Le Vite De' Pittori . . . Moderni,dedication,->,framework
+Baldassare Franceschini-Fame Carrying the Name of the King to the Temple of Immortality,Baldassare Franceschini,Fame Carrying the Name of the King to the Temple of Immortality,"created,painted",->,framework
+Baldassare Franceschini-Louis XIV,Baldassare Franceschini,Louis XIV,"commissioned,painted for the King",->,framework
+Fame Carrying the Name of the King to the Temple of Immortality-Temple of Immortality,Fame Carrying the Name of the King to the Temple of Immortality,Temple of Immortality,"depicts,name carried to",->,framework
+Fame Carrying the Name of the King to the Temple of Immortality-Louis XIV,Fame Carrying the Name of the King to the Temple of Immortality,Louis XIV,"depicts,king's name",->,framework
+Ciro Ferri-Louis XIV,Ciro Ferri,Louis XIV,worked for,->,framework
+Ciro Ferri-Rome,Ciro Ferri,Rome,worked in,->,framework
+Paris-Pier Francesco Mola,Paris,Pier Francesco Mola,"invited,offered stipend",->,framework
+Louis XIV-Pier Francesco Mola,Louis XIV,Pier Francesco Mola,"invited,stipend offered",->,framework
+Le Vau-Roman Architects,Le Vau,Roman Architects,plans submitted,->,framework
+Carlo Rainaldi-French Hostility to Italian Art,Carlo Rainaldi,French Hostility to Italian Art,criticism of plans,->,framework
+Candiani-French Hostility to Italian Art,Candiani,French Hostility to Italian Art,criticism of plans,->,framework
+Bernini-French Hostility to Italian Art,Bernini,French Hostility to Italian Art,"criticism of plans,rejection",->,framework
+Battle-Louis XIV,Battle,Louis XIV,"presented to,rejected",->,framework
+Battle-Papal Nunzio,Battle,Papal Nunzio,presented,->,framework
+Battle-Versailles,Battle,Versailles,sent from,->,framework
+Battle-Paris,Battle,Paris,sent to,->,framework
+Equestrian Statue of Louis XIV-Versailles,Equestrian Statue of Louis XIV,Versailles,"banishment,installation",->,framework
+Fame Inscribing the Glories of Louis XIV on the Shoulders of Time-Versailles,Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,Versailles,"gardens,installation",->,framework
+Louis XIV-Versailles,Louis XIV,Versailles,"enterprise,patronage",->,framework
+Antonio Verrio-Versailles,Antonio Verrio,Versailles,"employment,place",->,framework
+Louis XIV-Papal Nunzio,Louis XIV,Papal Nunzio,presented painting,->,framework
+Canini-Cardinal Chigi,Canini,Cardinal Chigi,accompanied,->,framework
+Canini-Paris,Canini,Paris,visited,->,framework
+Canini-Killigrew,Canini,Killigrew,"painting,portrait",->,framework
+Cardinal Chigi-Paris,Cardinal Chigi,Paris,visited,->,framework
+Eastern Front of the Louvre-Louis XIV,Eastern Front of the Louvre,Louis XIV,"planned by,proposals",->,framework
+Bernini-Bernini's Triumphal Progress Through the Provinces,Bernini,Bernini's Triumphal Progress Through the Provinces,"journey,undertook",->,framework
+French Monarchy-Papacy,French Monarchy,Papacy,"contrast,succession",->,framework
+Bernini-French Monarchy,Bernini,French Monarchy,"misunderstanding,proposals",->,framework
+Bernini-Papacy,Bernini,Papacy,"accustomed,contrast",->,framework
+Gallican Principles-Papacy,Gallican Principles,Papacy,"independence,opposition",->,framework
+Papacy-State Religion,Papacy,State Religion,"independence,opposition",->,framework
+Statue of Constantine-Vatican,Statue of Constantine,Vatican,location,->,framework
+French Academy in Rome-Louis XIV,French Academy in Rome,Louis XIV,"establishment,patronage",->,framework
+French Academy in Rome-French Artists,French Academy in Rome,French Artists,"study,training",->,framework
+French Academy in Rome-Rome,French Academy in Rome,Rome,location,->,framework
+Bernini-French Academy in Rome,Bernini,French Academy in Rome,"establishment,support",->,framework
+Carlo Cignani-French Academy in Rome,Carlo Cignani,French Academy in Rome,"inquiry,recruitment",->,framework
+Absolutism-Marble Bust of Louis XIV,Absolutism,Marble Bust of Louis XIV,"record,visual arts",->,framework
+Bernini-Marble Bust of Louis XIV,Bernini,Marble Bust of Louis XIV,"creation,portrait",->,framework
+Louis XIV-Marble Bust of Louis XIV,Louis XIV,Marble Bust of Louis XIV,"depiction,portrait",->,framework
+Marble Bust of Louis XIV-Personal Monarchy,Marble Bust of Louis XIV,Personal Monarchy,"depiction,idealised image",->,framework
+Bernini-Equestrian Statue of Louis XIV,Bernini,Equestrian Statue of Louis XIV,"creation,sculpture",->,framework
+Equestrian Statue of Louis XIV-Paris,Equestrian Statue of Louis XIV,Paris,"arrival,delayed",->,framework
+Equestrian Statue of Louis XIV-Louis XIV,Equestrian Statue of Louis XIV,Louis XIV,"banishment,commission,rejection",->,framework
+Equestrian Statue of Louis XIV-Statue of Constantine,Equestrian Statue of Louis XIV,Statue of Constantine,"basis,model",->,framework
+Equestrian Statue of Louis XIV-Ultramontane Claims,Equestrian Statue of Louis XIV,Ultramontane Claims,"association,objection",->,framework
+Equestrian Statue of Louis XIV-Girardon,Equestrian Statue of Louis XIV,Girardon,alteration,->,framework
+Equestrian Statue of Louis XIV-Marcus Curtius,Equestrian Statue of Louis XIV,Marcus Curtius,"renaming,transformation",->,framework
+Equestrian Statue of Louis XIV-Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,Equestrian Statue of Louis XIV,Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,replacement,->,framework
+Constantine-Statue of Constantine,Constantine,Statue of Constantine,"depiction,portrait",->,framework
+Bernini-Statue of Constantine,Bernini,Statue of Constantine,"creation,sculpture",->,framework
+Girardon-Marcus Curtius,Girardon,Marcus Curtius,"alteration,creation",->,framework
+Fame Inscribing the Glories of Louis XIV on the Shoulders of Time-Le Brun,Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,Le Brun,"design source,drawings",->,framework
+Domenico Guidi-Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,Domenico Guidi,Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,"creation,sculpture",->,framework
+Fame Inscribing the Glories of Louis XIV on the Shoulders of Time-Louis XIV,Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,Louis XIV,"criticism,dissatisfaction",->,framework
+Apollo and Daphne-Carlo Maratta,Apollo and Daphne,Carlo Maratta,"creation,painting",->,framework
+Apollo and Daphne-Louis XIV,Apollo and Daphne,Louis XIV,commission,->,framework
+Gallican Principles-Louis XIV,Gallican Principles,Louis XIV,"religion,support",->,framework
+Gallican Principles-State Religion,Gallican Principles,State Religion,"policy,signification",->,framework
+Francesco Borzone-Louis XIV,Francesco Borzone,Louis XIV,"employment,patronage",->,framework
+Domenico Guidi-Louis XIV,Domenico Guidi,Louis XIV,"commission,selection",->,framework
+Domenico Guidi-Le Brun,Domenico Guidi,Le Brun,"collaboration,design provision",->,framework
+Domenico Guidi-John Closterman,Domenico Guidi,John Closterman,"drawings,sculpture",->,framework
+Domenico Guidi-Prudence and Justice,Domenico Guidi,Prudence and Justice,"creation,drawings",->,framework
+Antonio Verrio-Le Brun,Antonio Verrio,Le Brun,"employment,workshop",->,framework
+Carlo Cignani-Louis XIV,Carlo Cignani,Louis XIV,"admiration,consideration,patronage",->,framework
+Carlo Cignani-Paris,Carlo Cignani,Paris,"proposed relocation,rejection",->,framework
+Carlo Cignani-Schönborn Family,Carlo Cignani,Schönborn Family,painting commission,->,framework
+French Taste-Italian Floridity,French Taste,Italian Floridity,"aesthetic conflict,repugnance",->,framework
+French Taste-Italian Painting,French Taste,Italian Painting,"artistic taste,contrast",->,framework
+Bellori-Le Vite De' Pittori,Bellori,Le Vite De' Pittori,authorship,->,framework
+Bellori-Le Vite De' Pittori . . . Moderni,Bellori,Le Vite De' Pittori . . . Moderni,authorship,->,framework
+Bellori-Carlo Maratta,Bellori,Carlo Maratta,"documentation,drawings",->,framework
+Louis XIV-State Religion,Louis XIV,State Religion,"desire,establishment",->,framework
+Italian Painting-Louis XIV,Italian Painting,Louis XIV,"Italian artists,patronage",->,framework
+Italian Painting-Paris,Italian Painting,Paris,"Italian painters,support",->,framework
+Felsina Pittrice-Malvasia,Felsina Pittrice,Malvasia,authorship,->,framework
+Felsina Pittrice-Louis XIV,Felsina Pittrice,Louis XIV,dedication,->,framework
+Bolognese Artists-Felsina Pittrice,Bolognese Artists,Felsina Pittrice,"artists,lives",->,framework
+Benedetto Gennari-Louis XIV,Benedetto Gennari,Louis XIV,admiration,->,framework
+Benedetto Gennari-Paris,Benedetto Gennari,Paris,"success,work",->,framework
+Benedetto Gennari-England,Benedetto Gennari,England,"arrival,departure,employment,migration,royal commissions,salary",->,framework
+Benedetto Gennari-Charles II,Benedetto Gennari,Charles II,"commissions,patronage",->,framework
+Benedetto Gennari-Verrio,Benedetto Gennari,Verrio,"England,contemporaneous arrival",->,framework
+Benedetto Gennari-Whitehall Baroque Decoration,Benedetto Gennari,Whitehall Baroque Decoration,"collaboration,creation",->,framework
+Benedetto Gennari-James II,Benedetto Gennari,James II,"demand for work,patronage",->,framework
+Benedetto Gennari-Elizabeth Felton,Benedetto Gennari,Elizabeth Felton,portrayal as Cleopatra,->,framework
+Benedetto Gennari-Danae,Benedetto Gennari,Danae,subject painted,->,framework
+Louis XIV-Luigi Quaini,Louis XIV,Luigi Quaini,admiration,->,framework
+Donato Creti-Louis XIV,Donato Creti,Louis XIV,admiration,->,framework
+Malta-Mattia Preti,Malta,Mattia Preti,"imprudence,situation",->,framework
+Louis XIV-Mattia Preti,Louis XIV,Mattia Preti,"allegorical portrait,intended gift",->,framework
+French Academy In Rome-Luca Giordano,French Academy In Rome,Luca Giordano,"painting commission,persuasion",->,framework
+French Academy In Rome-Louis XIV,French Academy In Rome,Louis XIV,"painting commission,royal service",->,framework
+Louis XIV-Luca Giordano,Louis XIV,Luca Giordano,"defaulted obligations,painting commission",->,framework
+Carlo Maratta-Luca Giordano,Carlo Maratta,Luca Giordano,"chief painter,succession",->,framework
+Del Carpio-Luca Giordano,Del Carpio,Luca Giordano,"chief painter,decoration,patronage",->,framework
+King In Madrid-Luca Giordano,King In Madrid,Luca Giordano,"employed,salary,welcomed",->,framework
+Corrado Giaquinto-Luca Giordano,Corrado Giaquinto,Luca Giordano,"employment,influenced",->,framework
+Luca Giordano-Tiepolo,Luca Giordano,Tiepolo,"employment,influenced",->,framework
+Goya-Luca Giordano,Goya,Luca Giordano,influenced,->,framework
+Bernini-Luca Giordano,Bernini,Luca Giordano,"contrast,readiness to learn",->,framework
+Luca Giordano-Zanotti,Luca Giordano,Zanotti,"cited source,invitation",->,framework
+Luca Giordano-Marcantonio Franceschini,Luca Giordano,Marcantonio Franceschini,"invitation,succession",->,framework
+Baroque Masters-Luca Giordano,Baroque Masters,Luca Giordano,"influence,learned devices",->,framework
+Luca Giordano-Spaniards,Luca Giordano,Spaniards,"admiration,dazzled",->,framework
+Griseri-Luca Giordano,Griseri,Luca Giordano,cited source,->,framework
+Longhi-Luca Giordano,Longhi,Luca Giordano,cited source,->,framework
+Luca Giordano-Schönborn Family,Luca Giordano,Schönborn Family,painting commission,->,framework
+5th Lord Exeter-Luca Giordano,5th Lord Exeter,Luca Giordano,commission,->,framework
+Luca Giordano-Palazzo Riccardi,Luca Giordano,Palazzo Riccardi,frescoes,->,framework
+Don Gasparo De Haro Y Guzman-Rome,Don Gasparo De Haro Y Guzman,Rome,"ambassador,appointment",->,framework
+Don Gasparo De Haro Y Guzman-Toilet Of Venus,Don Gasparo De Haro Y Guzman,Toilet Of Venus,"ownership,painting",->,framework
+Carlo De Rossi-Don Gasparo De Haro Y Guzman,Carlo De Rossi,Don Gasparo De Haro Y Guzman,"collecting,gallery visit",->,framework
+Cardinal Camillo Massimi-Don Gasparo De Haro Y Guzman,Cardinal Camillo Massimi,Don Gasparo De Haro Y Guzman,"collection,portrait acquisition,property purchase",->,framework
+Don Gasparo De Haro Y Guzman-Donna Olimpia,Don Gasparo De Haro Y Guzman,Donna Olimpia,portrait acquisition,->,framework
+Del Carpio-Massimi,Del Carpio,Massimi,"affinity,classical taste",->,framework
+Carlo Maratta-Del Carpio,Carlo Maratta,Del Carpio,"drawings,favourite artist,patronage",->,framework
+Bernini-Del Carpio,Bernini,Del Carpio,"admiration,collecting",->,framework
+Del Carpio-Fountain Of The Four Rivers,Del Carpio,Fountain Of The Four Rivers,"collection,ownership",->,framework
+Del Carpio-Domenico Bernini,Del Carpio,Domenico Bernini,"acquisition,drawing",->,framework
+Del Carpio-Equestrian Statue Of Louis XIV,Del Carpio,Equestrian Statue Of Louis XIV,"acquisition offer,sculpture",->,framework
+Del Carpio-Niccolo Berrettoni,Del Carpio,Niccolo Berrettoni,"employment,patronage,persuaded,studio visits",->,framework
+Del Carpio-Giuseppe Ghezzi,Del Carpio,Giuseppe Ghezzi,"patronage,studio visits",->,framework
+Del Carpio-Paolo De Matteis,Del Carpio,Paolo De Matteis,"career launch,patronage",->,framework
+Del Carpio-Giuseppe Pinacci,Del Carpio,Giuseppe Pinacci,"appointment,restoration",->,framework
+Del Carpio-Del Carpios Painting Collection,Del Carpio,Del Carpios Painting Collection,"expansion,ownership",->,framework
+Del Carpio-Rome,Del Carpio,Rome,"office,patronage,presence,recruitment,residence",->,framework
+Del Carpio-Del Carpios Descendants,Del Carpio,Del Carpios Descendants,"family,legacy",->,framework
+Del Carpio-Disegni DIdoli,Del Carpio,Disegni DIdoli,"purchases,record",->,framework
+Del Carpio-Enriqueta Harris,Del Carpio,Enriqueta Harris,"information,research",->,framework
+Del Carpio-Duc DEstrées,Del Carpio,Duc DEstrées,"offer for statue,report",->,framework
+Del Carpio-Pacichelli,Del Carpio,Pacichelli,"documentation,palace and collection",->,framework
+De Dominici-Del Carpio,De Dominici,Del Carpio,"Neapolitan patronage,documentation",->,framework
+Del Carpio-Saxl,Del Carpio,Saxl,"documentation,drawings",->,framework
+Del Carpio-Giacinto Calandrucci,Del Carpio,Giacinto Calandrucci,"employment,persuaded",->,framework
+Del Carpio-King In Madrid,Del Carpio,King In Madrid,"employment,service",->,framework
+Del Carpio-Nobility,Del Carpio,Nobility,"conflict,hostility,opposition,reforms",->,framework
+Del Carpio-Pascoíi,Del Carpio,Pascoíi,cited source,->,framework
+Bernini-Domenico Bernini,Bernini,Domenico Bernini,"father,son",->,framework
+Fountain Of The Four Rivers-Piazza Navona,Fountain Of The Four Rivers,Piazza Navona,location,->,framework
+Equestrian Statue Of Louis XIV-Louis XIV,Equestrian Statue Of Louis XIV,Louis XIV,"depiction,equestrian statue",->,framework
+Carlo Maratta-Niccolo Berrettoni,Carlo Maratta,Niccolo Berrettoni,"pupil,teacher",->,framework
+Niccolo Berrettoni-Pascoli,Niccolo Berrettoni,Pascoli,"documentation,painters studios",->,framework
+Accademia Di S. Luca-Giuseppe Ghezzi,Accademia Di S. Luca,Giuseppe Ghezzi,"academy,secretary",->,framework
+Paolo De Matteis-St Peters,Paolo De Matteis,St Peters,"altarpieces,copying",->,framework
+Paolo De Matteis-Shaftesbury,Paolo De Matteis,Shaftesbury,"commission,painting,patronage",->,framework
+Duc DEstrées-Paolo De Matteis,Duc DEstrées,Paolo De Matteis,"introduction,patronage,travel",->,framework
+Admiral Binchs-Paolo De Matteis,Admiral Binchs,Paolo De Matteis,"employment,patronage",->,framework
+Austrians-Paolo De Matteis,Austrians,Paolo De Matteis,"employment,patronage",->,framework
+Paolo De Matteis-Paris,Paolo De Matteis,Paris,"introductions,patronage,travel",->,framework
+Paolo De Matteis-The Choice of Hercules,Paolo De Matteis,The Choice of Hercules,"created,painting",->,framework
+Count Daun-Paolo De Matteis,Count Daun,Paolo De Matteis,"decoration,employment,patronage",->,framework
+Paolo De Matteis-Pierre Crozat,Paolo De Matteis,Pierre Crozat,"employment,patronage",->,framework
+Admiral Byng-Paolo De Matteis,Admiral Byng,Paolo De Matteis,employment,->,framework
+Neapolitan Painting-Paolo De Matteis,Neapolitan Painting,Paolo De Matteis,"agency,diffusion",->,framework
+Del Carpios Painting Collection-Giuseppe Pinacci,Del Carpios Painting Collection,Giuseppe Pinacci,"custodianship,restoration",->,framework
+Bottari-Giuseppe Pinacci,Bottari,Giuseppe Pinacci,documentation,->,framework
+Giuseppe Pinacci-Orlandi,Giuseppe Pinacci,Orlandi,documentation,->,framework
+Del Carpios Painting Collection-Duque De Berwick Y De Alba,Del Carpios Painting Collection,Duque De Berwick Y De Alba,"address,documentation",->,framework
+Disegni DIdoli-Society Of Antiquaries,Disegni DIdoli,Society Of Antiquaries,"album,ownership",->,framework
+Archivo Español-Enriqueta Harris,Archivo Español,Enriqueta Harris,"authorship,publication",->,framework
+Colonna-Enriqueta Harris,Colonna,Enriqueta Harris,scholarly discussion,->,framework
+Enriqueta Harris-Mitelli,Enriqueta Harris,Mitelli,scholarly discussion,->,framework
+Avviso-Roma,Avviso,Roma,publication,->,framework
+Duc DEstrées-Louis XIV,Duc DEstrées,Louis XIV,"letter,report",->,framework
+Duc DEstrées-Montaiglon,Duc DEstrées,Montaiglon,"letter,publication",->,framework
+Duc DEstrées-Philip V,Duc DEstrées,Philip V,"travel,visit",->,framework
+Duque De Berwick Y De Alba-Real Academia De Bellas Artes De San Fernando,Duque De Berwick Y De Alba,Real Academia De Bellas Artes De San Fernando,"address,public reception",->,framework
+El Escorial-Listas De Cuadros Y Objetos Artísticos Remitidos Desde Italia A España,El Escorial,Listas De Cuadros Y Objetos Artísticos Remitidos Desde Italia A España,"manuscript,preservation",->,framework
+Listas De Cuadros Y Objetos Artísticos Remitidos Desde Italia A España-Warburg Institute,Listas De Cuadros Y Objetos Artísticos Remitidos Desde Italia A España,Warburg Institute,"holding,photocopy",->,framework
+Listas De Cuadros Y Objetos Artísticos Remitidos Desde Italia A España-Naples Port,Listas De Cuadros Y Objetos Artísticos Remitidos Desde Italia A España,Naples Port,"documentation,shipments",->,framework
+MS. El Escorial &-IV-25-Warburg Institute,MS. El Escorial &-IV-25,Warburg Institute,"holding,photocopy",->,framework
+Tiepolo-Venetian Art,Tiepolo,Venetian Art,"absence,major painter",->,framework
+Emperor Leopold I-Holy Roman Empire,Emperor Leopold I,Holy Roman Empire,"patronage,ruled",->,framework
+Holy League-Holy Roman Empire,Holy League,Holy Roman Empire,alliance,->,framework
+Central Europe-Neapolitan Painting,Central Europe,Neapolitan Painting,"diffusion,introduction",->,framework
+Central Europe-Count Harrach,Central Europe,Count Harrach,"promotion,viceroy",->,framework
+Hapsburg Empire-Prague,Hapsburg Empire,Prague,"housed,royal collections",->,framework
+Christina-Prague,Christina,Prague,"benefit,looting",->,framework
+Christina-Gustavus Adolphus,Christina,Gustavus Adolphus,"daughter,father",->,framework
+Archduke Leopold Wilhelm-Netherlands,Archduke Leopold Wilhelm,Netherlands,"governor,returned",->,framework
+Archduke Leopold Wilhelm-Pietro Della Vecchia,Archduke Leopold Wilhelm,Pietro Della Vecchia,patronised,->,framework
+Archduke Leopold Wilhelm-Pietro Liberi,Archduke Leopold Wilhelm,Pietro Liberi,"Count Palatine,brought to Vienna,patronised",->,framework
+Archduke Leopold Wilhelm-Emperor Leopold I,Archduke Leopold Wilhelm,Emperor Leopold I,"bequest,inheritance",->,framework
+Archduke Leopold Wilhelm-Charles I,Archduke Leopold Wilhelm,Charles I,"acquired pictures,provenance",->,framework
+Count Palatine-Pietro Liberi,Count Palatine,Pietro Liberi,"honour,title",->,framework
+Munich-Pietro Liberi,Munich,Pietro Liberi,"employment,painting",->,framework
+Emperor Leopold I-Lodovico Ottavio Burnacini,Emperor Leopold I,Lodovico Ottavio Burnacini,commissioned,->,framework
+Father Of Emperor Leopold I-Lodovico Ottavio Burnacini,Father Of Emperor Leopold I,Lodovico Ottavio Burnacini,"employment,summoned",->,framework
+Liechtenstein Family-Marcantonio Franceschini,Liechtenstein Family,Marcantonio Franceschini,"painting commission,patronage",->,framework
+Austrians-Spaniards,Austrians,Spaniards,"conflict,seizure",->,framework
+Munich-Wittelsbachs,Munich,Wittelsbachs,"dynastic base,patronage",->,framework
+Peace of Westphalia-Wittelsbachs,Peace of Westphalia,Wittelsbachs,"strengthened position,treaty",->,framework
+Elector Ferdinand Maria-Wittelsbachs,Elector Ferdinand Maria,Wittelsbachs,"elector,membership",->,framework
+Adelaide Enrichetta of Savoy-Wittelsbachs,Adelaide Enrichetta of Savoy,Wittelsbachs,"Savoy,marriage alliance",->,framework
+Savoy-Wittelsbachs,Savoy,Wittelsbachs,marriage alliance,->,framework
+Agostino Barelli-Munich,Agostino Barelli,Munich,"arrival,employment",->,framework
+Antonio Triva-Munich,Antonio Triva,Munich,"employment,painting",->,framework
+Munich-Pietro Bellotti,Munich,Pietro Bellotti,"employment,painting",->,framework
+Adelaide Enrichetta of Savoy-Elector Ferdinand Maria,Adelaide Enrichetta of Savoy,Elector Ferdinand Maria,"alliance,marriage",->,framework
+Agostino Barelli-Nymphenburg,Agostino Barelli,Nymphenburg,"architecture,royal palace",->,framework
+Agostino Barelli-Enrico Zuccalli,Agostino Barelli,Enrico Zuccalli,"architect,succession",->,framework
+Agostino Barelli-S. Andrea Della Valle,Agostino Barelli,S. Andrea Della Valle,"architectural prototype,church design",->,framework
+Enrico Zuccalli-Max Emmanuel,Enrico Zuccalli,Max Emmanuel,"commission,patronage",->,framework
+Enrico Zuccalli-Schleissheim,Enrico Zuccalli,Schleissheim,"Versailles,palace construction",->,framework
+Max Emmanuel-Schleissheim,Max Emmanuel,Schleissheim,"commission,palace",->,framework
+Johann Georg III of Saxony-Stefano Cadani,Johann Georg III of Saxony,Stefano Cadani,"employment,patronage",->,framework
+Johann Georg III of Saxony-Saxony,Johann Georg III of Saxony,Saxony,"ruler,title",->,framework
+Arrighini-Georg Wilhelm,Arrighini,Georg Wilhelm,"commission,theatre construction",->,framework
+Celle-Georg Wilhelm,Celle,Georg Wilhelm,"duke,title",->,framework
+Hapsburg-Liechtenstein Family,Hapsburg,Liechtenstein Family,"enrichment,expropriations",->,framework
+Domenico Martinelli-Liechtenstein Family,Domenico Martinelli,Liechtenstein Family,"architecture,palace construction",->,framework
+Liechtenstein Family-Liechtenstein Garden Palace,Liechtenstein Family,Liechtenstein Garden Palace,ownership,->,framework
+Liechtenstein Family-Liechtenstein Town Palace,Liechtenstein Family,Liechtenstein Town Palace,ownership,->,framework
+Pommersfelden-Schönborn Family,Pommersfelden,Schönborn Family,"location,patronage",->,framework
+Franconia-Pommersfelden,Franconia,Pommersfelden,geographical location,->,framework
+Antonio Balestra-Schönborn Family,Antonio Balestra,Schönborn Family,painting commission,->,framework
+Gregorio Lazzarini-Schönborn Family,Gregorio Lazzarini,Schönborn Family,painting commission,->,framework
+Carlo Maratta-Schönborn Family,Carlo Maratta,Schönborn Family,painting commission,->,framework
+Francesco Solimena-Schönborn Family,Francesco Solimena,Schönborn Family,painting commission,->,framework
+Benedetto Luti-Schönborn Family,Benedetto Luti,Schönborn Family,"painting commission,patronage",->,framework
+Francesco Trevisani-Schönborn Family,Francesco Trevisani,Schönborn Family,"painting commission,patronage",->,framework
+Benedetto Luti-Rome,Benedetto Luti,Rome,"location,painter",->,framework
+Francesco Trevisani-Rome,Francesco Trevisani,Rome,"location,painter",->,framework
+Savoy-War Of The Spanish Succession,Savoy,War Of The Spanish Succession,"transformation,victory",->,framework
+Savoy-Victor Amadeus,Savoy,Victor Amadeus,"artistic patronage,rule",->,framework
+Savoy-Turin,Savoy,Turin,"architectural significance,city",->,framework
+Filippo Juvarra-Savoy,Filippo Juvarra,Savoy,artistic direction,->,framework
+Bathsheba-Carlo Maratta,Bathsheba,Carlo Maratta,"artwork,painted",->,framework
+Baccinelli-Susanna,Baccinelli,Susanna,"artwork,painted",->,framework
+Lothar Franz von Schonborn-Susanna,Lothar Franz von Schonborn,Susanna,"subject,taste",->,framework
+Piola-Vanità,Piola,Vanità,"artwork,painted",->,framework
+Lord Exeter-Piola,Lord Exeter,Piola,"painting,purchase",->,framework
+Carlo Loth-Lot And His Daughters,Carlo Loth,Lot And His Daughters,"artwork,painted",->,framework
+Christ Driving The Jews From The Temple-Fumiani,Christ Driving The Jews From The Temple,Fumiani,"artwork,painted",->,framework
+Peter Strudel-Tarquin And Lucretia,Peter Strudel,Tarquin And Lucretia,"artwork,painted",->,framework
+Lothar Franz von Schonborn-Peter Strudel,Lothar Franz von Schonborn,Peter Strudel,"patronage,praise",->,framework
+Joseph-Peter Strudel,Joseph,Peter Strudel,"artwork,painted",->,framework
+Lothar Franz von Schonborn-Susanna And Potiphar,Lothar Franz von Schonborn,Susanna And Potiphar,"subject,taste",->,framework
+Guido Cagnacci-Romagna,Guido Cagnacci,Romagna,"native region,origin",->,framework
+Cleopatras And Lucrezias-Guido Cagnacci,Cleopatras And Lucrezias,Guido Cagnacci,"artwork,painted",->,framework
+Austria-Prince Eugene of Savoy,Austria,Prince Eugene of Savoy,"loyalty,war",->,framework
+Charles I-Charles II,Charles I,Charles II,"family,father-son",->,framework
+Antonio Verrio-Charles II,Antonio Verrio,Charles II,"employment,royal service",->,framework
+Charles II-Lord Arlington,Charles II,Lord Arlington,"court,introduction",->,framework
+A Sea Triumph-Charles II,A Sea Triumph,Charles II,"depiction,royal portrait",->,framework
+Antonio Verrio-Lecce,Antonio Verrio,Lecce,"birthplace,origin",->,framework
+Antonio Verrio-Paris,Antonio Verrio,Paris,"migration,origin",->,framework
+Antonio Verrio-England,Antonio Verrio,England,"employment,migration",->,framework
+Antonio Verrio-Lord Arlington,Antonio Verrio,Lord Arlington,"introduction,patronage",->,framework
+A Sea Triumph-Antonio Verrio,A Sea Triumph,Antonio Verrio,"artwork,painted",->,framework
+Antonio Verrio-Windsor,Antonio Verrio,Windsor,"employment,frescoes",->,framework
+Antonio Verrio-Stuart Absolutism,Antonio Verrio,Stuart Absolutism,"frescoes,political symbolism",->,framework
+Antonio Verrio-Baroque Decoration,Antonio Verrio,Baroque Decoration,"introduction,style",->,framework
+Baroque Decoration-England,Baroque Decoration,England,"introduction,stylistic influence",->,framework
+Verrio-Whitehall Baroque Decoration,Verrio,Whitehall Baroque Decoration,"collaboration,creation",->,framework
+Hampton Court-Verrio,Hampton Court,Verrio,"employment,frescoes,painting",->,framework
+Hampton Court Allegorical Fresco-Verrio,Hampton Court Allegorical Fresco,Verrio,painting,->,framework
+Louis XIV-Verrio,Louis XIV,Verrio,"patronage,service",->,framework
+Verrio-William III,Verrio,William III,"patronage,service",->,framework
+1st Earl of Shaftesbury-Verrio,1st Earl of Shaftesbury,Verrio,portrayal,->,framework
+3rd Earl of Shaftesbury-Verrio,3rd Earl of Shaftesbury,Verrio,"advice,collaboration,frescoes,programme",->,framework
+Queen Anne-Verrio,Queen Anne,Verrio,pension,->,framework
+James II-Verrio,James II,Verrio,"demand for work,patronage",->,framework
+Burghley-Verrio,Burghley,Verrio,"ceiling frescoes,painting",->,framework
+Lord Exeter-Verrio,Lord Exeter,Verrio,"ceiling frescoes,employment",->,framework
+Christopher Wren-Whitehall Baroque Decoration,Christopher Wren,Whitehall Baroque Decoration,"collaboration,creation",->,framework
+Grinling Gibbons-Whitehall Baroque Decoration,Grinling Gibbons,Whitehall Baroque Decoration,"collaboration,creation",->,framework
+Whitehall-Whitehall Baroque Decoration,Whitehall,Whitehall Baroque Decoration,location,->,framework
+Hampton Court-Hampton Court Allegorical Fresco,Hampton Court,Hampton Court Allegorical Fresco,location,->,framework
+Hampton Court Allegorical Fresco-William III,Hampton Court Allegorical Fresco,William III,"portrayal,triumph",->,framework
+Hampton Court Allegorical Fresco-Julian the Apostate,Hampton Court Allegorical Fresco,Julian the Apostate,subject source,->,framework
+3rd Earl of Shaftesbury-William III,3rd Earl of Shaftesbury,William III,"political allusion,programme",->,framework
+1st Earl of Shaftesbury-3rd Earl of Shaftesbury,1st Earl of Shaftesbury,3rd Earl of Shaftesbury,grandson,->,framework
+3rd Earl of Shaftesbury-John Closterman,3rd Earl of Shaftesbury,John Closterman,"correspondence,delegation,drawings,painting,portrait,sculptor search",->,framework
+3rd Earl of Shaftesbury-Paolo de Matteis,3rd Earl of Shaftesbury,Paolo de Matteis,"instructions,patronage",->,framework
+3rd Earl of Shaftesbury-Hercules at the Crossroads between Vice and Virtue,3rd Earl of Shaftesbury,Hercules at the Crossroads between Vice and Virtue,"commission,instructions",->,framework
+3rd Earl of Shaftesbury-Locke,3rd Earl of Shaftesbury,Locke,"philosophy,pupil",->,framework
+3rd Earl of Shaftesbury-Cambridge Platonists,3rd Earl of Shaftesbury,Cambridge Platonists,"philosophy,pupil",->,framework
+3rd Earl of Shaftesbury-English Patronage of the Arts,3rd Earl of Shaftesbury,English Patronage of the Arts,"influence,patronage",->,framework
+3rd Earl of Shaftesbury-Holland,3rd Earl of Shaftesbury,Holland,"political affinity,sympathy",->,framework
+3rd Earl of Shaftesbury-Series of Virtues,3rd Earl of Shaftesbury,Series of Virtues,"commission,project,sculpture",->,framework
+3rd Earl of Shaftesbury-Whig,3rd Earl of Shaftesbury,Whig,"intellectual identity,political affiliation",->,framework
+Niccolò Cassana-Queen Anne,Niccolò Cassana,Queen Anne,"employment,portrait painter",->,framework
+Carlo Dolci-John Finch,Carlo Dolci,John Finch,commission,->,framework
+John Finch-Sir Thomas Baines,John Finch,Sir Thomas Baines,friendship,->,framework
+English Royal Family-John Finch,English Royal Family,John Finch,gift of pictures,->,framework
+5th Lord Exeter-Carlo Dolci,5th Lord Exeter,Carlo Dolci,commission,->,framework
+Carlo Dolci-Sir Thomas Baines,Carlo Dolci,Sir Thomas Baines,"painting,portrait",->,framework
+England-Sir Thomas Isham,England,Sir Thomas Isham,departure,->,framework
+Buno Talbot-Sir Thomas Isham,Buno Talbot,Sir Thomas Isham,advice,->,framework
+Rome-Sir Thomas Isham,Rome,Sir Thomas Isham,commissions,->,framework
+Ludovico Gimignani-Sir Thomas Isham,Ludovico Gimignani,Sir Thomas Isham,"acquisition,mythological pictures",->,framework
+Giacinto Brandi-Sir Thomas Isham,Giacinto Brandi,Sir Thomas Isham,"acquisition,mythological pictures",->,framework
+Filippo Lauri-Sir Thomas Isham,Filippo Lauri,Sir Thomas Isham,"acquisition,mythological pictures",->,framework
+Carlo Maratta-Sir Thomas Isham,Carlo Maratta,Sir Thomas Isham,portrait,->,framework
+Northamptonshire-Sir Thomas Isham,Northamptonshire,Sir Thomas Isham,origin,->,framework
+5th Lord Exeter-Lorenzo Pasinelli,5th Lord Exeter,Lorenzo Pasinelli,purchase,->,framework
+5th Lord Exeter-Liberis,5th Lord Exeter,Liberis,purchase,->,framework
+Lord Exeter-Lorenzo Pasinelli,Lord Exeter,Lorenzo Pasinelli,"painting,purchase",->,framework
+England-James II,England,James II,"religious policy,restoration attempt",->,framework
+Catholicism-James II,Catholicism,James II,restoration attempt,->,framework
+Bankes Collection-James Altham,Bankes Collection,James Altham,"collection,portrait",->,framework
+"Fitzwilliam Museum, Cambridge-Sir Thomas Baines","Fitzwilliam Museum, Cambridge",Sir Thomas Baines,"collection,portrait",->,framework
+Liberis-Lord Exeter,Liberis,Lord Exeter,"painting,purchase",->,framework
+Carlo Maratta-Lord Exeter,Carlo Maratta,Lord Exeter,"introduction,painting,patronage,purchase",->,framework
+Lord Exeter-Pierre Monnot,Lord Exeter,Pierre Monnot,"commission,sculpture,tomb",->,framework
+English Collecting-Lord Exeter,English Collecting,Lord Exeter,"collecting,influence",->,framework
+Assereto-Lord Exeter,Assereto,Lord Exeter,"painting,purchase",->,framework
+Burghley-Lord Exeter,Burghley,Lord Exeter,"country house,ownership",->,framework
+Lord Exeter-Valerio Castelli,Lord Exeter,Valerio Castelli,"painting,purchase",->,framework
+Brandi-Lord Exeter,Brandi,Lord Exeter,"painting,purchase",->,framework
+Gaulli-Lord Exeter,Gaulli,Lord Exeter,"painting,purchase",->,framework
+Calandrucci-Lord Exeter,Calandrucci,Lord Exeter,"painting,purchase",->,framework
+Lord Exeter-Rome,Lord Exeter,Rome,"art collecting,purchase",->,framework
+John Closterman-Rome,John Closterman,Rome,"sculptor search,travel",->,framework
+John Closterman-Prudence and Justice,John Closterman,Prudence and Justice,"correspondence,drawings",->,framework
+John Closterman-Plato,John Closterman,Plato,"depiction,portrait,volume",->,framework
+John Closterman-Xenophon,John Closterman,Xenophon,"depiction,portrait,volume",->,framework
+Hercules at the Crossroads between Vice and Virtue-Paolo de Matteis,Hercules at the Crossroads between Vice and Virtue,Paolo de Matteis,"artwork,painting",->,framework
+Queen's Painter-Ratti,Queen's Painter,Ratti,"official post,refusal,report",->,framework
+England-Shaftesbury,England,Shaftesbury,"art patronage,influence",->,framework
+History Pictures-Shaftesbury,History Pictures,Shaftesbury,"art theory,recommendation",->,framework
+Admiral Pekemburgh-Domenico Parodi,Admiral Pekemburgh,Domenico Parodi,"commission,sculpture",->,framework
+Admiral Pekemburgh-England,Admiral Pekemburgh,England,"attempted return,naval origin",->,framework
+Domenico Parodi-England,Domenico Parodi,England,attempted relocation,->,framework
+Gregorio De Ferrari-Maréchal De Noailles,Gregorio De Ferrari,Maréchal De Noailles,"patronage,recruitment",->,framework
+Louis XIV-Victor Amadeus Of Savoy,Louis XIV,Victor Amadeus Of Savoy,political independence,->,framework
+Count Daun-Solimena,Count Daun,Solimena,"decoration,patronage",->,framework
+Prince Eugene of Savoy-Solimena,Prince Eugene of Savoy,Solimena,"altarpieces,patronage",->,framework
+Duc dOrléans-Solimena,Duc dOrléans,Solimena,"invitation,patronage",->,framework
+Paris-Solimena,Paris,Solimena,"invitation,travel",->,framework
+Prince Eugene-Solimena,Prince Eugene,Solimena,"altarpieces,collection",->,framework
+Crespi-Prince Eugene,Crespi,Prince Eugene,"employment,patronage",->,framework
+Lombardy-Treaties of Utrecht and Rastatt,Lombardy,Treaties of Utrecht and Rastatt,"confirmation,territory",->,framework
+Austrians-Lombardy,Austrians,Lombardy,conquest,->,framework
+Treaties of Utrecht and Rastatt-War of the Spanish Succession,Treaties of Utrecht and Rastatt,War of the Spanish Succession,"conclusion,confirmation",->,framework
+Holy League-King of Poland,Holy League,King of Poland,"alliance,joined league",->,framework
+Provincial Centres-Rome,Provincial Centres,Rome,"artistic decentralisation,growth",->,framework
+Carlo Maratta-Roman Art,Carlo Maratta,Roman Art,"artistic reputation,representation",->,framework
+England-History Pictures,England,History Pictures,"genre preference,taste",->,framework
+Admiral Byng-British Fleet,Admiral Byng,British Fleet,command,->,framework
+Count Daun-Giacomo Del Po,Count Daun,Giacomo Del Po,"decoration,patronage",->,framework
+Count Daun-Marc'antonio Chiarini,Count Daun,Marc'antonio Chiarini,"frescoes,patronage",->,framework
+Count Daun-Count Daun's Palace,Count Daun,Count Daun's Palace,"ownership,palace",->,framework
+Giacomo Del Po-Prince Eugene,Giacomo Del Po,Prince Eugene,"collection,gallery",->,framework
+Marc'antonio Chiarini-Prince Eugene of Savoy,Marc'antonio Chiarini,Prince Eugene of Savoy,"commission,patronage",->,framework
+Belvederes-Marc'antonio Chiarini,Belvederes,Marc'antonio Chiarini,frescoes,->,framework
+Count Harrach-Neapolitan Painting,Count Harrach,Neapolitan Painting,"patronage,promotion",->,framework
+Imperial Army-Marshal Caprara,Imperial Army,Marshal Caprara,"commander,service",->,framework
+Drunken Silenus-Gaspar Roomer,Drunken Silenus,Gaspar Roomer,"painted for,patronage",->,framework
+Lord Shaftesbury-The Choice of Hercules,Lord Shaftesbury,The Choice of Hercules,"painted for,patronage",->,framework
+Prince Eugene of Savoy-Winter Palace,Prince Eugene of Savoy,Winter Palace,"building,commissioned,ownership",->,framework
+Belvederes-Prince Eugene of Savoy,Belvederes,Prince Eugene of Savoy,"commissioned,ownership",->,framework
+Apotheosis-Prince Eugene of Savoy,Apotheosis,Prince Eugene of Savoy,"designed,ownership",->,framework
+Louis Dorigny-Prince Eugene of Savoy,Louis Dorigny,Prince Eugene of Savoy,"commission,patronage",->,framework
+Gaetano Fanti-Prince Eugene of Savoy,Gaetano Fanti,Prince Eugene of Savoy,"commission,patronage",->,framework
+Carlo Carlone-Prince Eugene of Savoy,Carlo Carlone,Prince Eugene of Savoy,"commission,patronage",->,framework
+Lorenzo Mattielli-Prince Eugene of Savoy,Lorenzo Mattielli,Prince Eugene of Savoy,"patronage,sculpture",->,framework
+Domenico Antonio Parodi-Prince Eugene of Savoy,Domenico Antonio Parodi,Prince Eugene of Savoy,"patronage,sculpture",->,framework
+Flemish Primitives-Prince Eugene of Savoy,Flemish Primitives,Prince Eugene of Savoy,"collection,possession",->,framework
+Fischer von Erlach-Winter Palace,Fischer von Erlach,Winter Palace,"architect,begun by",->,framework
+Belvederes-Lucas von Hildebrandt,Belvederes,Lucas von Hildebrandt,architect,->,framework
+Belvederes-Louis Dorigny,Belvederes,Louis Dorigny,frescoes,->,framework
+Belvederes-Gaetano Fanti,Belvederes,Gaetano Fanti,frescoes,->,framework
+Belvederes-Carlo Carlone,Belvederes,Carlo Carlone,frescoes,->,framework
+Apotheosis-Permoser,Apotheosis,Permoser,"created,sculpted",->,framework
+Louis Dorigny-Upper And Lower Belvederes,Louis Dorigny,Upper And Lower Belvederes,fresco painting,->,framework
+Gaetano Fanti-Upper And Lower Belvederes,Gaetano Fanti,Upper And Lower Belvederes,fresco painting,->,framework
+Carlo Carlone-Upper And Lower Belvederes,Carlo Carlone,Upper And Lower Belvederes,fresco painting,->,framework
+Lorenzo Mattielli-Upper And Lower Belvederes,Lorenzo Mattielli,Upper And Lower Belvederes,"sculpture,statues",->,framework
+Domenico Antonio Parodi-Upper And Lower Belvederes,Domenico Antonio Parodi,Upper And Lower Belvederes,"sculpture,statues",->,framework
+3rd Earl of Peterborough-Dal Sole,3rd Earl of Peterborough,Dal Sole,"commission,patronage",->,framework
+Dal Sole-Prince Eugene,Dal Sole,Prince Eugene,"collection,gallery",->,framework
+Bergamo-Vittore Gliislandi,Bergamo,Vittore Gliislandi,"location,portrait commission",->,framework
+Bergamo-Vittore Ghislandi,Bergamo,Vittore Ghislandi,origin,->,framework
+British Fleet-Mediterranean,British Fleet,Mediterranean,"location,operation",->,framework
+Prince Eugene-Upper And Lower Belvederes,Prince Eugene,Upper And Lower Belvederes,"fresco decoration,patronage",->,framework
+Prince Eugene-Virgil,Prince Eugene,Virgil,"ancient poetry,favorite subject",->,framework
+Giacomo Antonio Boni-Prince Eugene,Giacomo Antonio Boni,Prince Eugene,commission,->,framework
+Prince Eugene-Venetian Art,Prince Eugene,Venetian Art,"disinterest,taste",->,framework
+Prince Eugene-Vittore Ghislandi,Prince Eugene,Vittore Ghislandi,"collection,gallery",->,framework
+Carlo Emanuele III Of Savoy-Prince Eugene,Carlo Emanuele III Of Savoy,Prince Eugene,collection acquisition,->,framework
+Marc'Antonio Chiarini-Upper And Lower Belvederes,Marc'Antonio Chiarini,Upper And Lower Belvederes,fresco painting,->,framework
+Giacomo Antonio Boni-Virgil,Giacomo Antonio Boni,Virgil,"depiction,portrait",->,framework
+Aeneid-Virgil,Aeneid,Virgil,"authorship,writing",->,framework
+Aeneid-Giacomo Antonio Boni,Aeneid,Giacomo Antonio Boni,"commission,depiction",->,framework
+Domenico Martinelli-Liechtenstein Town Palace,Domenico Martinelli,Liechtenstein Town Palace,"architecture,palace construction",->,framework
+Andrea Pozzo-Emperor,Andrea Pozzo,Emperor,"patronage,summoning",->,framework
+Andrea Pozzo-Liechtenstein Garden Palace,Andrea Pozzo,Liechtenstein Garden Palace,ceiling painting,->,framework
+Filippo Juvarra-Victor Amadeus,Filippo Juvarra,Victor Amadeus,"artistic policy,collaboration",->,framework
+Algarotti-Venetian Art,Algarotti,Venetian Art,"chronology,death,decline",->,framework
+Algarotti-Enlightenment,Algarotti,Enlightenment,"Enlightenment,man of letters",->,framework
+Algarotti-Algarotti's Pictures,Algarotti,Algarotti's Pictures,"collection,ownership",->,framework
+Algarotti-Bonomo,Algarotti,Bonomo,"brother,family",->,framework
+Algarotti-Filippo Farsetti,Algarotti,Filippo Farsetti,"allowance,patronage",->,framework
+Algarotti-Palazzo Farsetti,Algarotti,Palazzo Farsetti,"centre,classical theories",->,framework
+Piazzetta-Venetian Art,Piazzetta,Venetian Art,"death,decline",->,framework
+Accademia-Pittoni,Accademia,Pittoni,presidency,->,framework
+Pittoni-Venetian Art,Pittoni,Venetian Art,"decline,neglect",->,framework
+Canaletto-Venetian Art,Canaletto,Venetian Art,"repetition,view painting",->,framework
+Francesco Guardi-Venetian Art,Francesco Guardi,Venetian Art,"different public,view painting",->,framework
+Pietro Longhi-Venetian Art,Pietro Longhi,Venetian Art,"continuity,great name",->,framework
+Alessandro Longhi-Pietro Longhi,Alessandro Longhi,Pietro Longhi,"family,father,son",->,framework
+Alessandro Longhi-Venetian Art,Alessandro Longhi,Venetian Art,"new spirit,portraiture",->,framework
+Alessandro Longhi-Venetian Republic,Alessandro Longhi,Venetian Republic,"Republic,grandees,portraiture",->,framework
+Fontebasso-Venetian Art,Fontebasso,Venetian Art,"imitation,new generation",->,framework
+Venetian Art-Zugno,Venetian Art,Zugno,"imitation,new generation",->,framework
+Guaraña-Venetian Art,Guaraña,Venetian Art,"imitation,new generation",->,framework
+Venetian Art-Zais,Venetian Art,Zais,"neglect,poverty",->,framework
+Sagredo-Venetian Art,Sagredo,Venetian Art,"collections,patronage",->,framework
+Farsetti Collection-Zuccarelli,Farsetti Collection,Zuccarelli,"collection,contemporary art",->,framework
+Farsetti Family-Venetian Republic,Farsetti Family,Venetian Republic,"family,patrician status",->,framework
+George III-Smith,George III,Smith,"acquisition,paintings,sale",->,framework
+Smith-Smith's Gallery,Smith,Smith's Gallery,"gallery,ownership",->,framework
+George III-Smith's Gallery,George III,Smith's Gallery,"acquisition,gallery,paintings",->,framework
+Algarotti's Pictures-Bonomo,Algarotti's Pictures,Bonomo,"death,dispersal,timing",->,framework
+Mariette-Zanetti,Mariette,Zanetti,"collection,dispersal,writing",->,framework
+Letter From Mariette To Temanza-Zanetti,Letter From Mariette To Temanza,Zanetti,"collection,discussion,dispersal",->,framework
+Rembrandt-Zanetti,Rembrandt,Zanetti,print collection,->,framework
+Dominique De Non-Zanetti,Dominique De Non,Zanetti,print purchase,->,framework
+Letter From Mariette To Temanza-Mariette,Letter From Mariette To Temanza,Mariette,"author,letter",->,framework
+Filippo Farsetti-Padre Lodoli,Filippo Farsetti,Padre Lodoli,"inspiration,pupil,teacher",->,framework
+Enlightenment-Padre Lodoli,Enlightenment,Padre Lodoli,"Enlightenment,man of letters",->,framework
+Farsetti Collection-Filippo Farsetti,Farsetti Collection,Filippo Farsetti,"assembled,collection",->,framework
+Filippo Farsetti-Neo-Classical Movement,Filippo Farsetti,Neo-Classical Movement,"leader,neo-classicism,patron",->,framework
+Farsetti Family-Filippo Farsetti,Farsetti Family,Filippo Farsetti,"birth,expense,family,near ruin",->,framework
+Carlo Rezzonico-Filippo Farsetti,Carlo Rezzonico,Filippo Farsetti,"cousin,intervention,support",->,framework
+Filippo Farsetti-Ventura Furlani,Filippo Farsetti,Ventura Furlani,"casts,employment,sculpture",->,framework
+Filippo Farsetti-Luigi Pozzi,Filippo Farsetti,Luigi Pozzi,"copying,employment,painting",->,framework
+Filippo Farsetti-Michelangelo's Risen Christ,Filippo Farsetti,Michelangelo's Risen Christ,"modern sculpture,selection",->,framework
+Filippo Farsetti-Sansovino's Bacchus,Filippo Farsetti,Sansovino's Bacchus,"modern sculpture,selection",->,framework
+Filippo Farsetti-Giambologna's Mercury,Filippo Farsetti,Giambologna's Mercury,"modern sculpture,selection",->,framework
+Bernini's Neptune-Filippo Farsetti,Bernini's Neptune,Filippo Farsetti,"modern sculpture,selection",->,framework
+Filippo Farsetti-Villa Farsetti,Filippo Farsetti,Villa Farsetti,"construction,ownership,villa",->,framework
+Filippo Farsetti-Padua,Filippo Farsetti,Padua,"Padua,planning,villa",->,framework
+Filippo Farsetti-Rome,Filippo Farsetti,Rome,"Rome,activity,collecting",->,framework
+Filippo Farsetti-Paris,Filippo Farsetti,Paris,"highly thought of,residence,travel",->,framework
+Filippo Farsetti-Tommaso Giuseppe,Filippo Farsetti,Tommaso Giuseppe,"cousin,described collecting,expense,family",->,framework
+Filippo Farsetti-Pamphlet Of 1829,Filippo Farsetti,Pamphlet Of 1829,"biography,source",->,framework
+Article By Giovanni Sforza-Filippo Farsetti,Article By Giovanni Sforza,Filippo Farsetti,"biography,material,record",->,framework
+Andrea Memmo-Filippo Farsetti,Andrea Memmo,Filippo Farsetti,"biography,cited source,documented,source",->,framework
+Filippo Farsetti-Palazzo Farsetti,Filippo Farsetti,Palazzo Farsetti,"adornment,centre,patronage",->,framework
+Farsetti's Collections-Filippo Farsetti,Farsetti's Collections,Filippo Farsetti,"opened to students,owned",->,framework
+Daniele Farsetti-Filippo Farsetti,Daniele Farsetti,Filippo Farsetti,cousin,->,framework
+Antonio Canova-Filippo Farsetti,Antonio Canova,Filippo Farsetti,"classic revival,justified faith",->,framework
+Filippo Farsetti-Giovanni Sforza,Filippo Farsetti,Giovanni Sforza,"material,recorded",->,framework
+Filippo Farsetti-Lodoli,Filippo Farsetti,Lodoli,admiration,->,framework
+Classical Revival-Filippo Farsetti,Classical Revival,Filippo Farsetti,"faith,patronage",->,framework
+Filippo Farsetti-Venetian Painting And Sculpture,Filippo Farsetti,Venetian Painting And Sculpture,"attempted change,influence",->,framework
+Classical Sculpture-Filippo Farsetti,Classical Sculpture,Filippo Farsetti,"collection,devotion",->,framework
+Farsetti Family-Farsetti Family Palace,Farsetti Family,Farsetti Family Palace,"ownership,palace",->,framework
+Farsetti Family-S. Maria Di Sala,Farsetti Family,S. Maria Di Sala,"estates,ownership",->,framework
+Farsetti Family-Farsetti Family History,Farsetti Family,Farsetti Family History,"family history,family tradition,record,records",->,framework
+Article By Giovanni Sforza-Farsetti Family,Article By Giovanni Sforza,Farsetti Family,"family,material,record",->,framework
+Farsetti Family-Farsetti's Collections,Farsetti Family,Farsetti's Collections,"collections sold,property broken up",->,framework
+Farsetti Family-Tommaso Giuseppe,Farsetti Family,Tommaso Giuseppe,"family history,published",->,framework
+Daniele Farsetti-Farsetti Family,Daniele Farsetti,Farsetti Family,"member,patronage tradition",->,framework
+Farsetti Family-Giovanni Sforza,Farsetti Family,Giovanni Sforza,"family material,recorded",->,framework
+Anton Francesco-Farsetti Family,Anton Francesco,Farsetti Family,"family,member,nephew",->,framework
+Farsetti Family-Farsetti Property,Farsetti Family,Farsetti Property,property broken up,->,framework
+Farsetti Collection-Farsetti Family Palace,Farsetti Collection,Farsetti Family Palace,"collection,location,palace",->,framework
+Farsetti Family Palace-Rialto,Farsetti Family Palace,Rialto,"location,proximity",->,framework
+Carlo Rezzonico-Pope Clement XIII,Carlo Rezzonico,Pope Clement XIII,"papal name,same person",->,framework
+Farsetti Collection-Ventura Furlani,Farsetti Collection,Ventura Furlani,"casts,collection,production",->,framework
+Enlightenment-Pra Della Valle,Enlightenment,Pra Della Valle,"civic virtue,influence",->,framework
+Enlightenment-Statues Around The Island,Enlightenment,Statues Around The Island,"civic virtue,didactic purpose",->,framework
+Andrea Memmo-Enlightenment,Andrea Memmo,Enlightenment,"intellectual influence,new attitude",->,framework
+Enlightenment-Prà Della Valle,Enlightenment,Prà Della Valle,"attempted solution,beauty and utility",->,framework
+Enlightenment-Querini,Enlightenment,Querini,intellectual involvement,->,framework
+Farsetti Collection-Villa Farsetti,Farsetti Collection,Villa Farsetti,"collection,design,villa",->,framework
+Article By Giovanni Sforza-Farsetti Collection,Article By Giovanni Sforza,Farsetti Collection,"gallery,pictures,record",->,framework
+Michelangelo's Risen Christ-Santa Maria Sopra Minerva,Michelangelo's Risen Christ,Santa Maria Sopra Minerva,"church,location",->,framework
+Sansovino-Sansovino's Bacchus,Sansovino,Sansovino's Bacchus,"creator,sculpture",->,framework
+Bernini-Bernini's Neptune,Bernini,Bernini's Neptune,"creator,sculpture",->,framework
+S. Maria Di Sala-Villa Farsetti,S. Maria Di Sala,Villa Farsetti,"location,villa",->,framework
+Temple Of Dea Concordia-Villa Farsetti,Temple Of Dea Concordia,Villa Farsetti,"architecture,columns,reuse",->,framework
+Annual Agricultural Fair-Padua,Annual Agricultural Fair,Padua,"event,location",->,framework
+Padua-Pra Della Valle,Padua,Pra Della Valle,location,->,framework
+Andrea Memmo-Padua,Andrea Memmo,Padua,"appointment,governance",->,framework
+Padua-Prà Della Valle,Padua,Prà Della Valle,"municipal authority,oversight",->,framework
+Memmo-Padua,Memmo,Padua,"ancestor commemoration,statue offer",->,framework
+Duke Of Gloucester-Padua,Duke Of Gloucester,Padua,"illness,visit",->,framework
+Giovanni Dubravio Skala-Padua,Giovanni Dubravio Skala,Padua,"first German student,studied at",->,framework
+Farsetti-Padua,Farsetti,Padua,"patronage,public life",->,framework
+Alticchiero-Padua,Alticchiero,Padua,location,->,framework
+Casa Soster-Padua,Casa Soster,Padua,located in,->,framework
+Rome-Temple Of Dea Concordia,Rome,Temple Of Dea Concordia,"Roman temple,location",->,framework
+Letter From Mariette To Temanza-Temanza,Letter From Mariette To Temanza,Temanza,"letter,recipient",->,framework
+Farsetti Family History-Tommaso Giuseppe,Farsetti Family History,Tommaso Giuseppe,"author,authored,family history,published",->,framework
+Anton Francesco-Tommaso Giuseppe,Anton Francesco,Tommaso Giuseppe,"denounced,nephew,uncle",->,framework
+Daniele Farsetti-Tommaso Giuseppe,Daniele Farsetti,Tommaso Giuseppe,brother,->,framework
+Article By Giovanni Sforza-Giovanni Sforza,Article By Giovanni Sforza,Giovanni Sforza,"article,author",->,framework
+Farsetti Gallery-Giovanni Sforza,Farsetti Gallery,Giovanni Sforza,"pictures,recorded",->,framework
+Andrea Memmo-Venetian Aristocracy,Andrea Memmo,Venetian Aristocracy,"enlightened reform,membership",->,framework
+Andrea Memmo-Consul Smith,Andrea Memmo,Consul Smith,"architectural education,frequentation",->,framework
+Andrea Memmo-Carlo Lodoli,Andrea Memmo,Carlo Lodoli,"admiration,biographical information,discipleship,ideas,influence,loyalty",->,framework
+Andrea Memmo-Giustiniana Wynne,Andrea Memmo,Giustiniana Wynne,"flirtation,patronage link,romantic involvement",->,framework
+Andrea Memmo-Casanova,Andrea Memmo,Casanova,"asked,corresponded,friendship",->,framework
+Andrea Memmo-Doge,Andrea Memmo,Doge,"political career,refusal",->,framework
+Andrea Memmo-Annual Agricultural Fair,Andrea Memmo,Annual Agricultural Fair,"organization,support",->,framework
+Andrea Memmo-Pra Della Valle,Andrea Memmo,Pra Della Valle,"reclamation,urban planning",->,framework
+Abate Cerate-Andrea Memmo,Abate Cerate,Andrea Memmo,"architecture,commission",->,framework
+Andrea Memmo-Padua University,Andrea Memmo,Padua University,"architecture,collaboration",->,framework
+Andrea Memmo-Colosseum,Andrea Memmo,Colosseum,architectural model,->,framework
+Andrea Memmo-Vicenza,Andrea Memmo,Vicenza,"inspiration,urban planning",->,framework
+Andrea Memmo-Statues Around The Island,Andrea Memmo,Statues Around The Island,"patronage,subscription",->,framework
+Andrea Memmo-French Culture,Andrea Memmo,French Culture,intellectual formation,->,framework
+Andrea Memmo-Padua Municipal Authorities,Andrea Memmo,Padua Municipal Authorities,"approach,request",->,framework
+Andrea Memmo-Consul Smith's Library,Andrea Memmo,Consul Smith's Library,"architectural education,frequenting",->,framework
+Andrea Memmo-P. Molmenti,Andrea Memmo,P. Molmenti,"authorship,biography",->,framework
+Andrea Memmo-Torcellan,Andrea Memmo,Torcellan,"authorship,biography,correspondence,documented",->,framework
+Andrea Memmo-Prà Della Valle,Andrea Memmo,Prà Della Valle,"achievement,organised",->,framework
+Andrea Memmo-Count of Waldstein,Andrea Memmo,Count of Waldstein,"sought patronage,statue",->,framework
+Andrea Memmo-Giovanni Dubravio Skala,Andrea Memmo,Giovanni Dubravio Skala,"proposed subject,statue",->,framework
+Andrea Memmo-Giovanni Adalbertho Veith,Andrea Memmo,Giovanni Adalbertho Veith,"proposed subject,statue",->,framework
+Andrea Memmo-Pietro Zaguri,Andrea Memmo,Pietro Zaguri,"Lodoli,controversy",->,framework
+Andrea Memmo-Angelo Querini,Andrea Memmo,Angelo Querini,"Lodoli,information",->,framework
+Andrea Memmo-Family Palace of Andrea Memmo,Andrea Memmo,Family Palace of Andrea Memmo,"decorated,family palace",->,framework
+Andrea Memmo-Elementi,Andrea Memmo,Elementi,"authored,published",->,framework
+Andrea Memmo-Apologhi Immaginati,Andrea Memmo,Apologhi Immaginati,"entry,published for occasion",->,framework
+Andrea Memmo-Orazione,Andrea Memmo,Orazione,"panegyric,praised achievement",->,framework
+Andrea Memmo-Procurator of San Marco,Andrea Memmo,Procurator of San Marco,"held office,solemn entry",->,framework
+Andrea Memmo-Cavaliere Della Stola D'Oro,Andrea Memmo,Cavaliere Della Stola D'Oro,held honour,->,framework
+Andrea Memmo-P. Valloni,Andrea Memmo,P. Valloni,"compatriot,confrere",->,framework
+Andrea Memmo-Family of Andrea Memmo,Andrea Memmo,Family of Andrea Memmo,"brothers,open house",->,framework
+Andrea Memmo-Querini,Andrea Memmo,Querini,information exchange,->,framework
+Andrea Memmo-Drawing of the Holy Family,Andrea Memmo,Drawing of the Holy Family,ownership,->,framework
+P. A. Paravia-Pamphlet Of 1829,P. A. Paravia,Pamphlet Of 1829,"author,authored,pamphlet",->,framework
+Account By G. A. Moschini-G. A. Moschini,Account By G. A. Moschini,G. A. Moschini,"account,author",->,framework
+G. A. Moschini-Venetian Painting,G. A. Moschini,Venetian Painting,"account,painting",->,framework
+Dominique De Non-G. A. Moschini,Dominique De Non,G. A. Moschini,source reference,->,framework
+E. Müntz-Letter From Mariette To Temanza,E. Müntz,Letter From Mariette To Temanza,"letter,publication",->,framework
+Account By G. A. Moschini-Venetian Painting,Account By G. A. Moschini,Venetian Painting,"decline,description",->,framework
+Antonio Canova-Palazzo Farsetti,Antonio Canova,Palazzo Farsetti,"first works,staircase,studied",->,framework
+Palazzo Farsetti-Veneto,Palazzo Farsetti,Veneto,"botanical rarities,gardens",->,framework
+Farsetti's Collections-Palazzo Farsetti,Farsetti's Collections,Palazzo Farsetti,"centre,housed,students",->,framework
+Classical Revival-Palazzo Farsetti,Classical Revival,Palazzo Farsetti,"centre,classical models",->,framework
+Antonio Canova-Farsetti's Collections,Antonio Canova,Farsetti's Collections,"copies,studied",->,framework
+Antonio Canova-Raphael's Loggie,Antonio Canova,Raphael's Loggie,"Venice version,studied",->,framework
+Antonio Canova-Rome,Antonio Canova,Rome,"originals,went to",->,framework
+Antonio Canova-Classical Revival,Antonio Canova,Classical Revival,justified faith,->,framework
+Daniele Farsetti-Farsetti's Collections,Daniele Farsetti,Farsetti's Collections,"increased,inherited",->,framework
+Daniele Farsetti-Exhibition Of S. Rocco,Daniele Farsetti,Exhibition Of S. Rocco,"exhibited,pastels",->,framework
+Anton Francesco-Inquisitors,Anton Francesco,Inquisitors,"denounced,reported",->,framework
+Academy-Farsetti's Collections,Academy,Farsetti's Collections,lacked comparable casts,->,framework
+Elementi Dell'Architettura Lodoliana-Lodoli,Elementi Dell'Architettura Lodoliana,Lodoli,"architectural theory,exposition",->,framework
+Apologhi-Lodoli,Apologhi,Lodoli,authorship,->,framework
+Lodoli-Memmo,Lodoli,Memmo,"architectural theory,discipleship",->,framework
+Lodoli-Prà Della Valle,Lodoli,Prà Della Valle,"teaching,tribute",->,framework
+Bacon-Lodoli,Bacon,Lodoli,"admiration,hero",->,framework
+Farsetti-Venetian Aristocracy,Farsetti,Venetian Aristocracy,"example,patronage",->,framework
+Consul Smith-Giustiniana Wynne,Consul Smith,Giustiniana Wynne,"courtship,flirtation,patronage link",->,framework
+Consul Smith-Consul Smith's Library,Consul Smith,Consul Smith's Library,ownership,->,framework
+Carlo Lodoli-Pra Della Valle,Carlo Lodoli,Pra Della Valle,"discipleship,functional design",->,framework
+Carlo Lodoli-Pietro Zaguri,Carlo Lodoli,Pietro Zaguri,"controversy,merits",->,framework
+Angelo Querini-Carlo Lodoli,Angelo Querini,Carlo Lodoli,"admiration,information",->,framework
+Apologhi Immaginati-Carlo Lodoli,Apologhi Immaginati,Carlo Lodoli,"authorship,work",->,framework
+Carlo Lodoli-Querini,Carlo Lodoli,Querini,admiration,->,framework
+Giustiniana Wynne-Querini,Giustiniana Wynne,Querini,close friendship,->,framework
+Count Rosenberg-Giustiniana Wynne,Count Rosenberg,Giustiniana Wynne,marriage,->,framework
+Alticchiero-Giustiniana Wynne,Alticchiero,Giustiniana Wynne,"account,description",->,framework
+Alticchiero (1787 Publication)-Giustiniana Wynne,Alticchiero (1787 Publication),Giustiniana Wynne,authorship,->,framework
+Casanova-Memmo,Casanova,Memmo,"correspondence,friendship",->,framework
+Casanova-Count Of Dux,Casanova,Count Of Dux,patronage,->,framework
+Casanova-Dux,Casanova,Dux,"patronage,residence",->,framework
+Casanova-Count of Waldstein,Casanova,Count of Waldstein,"patron,patronage",->,framework
+Doge-Paolo Renier,Doge,Paolo Renier,election campaign,->,framework
+Church Of S. Giustina-Pra Della Valle,Church Of S. Giustina,Pra Della Valle,location,->,framework
+Pra Della Valle-Statues Around The Island,Pra Della Valle,Statues Around The Island,"design,placement",->,framework
+Pra Della Valle-Rome,Pra Della Valle,Rome,"comparison,town planning",->,framework
+Commerce-Pra Della Valle,Commerce,Pra Della Valle,"motivating principle,town planning",->,framework
+Abate Cerate-Padua University,Abate Cerate,Padua University,"affiliation,professorship",->,framework
+Memmo-Vicenza,Memmo,Vicenza,inspiration,->,framework
+Annual Agricultural Fair-Padua Municipal Authorities,Annual Agricultural Fair,Padua Municipal Authorities,"administration,support",->,framework
+Memmo-Prà Della Valle,Memmo,Prà Della Valle,"organisation,patronage,planning",->,framework
+Memmo-Venetian Enlightenment,Memmo,Venetian Enlightenment,"limitations,reflection",->,framework
+Antenor-Memmo,Antenor,Memmo,"Statue commission,commemoration",->,framework
+Constantinople-Memmo,Constantinople,Memmo,diplomatic service,->,framework
+Memmo-Rome,Memmo,Rome,"diplomatic service,residence",->,framework
+Giuseppe Subleyras-Memmo,Giuseppe Subleyras,Memmo,"drawing,plan illustration",->,framework
+Elementi Dell'Architettura Lodoliana-Memmo,Elementi Dell'Architettura Lodoliana,Memmo,"authorship,publication",->,framework
+Apologhi-Memmo,Apologhi,Memmo,"editing,publication",->,framework
+Memmo-Procuratore Di San Marco,Memmo,Procuratore Di San Marco,"appointment,office",->,framework
+Don Vincenzo Radicchio-Memmo,Don Vincenzo Radicchio,Memmo,"employment,secretary",->,framework
+John Strange-Memmo,John Strange,Memmo,correspondence,->,framework
+Athens-Memmo,Athens,Memmo,comparison,->,framework
+Duke Of Gloucester-Memmo,Duke Of Gloucester,Memmo,"correspondence,persuasion",->,framework
+Memmo-Podestà,Memmo,Podestà,"ancestry,office",->,framework
+Egerton MSS. 1969-Memmo,Egerton MSS. 1969,Memmo,letter preservation,->,framework
+Kings Of Poland And Sweden-Prà Della Valle,Kings Of Poland And Sweden,Prà Della Valle,"patronage,subscription",->,framework
+Prà Della Valle-Zecchini,Prà Della Valle,Zecchini,"cost,pricing",->,framework
+Latin-Prà Della Valle,Latin,Prà Della Valle,inscription language,->,framework
+"Neu-Mayr, 1807-Prà Della Valle","Neu-Mayr, 1807",Prà Della Valle,"documentation,source reference",->,framework
+Prà Della Valle-Rococo Sculpture,Prà Della Valle,Rococo Sculpture,"preserved vestiges,sculpture",->,framework
+Canova-Prà Della Valle,Canova,Prà Della Valle,"involvement,sculptor",->,framework
+Prà Della Valle-Statue of Canova,Prà Della Valle,Statue of Canova,"commemoration,placed in",->,framework
+Galileo-Prà Della Valle,Galileo,Prà Della Valle,"commemorates,hero",->,framework
+P. Valloni-Prà Della Valle,P. Valloni,Prà Della Valle,"commemoration,statue destined",->,framework
+Antenor-Francesco Andreosi,Antenor,Francesco Andreosi,"sculpture,statue creation",->,framework
+"Azzo, Marchese D'Este-Duke Of Gloucester","Azzo, Marchese D'Este",Duke Of Gloucester,"Statue erection,commemoration",->,framework
+Duke Of Gloucester-Mingardi,Duke Of Gloucester,Mingardi,"drawing,statue documentation",->,framework
+"Azzo, Marchese D'Este-House Of Brunswick","Azzo, Marchese D'Este",House Of Brunswick,"ancestry,origin",->,framework
+Francesco Piranesi-Giuseppe Subleyras,Francesco Piranesi,Giuseppe Subleyras,engraving,->,framework
+Don Vincenzo Radicchio-Francesco Piranesi,Don Vincenzo Radicchio,Francesco Piranesi,accompanying account,->,framework
+Grand Duke Of Tuscany-Petrarch,Grand Duke Of Tuscany,Petrarch,"Statue funding,patronage",->,framework
+Galileo-Grand Duke Of Tuscany,Galileo,Grand Duke Of Tuscany,"Statue funding,patronage",->,framework
+British Museum-John Strange,British Museum,John Strange,archival holding,->,framework
+G. M. Sasso-John Strange,G. M. Sasso,John Strange,"correspondence,request",->,framework
+G. M. Sasso-Mingardi,G. M. Sasso,Mingardi,"commission,drawing request",->,framework
+Count of Waldstein-Dux,Count of Waldstein,Dux,"Dux,patronage",->,framework
+Giovanni Dubravio Skala-Pilsen,Giovanni Dubravio Skala,Pilsen,"from,origin",->,framework
+Giovanni Dubravio Skala-League of Cambrai,Giovanni Dubravio Skala,League of Cambrai,"after,study",->,framework
+Canova-Marchese Poleni,Canova,Marchese Poleni,"sculpted,statue",->,framework
+Canova-Leonardo Venier,Canova,Leonardo Venier,"commission,made statue for",->,framework
+Canova-Statue of Canova,Canova,Statue of Canova,"depicts,honours",->,framework
+Canova-Querini,Canova,Querini,"collecting,patronage",->,framework
+Bust Of Paolo Renier-Canova,Bust Of Paolo Renier,Canova,authorship,->,framework
+Marchese Poleni-Statue of Marchese Poleni,Marchese Poleni,Statue of Marchese Poleni,"depicts,statue",->,framework
+Leonardo Venier-Statue of Marchese Poleni,Leonardo Venier,Statue of Marchese Poleni,"commission,for",->,framework
+Antonio Cappello-Giovanni Ferrari,Antonio Cappello,Giovanni Ferrari,"commissioned,sculpture",->,framework
+Antonio Cappello-Statue of Canova,Antonio Cappello,Statue of Canova,"commissioned,statue",->,framework
+Giovanni Ferrari-Statue of Canova,Giovanni Ferrari,Statue of Canova,"created,sculpture",->,framework
+Angelo Querini-Querini's Garden,Angelo Querini,Querini's Garden,"allegory,design,taste",->,framework
+Angelo Querini-Querini's Villa,Angelo Querini,Querini's Villa,"ownership,patronage,residence",->,framework
+Angelo Querini-Phocion,Angelo Querini,Phocion,"admiration,hero",->,framework
+Angelo Querini-Girolamo Ascanio Giustiniani,Angelo Querini,Girolamo Ascanio Giustiniani,closest friend,->,framework
+Alticchiero-Angelo Querini,Alticchiero,Angelo Querini,"effects,inventory",->,framework
+Angelo Querini-Levi,Angelo Querini,Levi,"effects,published inventory",->,framework
+Neo-Classicism-Rococo Sculpture,Neo-Classicism,Rococo Sculpture,"replaced,swept away",->,framework
+Apologhi Immaginati-Bassano,Apologhi Immaginati,Bassano,"printed in,publication",->,framework
+Molmenti-Un Nobil Huomo,Molmenti,Un Nobil Huomo,"authorship,work",->,framework
+Querini-State Inquisition,Querini,State Inquisition,"conflict,reform",->,framework
+Constitutional Crisis of 1761-Querini,Constitutional Crisis of 1761,Querini,leadership,->,framework
+Marco Foscarini-Querini,Marco Foscarini,Querini,"arrest,political opposition",->,framework
+Alticchiero-Querini,Alticchiero,Querini,"building,decoration",->,framework
+Querini-Voltaire,Querini,Voltaire,"gift,visit",->,framework
+Querini-Switzerland,Querini,Switzerland,travel,->,framework
+Medal Depicting Philosophy Destroying Superstition-Querini,Medal Depicting Philosophy Destroying Superstition,Querini,"commission,presentation",->,framework
+Girolamo Festari-Querini,Girolamo Festari,Querini,travel companionship,->,framework
+Dei delitti e delle pene-Querini,Dei delitti e delle pene,Querini,authorship rumour,->,framework
+Brenta-Querini,Brenta,Querini,obstruction accusation,->,framework
+"Querini-Voyages En Different Pays De L'Europe En 1774, 1775, Et 1776",Querini,"Voyages En Different Pays De L'Europe En 1774, 1775, Et 1776",authorship report,->,framework
+Querini-Querini's Garden,Querini,Querini's Garden,"display of sculpture,ownership",->,framework
+Querini-Winckelmann,Querini,Winckelmann,"inspiration,taste for the antique",->,framework
+Mme Rosenberg-Querini,Mme Rosenberg,Querini,"acquaintance,documentation",->,framework
+Etruscan Phallic Symbols-Querini,Etruscan Phallic Symbols,Querini,ownership,->,framework
+Egyptian Figures-Querini,Egyptian Figures,Querini,ownership,->,framework
+Bust Of Paolo Renier-Querini,Bust Of Paolo Renier,Querini,"commission,destruction",->,framework
+Dominique De Non-Querini,Dominique De Non,Querini,"circle,close contact,portraiture",->,framework
+Paolo Renier-Querini,Paolo Renier,Querini,"friendship,patronage,political association",->,framework
+Isidoro Bianchi-Querini,Isidoro Bianchi,Querini,"correspondence,dedication",->,framework
+Francesco Milizia-Querini,Francesco Milizia,Querini,"correspondence,dedication",->,framework
+Jacopo Morelli-Querini,Jacopo Morelli,Querini,"correspondence,dedication",->,framework
+Querini-Scipione Maffei,Querini,Scipione Maffei,"comparison,shared collecting interest",->,framework
+Querini-Rousseau,Querini,Rousseau,intellectual influence,->,framework
+Querini-Temple Of Pallas,Querini,Temple Of Pallas,"burial,devotion",->,framework
+Mme Rosenberg's Book-Querini,Mme Rosenberg's Book,Querini,documentation,->,framework
+Constitutional Crisis of 1761-State Inquisition,Constitutional Crisis of 1761,State Inquisition,central dispute,->,framework
+Constitutional Crisis of 1761-Marco Foscarini,Constitutional Crisis of 1761,Marco Foscarini,conservative leadership,->,framework
+Beccaria-Dei delitti e delle pene,Beccaria,Dei delitti e delle pene,authorship,->,framework
+Medal Depicting Philosophy Destroying Superstition-Voltaire,Medal Depicting Philosophy Destroying Superstition,Voltaire,reception,->,framework
+Alticchiero-Voltaire,Alticchiero,Voltaire,"bust,influence",->,framework
+Houdon-Voltaire,Houdon,Voltaire,sculpture,->,framework
+Huber-Voltaire,Huber,Voltaire,"depiction,engraving",->,framework
+Dominique De Non-Voltaire,Dominique De Non,Voltaire,portrait engraving,->,framework
+Alticchiero-Switzerland,Alticchiero,Switzerland,comparison,->,framework
+Querini's Garden-Switzerland,Querini's Garden,Switzerland,"commemoration,friendship",->,framework
+Alticchiero-Rousseau,Alticchiero,Rousseau,"bust,influence",->,framework
+Alticchiero-Tahiti,Alticchiero,Tahiti,comparison,->,framework
+Alticchiero-Levi,Alticchiero,Levi,"location,published inventory",->,framework
+Cardinal De Bernis-Count Rosenberg,Cardinal De Bernis,Count Rosenberg,commentary,->,framework
+Count Rosenberg-Marquis De Prié,Count Rosenberg,Marquis De Prié,succession,->,framework
+Houdon-Rousseau,Houdon,Rousseau,sculpture,->,framework
+Lucretius-Medal Depicting Philosophy Destroying Superstition,Lucretius,Medal Depicting Philosophy Destroying Superstition,inscription,->,framework
+Drawing of the Holy Family-Mengs,Drawing of the Holy Family,Mengs,authorship,->,framework
+"Archivio Di Stato, Venice-Inventory of Andrea Memmo's Collection","Archivio Di Stato, Venice",Inventory of Andrea Memmo's Collection,archival holding,->,framework
+Inventory of Andrea Memmo's Collection-Sasso,Inventory of Andrea Memmo's Collection,Sasso,authorship,->,framework
+Inventory of Andrea Memmo's Collection-Viero,Inventory of Andrea Memmo's Collection,Viero,authorship,->,framework
+Alticchiero (Book)-Giustiniana Wynne-Rosenberg,Alticchiero (Book),Giustiniana Wynne-Rosenberg,"authorship,publication",->,framework
+Giustiniana Wynne-Rosenberg-Querini's Garden,Giustiniana Wynne-Rosenberg,Querini's Garden,"allegory,commemoration,commentary,friendship",->,framework
+Cabane de la Folie-Giustiniana Wynne-Rosenberg,Cabane de la Folie,Giustiniana Wynne-Rosenberg,"interpretation,stimulated reflection",->,framework
+Le Comte de Rosenberg-Marquis de Prié,Le Comte de Rosenberg,Marquis de Prié,"Imperial Ambassador,succeeded",->,framework
+Le Comte de Rosenberg-Mémoires et Lettres,Le Comte de Rosenberg,Mémoires et Lettres,"describes,quotes",->,framework
+Casa Soster-Heraclitus,Casa Soster,Heraclitus,"bust,location",->,framework
+Casa Soster-Democritus,Casa Soster,Democritus,"bust,location",->,framework
+Piranesi-Querini's Villa,Piranesi,Querini's Villa,"decoration,prints",->,framework
+Picart-Querini's Villa,Picart,Querini's Villa,"decoration,engravings",->,framework
+Bacon-Querini's Library,Bacon,Querini's Library,"bust,idol of the temple",->,framework
+Daphnis and Chloe-Querini's Study,Daphnis and Chloe,Querini's Study,"illustrations,prints",->,framework
+Daphnis and Chloe-Philippe d'Orléans,Daphnis and Chloe,Philippe d'Orléans,"drawing,illustration",->,framework
+Audran-Daphnis and Chloe,Audran,Daphnis and Chloe,engraving,->,framework
+Audran-Philippe d'Orléans,Audran,Philippe d'Orléans,"collaboration,engraving",->,framework
+Querini's Study-Querini's Villa,Querini's Study,Querini's Villa,"contains,room",->,framework
+Querini's Garden-Querini's Villa,Querini's Garden,Querini's Villa,"comparison,importance",->,framework
+Altar of Friendship-Querini's Garden,Altar of Friendship,Querini's Garden,"altar,contains",->,framework
+Querini's Garden-Young's Wood,Querini's Garden,Young's Wood,"contains,named area",->,framework
+Cabane de la Folie-Querini's Garden,Cabane de la Folie,Querini's Garden,"contains,hut",->,framework
+"Altar Dedicated to Ignorance, Envy and Calumny-Querini's Garden","Altar Dedicated to Ignorance, Envy and Calumny",Querini's Garden,"altar,contains",->,framework
+Apollo-Querini's Garden,Apollo,Querini's Garden,"ideal,sculpture",->,framework
+Querini's Garden-Tranquillity,Querini's Garden,Tranquillity,celebrated ideal,->,framework
+Country Life-Querini's Garden,Country Life,Querini's Garden,celebrated ideal,->,framework
+Fortune-Querini's Garden,Fortune,Querini's Garden,celebrated ideal,->,framework
+Mme Rosenberg-Querini's Garden,Mme Rosenberg,Querini's Garden,interpretation of allegory,->,framework
+Night Thoughts-Young's Wood,Night Thoughts,Young's Wood,"commemoration,poet",->,framework
+Young-Young's Wood,Young,Young's Wood,named in honour,->,framework
+Night Thoughts-Young,Night Thoughts,Young,"authored,poet",->,framework
+Altar of Friendship-Epicurus,Altar of Friendship,Epicurus,"bust,sculpture",->,framework
+Altar of Friendship-Phocion,Altar of Friendship,Phocion,"bust,sculpture",->,framework
+Altar of Friendship-Girolamo Ascanio Giustiniani,Altar of Friendship,Girolamo Ascanio Giustiniani,"dedication,inscription",->,framework
+Cabane de la Folie-Montaigne,Cabane de la Folie,Montaigne,"dictum,inscription",->,framework
+Cabane de la Folie-Huber,Cabane de la Folie,Huber,"decoration,engraving",->,framework
+"Altar Dedicated to Ignorance, Envy and Calumny-Apelles","Altar Dedicated to Ignorance, Envy and Calumny",Apelles,"bas-relief,composition",->,framework
+"Altar Dedicated to Ignorance, Envy and Calumny-Ignorance","Altar Dedicated to Ignorance, Envy and Calumny",Ignorance,"dedicated to,vice",->,framework
+"Altar Dedicated to Ignorance, Envy and Calumny-Envy","Altar Dedicated to Ignorance, Envy and Calumny",Envy,"dedicated to,vice",->,framework
+"Altar Dedicated to Ignorance, Envy and Calumny-Calumny","Altar Dedicated to Ignorance, Envy and Calumny",Calumny,"dedicated to,vice",->,framework
+Apelles-Pliny,Apelles,Pliny,recorded by,->,framework
+Querini's Library-Querini's Villa,Querini's Library,Querini's Villa,"contains,room",->,framework
+Etruscan Phallic Symbols-Mme Rosenberg,Etruscan Phallic Symbols,Mme Rosenberg,explanation difficulty,->,framework
+Dominique De Non-Mme Rosenberg,Dominique De Non,Mme Rosenberg,"friendship,portraiture",->,framework
+Altar Of Furies-Bust Of Paolo Renier,Altar Of Furies,Bust Of Paolo Renier,thrown against,->,framework
+Bust Of Paolo Renier-Museo Civico At Padua,Bust Of Paolo Renier,Museo Civico At Padua,preservation,->,framework
+Brunelli Bonetti-Bust Of Paolo Renier,Brunelli Bonetti,Bust Of Paolo Renier,source reference,->,framework
+Dominique De Non-Napoleon,Dominique De Non,Napoleon,"appointment,service",->,framework
+Dominique De Non-Rembrandt,Dominique De Non,Rembrandt,"print purchase,stylistic influence",->,framework
+Dominique De Non-Francesco Novelli,Dominique De Non,Francesco Novelli,teacher and pupil,->,framework
+Dominique De Non-Ferney,Dominique De Non,Ferney,engraving work,->,framework
+Dominique De Non-Voyage Pittoresque De La Grèce Et De La Sicile,Dominique De Non,Voyage Pittoresque De La Grèce Et De La Sicile,contribution,->,framework
+De Tipaldo-Dominique De Non,De Tipaldo,Dominique De Non,source reference,->,framework
+Dominique De Non-Pallucchini,Dominique De Non,Pallucchini,source reference,->,framework
+Dominique De Non-Mostra Degli Incisori Veneti Del Settecento,Dominique De Non,Mostra Degli Incisori Veneti Del Settecento,source reference,->,framework
+Abbé De Saint-Non-Voyage Pittoresque De La Grèce Et De La Sicile,Abbé De Saint-Non,Voyage Pittoresque De La Grèce Et De La Sicile,"authorship,ownership",->,framework
+Grimaldi-Paris,Grimaldi,Paris,"arrival,artistic activity",->,framework
+Bernini-Paris,Bernini,Paris,"came to Paris,invited,presence,stay,work",->,framework
+Bernini-Rome,Bernini,Rome,"detained in,residence,return,route to Paris,traveled from",->,framework
+England-Rome,England,Rome,"diplomatic exchanges,isolation",->,framework
+Carlo Maratta-Rome,Carlo Maratta,Rome,"art,location,painter,representation",->,framework
+Bernini-Charles I,Bernini,Charles I,"authorization,portrait,sculpture",->,framework
+Bernini-Louis XIV,Bernini,Louis XIV,"audience,commission,disagreement,explanation,introduced,invited,patronage,personal support",->,framework
+Charles I-England,Charles I,England,"artistic patronage,kingship,patronage,recruitment,rule",->,framework
+Carlo Maratta-Louis XIV,Carlo Maratta,Louis XIV,"commission,patronage",->,framework

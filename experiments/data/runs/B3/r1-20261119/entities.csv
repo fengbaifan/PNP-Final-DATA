@@ -1,0 +1,1028 @@
+entity_id,name,type
+Salvator Rosa,Salvator Rosa,person
+G. B. Ricciardi,G. B. Ricciardi,person
+Europe,Europe,location
+Don Antonio Ruffo,Don Antonio Ruffo,person
+Girolamo Forabosco,Girolamo Forabosco,person
+Messina,Messina,location
+Germany,Germany,location
+Spain,Spain,location
+G. M. Crespi,G. M. Crespi,person
+Prince of Liechtenstein,Prince of Liechtenstein,person
+Papal Patronage,Papal Patronage,concept
+Foreign Intervention,Foreign Intervention,concept
+Italian Painting,Italian Painting,concept
+High Renaissance,High Renaissance,event
+Italian Art,Italian Art,concept
+François I,François I,person
+Charles V,Charles V,person
+Philip II,Philip II,person
+Titian,Titian,person
+Michelangelo,Michelangelo,person
+Raphael,Raphael,person
+Carel Van Mander,Carel Van Mander,person
+Amsterdam,Amsterdam,location
+Carracci,Carracci,person
+Cardinal Farnese,Cardinal Farnese,person
+Farnese Gallery,Farnese Gallery,artifact
+Art Collections,Art Collections,concept
+Barberini,Barberini,organization
+Old Master,Old Master,concept
+Law Of Supply And Demand,Law Of Supply And Demand,concept
+Albani,Albani,person
+Don Cesare Leopardi D'Osimo,Don Cesare Leopardi D'Osimo,person
+Michelangelo da Caravaggio,Michelangelo da Caravaggio,person
+Milan,Milan,location
+Genoa,Genoa,location
+Spaniards,Spaniards,organization
+Count of Monterey,Count of Monterey,person
+Count-Duke Olivarez,Count-Duke Olivarez,person
+King of Spain,King of Spain,person
+Velasquez,Velasquez,person
+Bacchanal,Bacchanal,content
+Worship of Venus,Worship of Venus,content
+Cardinal Aldobrandini,Cardinal Aldobrandini,person
+Ludovisi Family,Ludovisi Family,organization
+Domenichino,Domenichino,person
+Lanfranco,Lanfranco,person
+Jesuit Church,Jesuit Church,location
+Augustinian Convent and Church,Augustinian Convent and Church,location
+Salamanca,Salamanca,location
+Giuliano Finelli,Giuliano Finelli,person
+Cosimo Fanzago,Cosimo Fanzago,person
+Ribera,Ribera,person
+Prado,Prado,organization
+Naples Cathedral,Naples Cathedral,location
+Popes,Popes,organization
+Viceroys,Viceroys,organization
+Neapolitan Artists,Neapolitan Artists,organization
+Neapolitan School,Neapolitan School,organization
+Ecclesiastical Authorities,Ecclesiastical Authorities,organization
+Ancient Roman Scenes,Ancient Roman Scenes,content
+Baroque,Baroque,concept
+Roman Artists,Roman Artists,organization
+Leading Italian Artists,Leading Italian Artists,organization
+Classical Mythology,Classical Mythology,concept
+Italian Humanists,Italian Humanists,organization
+Picaresque,Picaresque,concept
+Monterey,Monterey,person
+Augustinian Church,Augustinian Church,location
+Roman And Venetian Painting,Roman And Venetian Painting,concept
+Thirty Years War,Thirty Years War,event
+Spanish Cause,Spanish Cause,concept
+King Philip IV,King Philip IV,person
+Rubens,Rubens,person
+Guido Reni,Guido Reni,person
+The Abduction of Helen,The Abduction of Helen,content
+The Death of Dido,The Death of Dido,content
+Madrid,Madrid,location
+Buen Retiro Landscape Series,Buen Retiro Landscape Series,content
+Buen Retiro,Buen Retiro,location
+Monastery of Jeronymites,Monastery of Jeronymites,location
+Landscape Painting,Landscape Painting,concept
+Vienna,Vienna,location
+Annibale Carracci,Annibale Carracci,person
+Northern Artists,Northern Artists,organization
+Claude,Claude,person
+Jan Both,Jan Both,person
+Nicolas Poussin,Nicolas Poussin,person
+M. Marcel Rothlisberger,M. Marcel Rothlisberger,person
+Giovanni Battista Crescenzi,Giovanni Battista Crescenzi,person
+Crescenzi's Brother,Crescenzi's Brother,person
+Crescenzi Palace,Crescenzi Palace,location
+Venetian Ambassador,Venetian Ambassador,person
+Henry IV,Henry IV,person
+Rome,Rome,location
+Italy,Italy,location
+France,France,location
+Architecture,Architecture,concept
+Flemish Painters,Flemish Painters,organization
+French Monarchs,French Monarchs,organization
+Spanish Ambassador,Spanish Ambassador,person
+Agent Of The King,Agent Of The King,person
+Jeronymites,Jeronymites,organization
+Marie de Medici,Marie de Medici,person
+Royal Supremacy,Royal Supremacy,concept
+French Architects and Craftsmen,French Architects and Craftsmen,organization
+Toussaint du Breuil,Toussaint du Breuil,person
+Ambroise Dubois,Ambroise Dubois,person
+Louvre,Louvre,location
+Gondi,Gondi,organization
+Gondi Palace,Gondi Palace,location
+Fountain of Orpheus,Fountain of Orpheus,artifact
+Pietro Francavilla,Pietro Francavilla,person
+Francesco Bordoni,Francesco Bordoni,person
+Grand Duke Ferdinand,Grand Duke Ferdinand,person
+Medici,Medici,organization
+Florence,Florence,location
+Gonzaga,Gonzaga,organization
+Mantua,Mantua,location
+Duke Vincenzo,Duke Vincenzo,person
+Giambologna,Giambologna,person
+Equestrian Statue of Henry IV,Equestrian Statue of Henry IV,artifact
+Pont Neuf,Pont Neuf,location
+Pietro Tacca,Pietro Tacca,person
+Franz Pourbus the Younger,Franz Pourbus the Younger,person
+Salomon de Brosse,Salomon de Brosse,person
+Due du Luxembourg,Due du Luxembourg,person
+Marie de Medici's New Palace,Marie de Medici's New Palace,location
+Palazzo Pitti,Palazzo Pitti,location
+Grand Duchess,Grand Duchess,person
+Orazio Gentileschi,Orazio Gentileschi,person
+Assassination of Henry IV,Assassination of Henry IV,event
+Regency of Marie de Medici,Regency of Marie de Medici,event
+Mannerism,Mannerism,concept
+Orpheus,Orpheus,person
+Catherine de' Medici,Catherine de' Medici,person
+Henry II,Henry II,person
+Equestrian Statue of Henry II,Equestrian Statue of Henry II,artifact
+Philip III of Spain,Philip III of Spain,person
+Equestrian Statue of Henri II,Equestrian Statue of Henri II,artifact
+Henri II,Henri II,person
+Tacca,Tacca,person
+Monument for Philip III of Spain,Monument for Philip III of Spain,artifact
+Gentileschi,Gentileschi,person
+Louis Le Nain,Louis Le Nain,person
+Laurent de la Hyre,Laurent de la Hyre,person
+Philippe de Champaigne,Philippe de Champaigne,person
+Public Felicity Triumphant over Dangers,Public Felicity Triumphant over Dangers,content
+Ferdinando,Ferdinando,person
+French Court,French Court,organization
+Vincenzo,Vincenzo,person
+Domenico Fetti,Domenico Fetti,person
+Giovanni Baglione,Giovanni Baglione,person
+Pictures of Apollo and the Muses,Pictures of Apollo and the Muses,content
+Cardinal Richelieu,Cardinal Richelieu,person
+Isabella d'Este,Isabella d'Este,person
+Perugino,Perugino,person
+Mantegna,Mantegna,person
+Costa,Costa,person
+Correggio,Correggio,person
+Simon Vouet,Simon Vouet,person
+Three Bacchanals,Three Bacchanals,content
+Chateau at Richelieu,Chateau at Richelieu,location
+Giulio Mazzarini,Giulio Mazzarini,person
+Congress of Cologne,Congress of Cologne,event
+Jean Lemaire,Jean Lemaire,person
+Duquesnoy,Duquesnoy,person
+Surintendant des Bâtiments,Surintendant des Bâtiments,person
+Paul-Fréart de Chantelou,Paul-Fréart de Chantelou,person
+Altesse,Altesse,concept
+Muses,Muses,creature
+Apollo,Apollo,creature
+Poussin,Poussin,person
+Mazarin,Mazarin,person
+Pietro da Cortona,Pietro da Cortona,person
+Richelieu,Richelieu,person
+Stefano della Bella,Stefano della Bella,person
+Florentine Ambassador,Florentine Ambassador,person
+Urban VIII,Urban VIII,person
+Lord Arundel,Lord Arundel,person
+Charles I,Charles I,person
+Duke of Mantua,Duke of Mantua,person
+Gabriel Naudé,Gabriel Naudé,person
+Van Dyck,Van Dyck,person
+Livorno,Livorno,location
+Alessandro Algardi,Alessandro Algardi,person
+François Duquesnoy,François Duquesnoy,person
+Cardinal Barberini,Cardinal Barberini,person
+Inquisition,Inquisition,organization
+Counter-Reformation,Counter-Reformation,concept
+Catholic Humanism,Catholic Humanism,concept
+Connoisseurship,Connoisseurship,concept
+Triple Portrait,Triple Portrait,artifact
+Duke of Mantua's Collection of Pictures,Duke of Mantua's Collection of Pictures,artifact
+Virtuous Troupe,Virtuous Troupe,organization
+Penal Laws,Penal Laws,concept
+Puritan Objection,Puritan Objection,concept
+Charles I's Wife,Charles I's Wife,person
+Richelieu's Italian Policy,Richelieu's Italian Policy,concept
+Aesthetic Merits,Aesthetic Merits,concept
+Representational Content,Representational Content,concept
+Court,Court,organization
+Charles's Artistic Policy,Charles's Artistic Policy,concept
+Semiramis,Semiramis,content
+Grand Duke of Tuscany,Grand Duke of Tuscany,person
+Duke of Buckingham,Duke of Buckingham,person
+Queen's House,Queen's House,location
+Inigo Jones,Inigo Jones,person
+Muses and Virtues,Muses and Virtues,content
+Veronese,Veronese,person
+Libreria in Venice,Libreria in Venice,location
+Francesco Fanelli,Francesco Fanelli,person
+Francavilla,Francavilla,person
+Duke of Newcastle,Duke of Newcastle,person
+"Charles, Prince of Wales","Charles, Prince of Wales",person
+Artemisia Gentileschi,Artemisia Gentileschi,person
+The Pope,The Pope,person
+English Catholics,English Catholics,organization
+London,London,location
+Stuart Propaganda,Stuart Propaganda,concept
+Divine Right of Kings,Divine Right of Kings,concept
+Caravaggist Influence,Caravaggist Influence,concept
+Gabriele Balestrieri,Gabriele Balestrieri,person
+Duke of Modena,Duke of Modena,person
+The English,The English,other
+Paintings,Paintings,concept
+Biblical Subjects,Biblical Subjects,concept
+Horse Bronzes,Horse Bronzes,artifact
+Two Horses,Two Horses,artifact
+Charles,Charles,person
+Fanelli,Fanelli,person
+Thomas Baker,Thomas Baker,person
+Pope Urban VIII,Pope Urban VIII,person
+William Petty,William Petty,person
+Francesco,Francesco,person
+Francesco Duquesnoy,Francesco Duquesnoy,person
+Angelo Caroselli,Angelo Caroselli,person
+Queen,Queen,person
+Cardinal Mazarin,Cardinal Mazarin,person
+Girolamo Colonna,Girolamo Colonna,person
+Giovanni Francesco Sacchetti,Giovanni Francesco Sacchetti,person
+Giulio,Giulio,person
+Marcello,Marcello,person
+Cardinal Antonio Barberini,Cardinal Antonio Barberini,person
+Leonora Baroni,Leonora Baroni,person
+Barberini Family,Barberini Family,organization
+Colonna Family,Colonna Family,organization
+Sacchetti Family,Sacchetti Family,organization
+Bentivoglio Family,Bentivoglio Family,organization
+Jesuits,Jesuits,organization
+Abruzzi,Abruzzi,location
+Valtellina,Valtellina,location
+Somerset House,Somerset House,location
+Bacchus And Ariadne,Bacchus And Ariadne,content
+Puritans,Puritans,organization
+English Civil War,English Civil War,event
+Central Europe,Central Europe,location
+Sacchetti,Sacchetti,organization
+Bentivoglio,Bentivoglio,organization
+S. Giovanni in Laterano,S. Giovanni in Laterano,location
+Inspiration du Poète,Inspiration du Poète,content
+Diana and Endymion,Diana and Endymion,content
+Giorgione,Giorgione,person
+Loménie De Brienne,Loménie De Brienne,person
+Louis XIII,Louis XIII,person
+Jacques Tubeuf,Jacques Tubeuf,person
+Francesco Barberini,Francesco Barberini,person
+Innocent X,Innocent X,person
+Giovan Francesco Romanelli,Giovan Francesco Romanelli,person
+Metamorphoses Of Ovid,Metamorphoses Of Ovid,content
+Ovid,Ovid,person
+"Institute Of Arts, Detroit","Institute Of Arts, Detroit",organization
+Operatic Stardom,Operatic Stardom,concept
+Cardinal,Cardinal,concept
+Metamorphoses of Ovid,Metamorphoses of Ovid,content
+"Institute of Arts, Detroit","Institute of Arts, Detroit",organization
+Mazarin's Palace,Mazarin's Palace,location
+Art Collecting,Art Collecting,concept
+Objets d'Art,Objets d'Art,artifact
+Roman Histories,Roman Histories,concept
+Brienne,Brienne,person
+Romanelli,Romanelli,person
+Naples,Naples,location
+Anne of Austria,Anne of Austria,person
+Giacomo Torelli,Giacomo Torelli,person
+Duke of Parma,Duke of Parma,person
+Giovanni Francesco Grimaldi,Giovanni Francesco Grimaldi,person
+Marchese Bentivoglio,Marchese Bentivoglio,person
+Algardi,Algardi,person
+Scipione Borghese,Scipione Borghese,person
+Paolo Maccarani,Paolo Maccarani,person
+Martino Longhi the Younger,Martino Longhi the Younger,person
+Palazzo Barberini,Palazzo Barberini,location
+Bentivoglio Palace,Bentivoglio Palace,location
+Church of SS. Vincenzo ed Anastasio,Church of SS. Vincenzo ed Anastasio,location
+Piazza di Trevi,Piazza di Trevi,location
+Pamfili Court,Pamfili Court,organization
+Barberini Court,Barberini Court,organization
+Carità Romana,Carità Romana,content
+St Peter,St Peter,content
+Girl with a Basket of Fruit,Girl with a Basket of Fruit,content
+Venus Mourning over the Death of Adonis,Venus Mourning over the Death of Adonis,content
+Landscape with the Flight into Egypt,Landscape with the Flight into Egypt,content
+Aurora,Aurora,content
+French Taste,French Taste,concept
+Ariadne Being Woken by Love,Ariadne Being Woken by Love,content
+Narcissus,Narcissus,content
+Romulus and Remus,Romulus and Remus,content
+Jupiter Sending Down His Thunderbolts on the Gods,Jupiter Sending Down His Thunderbolts on the Gods,content
+M. Parasson,M. Parasson,person
+Dresden,Dresden,location
+Fronde,Fronde,event
+Jesuit Seminary,Jesuit Seminary,location
+Parliament,Parliament,organization
+Charles I's Picture Gallery,Charles I's Picture Gallery,artifact
+Everard Jabach,Everard Jabach,person
+Sacchi,Sacchi,person
+Landscape with Apollo,Landscape with Apollo,content
+Louis Phélipeaux de la Vrillière,Louis Phélipeaux de la Vrillière,person
+Lante Family,Lante Family,organization
+Mazarin's Collection,Mazarin's Collection,artifact
+Old Masters,Old Masters,concept
+Gallery of Statues and Tableaux,Gallery of Statues and Tableaux,artifact
+Mazarin's Library,Mazarin's Library,artifact
+Mazarin's Collections,Mazarin's Collections,artifact
+Execution of Charles I,Execution of Charles I,event
+Inventory of Mazarin's Collection,Inventory of Mazarin's Collection,data
+Italian Artists,Italian Artists,organization
+Mazarin's Enemies,Mazarin's Enemies,organization
+François Mansart,François Mansart,person
+Alessandro Turchi,Alessandro Turchi,person
+Guercino,Guercino,person
+Bologna,Bologna,location
+Venice,Venice,location
+Giovanni Andrea Podesta,Giovanni Andrea Podesta,person
+Livy,Livy,person
+Camillus,Camillus,person
+M. de Bordeaux,M. de Bordeaux,person
+La Vrillière's Palace,La Vrillière's Palace,location
+Palais Mazarin,Palais Mazarin,location
+The Rape of Helen,The Rape of Helen,content
+Scene from the Life of Cato,Scene from the Life of Cato,content
+Camillus Handing the Schoolmaster of the Falerii to His Pupils,Camillus Handing the Schoolmaster of the Falerii to His Pupils,content
+The War Between the Romans and the Sabines,The War Between the Romans and the Sabines,content
+Coriolanus and His Mother,Coriolanus and His Mother,content
+Caesar Restoring Cleopatra to Her Usurped Throne,Caesar Restoring Cleopatra to Her Usurped Throne,content
+The Sibyl Announcing the Birth of Christ to Augustus,The Sibyl Announcing the Birth of Christ to Augustus,content
+Finding of Romulus and Remus,Finding of Romulus and Remus,content
+The Death of Cleopatra,The Death of Cleopatra,content
+Augustus Closing the Temple of Janus,Augustus Closing the Temple of Janus,content
+Jupiter and Antiope,Jupiter and Antiope,content
+Venus of the Pardo,Venus of the Pardo,content
+The Children of Charles I,The Children of Charles I,content
+The Cardinal in His Gallery,The Cardinal in His Gallery,content
+Nanteuil,Nanteuil,person
+Falerium,Falerium,location
+Marseilles,Marseilles,location
+Sale of Charles I's Pictures,Sale of Charles I's Pictures,event
+Cagnacci,Cagnacci,person
+Burnacini,Burnacini,person
+Corneille,Corneille,person
+Cagnacci's Death of Cleopatra,Cagnacci's Death of Cleopatra,content
+The Elysian Fields,The Elysian Fields,content
+La Monarchia Latina Trionfante,La Monarchia Latina Trionfante,content
+Queen Mother,Queen Mother,person
+Gaspare Vigarani,Gaspare Vigarani,person
+Tuileries,Tuileries,location
+Scipio Tapestry,Scipio Tapestry,artifact
+Maréchal de Saint-André,Maréchal de Saint-André,person
+Jules Romain,Jules Romain,person
+Cortège,Cortège,content
+Déluge,Déluge,content
+Antoine Carrache,Antoine Carrache,person
+Theatine Order,Theatine Order,organization
+Seine,Seine,location
+St Anne-la-Royale,St Anne-la-Royale,location
+Guarino Guarini,Guarino Guarini,person
+Borromini,Borromini,person
+S. Carlo alle Quattro Fontane,S. Carlo alle Quattro Fontane,location
+Italian Brocades,Italian Brocades,artifact
+Theatines,Theatines,organization
+Guarini's Church in Paris,Guarini's Church in Paris,location
+S. Carlo Alle Quattro Fontane,S. Carlo Alle Quattro Fontane,location
+Grand Siècle,Grand Siècle,concept
+Fouquet,Fouquet,person
+Colbert,Colbert,person
+Baldassare Franceschini,Baldassare Franceschini,person
+Fame Carrying the Name of the King to the Temple of Immortality,Fame Carrying the Name of the King to the Temple of Immortality,content
+Ciro Ferri,Ciro Ferri,person
+Pier Francesco Mola,Pier Francesco Mola,person
+Le Vau,Le Vau,person
+Carlo Rainaldi,Carlo Rainaldi,person
+Candiani,Candiani,person
+Versailles,Versailles,location
+Papal Nunzio,Papal Nunzio,person
+Italian Baroque Architecture,Italian Baroque Architecture,concept
+Battle (by Salvator Rosa),Battle (by Salvator Rosa),content
+Canini,Canini,person
+Cardinal Chigi,Cardinal Chigi,person
+French Monarchy,French Monarchy,organization
+Papacy,Papacy,organization
+Vatican,Vatican,location
+French Academy in Rome,French Academy in Rome,organization
+Francesco Borzone,Francesco Borzone,person
+Domenico Guidi,Domenico Guidi,person
+Le Brun,Le Brun,person
+Carlo Cignani,Carlo Cignani,person
+Girardon,Girardon,person
+Marcus Curtius,Marcus Curtius,artifact
+Marble Bust of the King,Marble Bust of the King,artifact
+Bernini's Equestrian Statue,Bernini's Equestrian Statue,artifact
+Statue of Constantine,Statue of Constantine,artifact
+Apollo and Daphne,Apollo and Daphne,artifact
+Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,Fame Inscribing the Glories of Louis XIV on the Shoulders of Time,artifact
+Absolutism,Absolutism,concept
+Gallican Principles,Gallican Principles,concept
+State Religion,State Religion,concept
+Ultramontane Claims,Ultramontane Claims,concept
+Bellori,Bellori,person
+Le Vite de Pitt,Le Vite de Pitt,content
+French Artists,French Artists,organization
+Constantine,Constantine,person
+Pope,Pope,person
+Le Vite De' Pittori Moderni,Le Vite De' Pittori Moderni,content
+Felsina Pittrice,Felsina Pittrice,content
+Benedetto Gennari,Benedetto Gennari,person
+Luigi Quaini,Luigi Quaini,person
+Donato Creti,Donato Creti,person
+Mattia Preti,Mattia Preti,person
+Malta,Malta,location
+Royal Palace Of The Alcazar,Royal Palace Of The Alcazar,location
+Pietro Da Cortona,Pietro Da Cortona,person
+Oratorians,Oratorians,organization
+Modena,Modena,location
+Angelo Michele Colonna,Angelo Michele Colonna,person
+Agostino Mitelli,Agostino Mitelli,person
+Don Gasparo De Haro Y Guzman,Don Gasparo De Haro Y Guzman,person
+Carlo De Rossi,Carlo De Rossi,person
+Cardinal Camillo Massimi,Cardinal Camillo Massimi,person
+Donna Olimpia,Donna Olimpia,person
+Toilet Of Venus,Toilet Of Venus,artifact
+French Academy In Rome,French Academy In Rome,organization
+Luca Giordano,Luca Giordano,person
+Malvasia,Malvasia,person
+Italian Painters,Italian Painters,organization
+Director Of The French Academy In Rome,Director Of The French Academy In Rome,person
+Bolognese Artists,Bolognese Artists,organization
+Del Carpio,Del Carpio,person
+Domenico Bernini,Domenico Bernini,person
+Bernini's Self-Portrait Drawing,Bernini's Self-Portrait Drawing,artifact
+Fountain of the Four Rivers,Fountain of the Four Rivers,artifact
+Piazza Navona,Piazza Navona,location
+Equestrian Statue of Louis XIV,Equestrian Statue of Louis XIV,artifact
+Niccolo Berrettoni,Niccolo Berrettoni,person
+Giuseppe Ghezzi,Giuseppe Ghezzi,person
+Accademia di S. Luca,Accademia di S. Luca,organization
+Paolo de Matteis,Paolo de Matteis,person
+St Peter's,St Peter's,location
+Giuseppe Pinacci,Giuseppe Pinacci,person
+Massimi,Massimi,person
+Society of Antiquaries,Society of Antiquaries,organization
+Album of Del Carpio's Antiques,Album of Del Carpio's Antiques,content
+Enriqueta Harris,Enriqueta Harris,person
+Corrupt Administration,Corrupt Administration,concept
+Colonna,Colonna,person
+Mitelli,Mitelli,person
+Archivo Español,Archivo Español,content
+Ghelli,Ghelli,content
+Maclaren,Maclaren,content
+Avviso,Avviso,content
+Roma,Roma,content
+Pacichelli,Pacichelli,content
+Pascoli,Pascoli,person
+De Dominici,De Dominici,content
+Bottari,Bottari,content
+Orlandi,Orlandi,content
+Saxl,Saxl,content
+Duc d'Estrées,Duc d'Estrées,person
+Montaiglon,Montaiglon,content
+El Escorial,El Escorial,location
+Warburg Institute,Warburg Institute,organization
+Real Academia De Bellas Artes De San Fernando,Real Academia De Bellas Artes De San Fernando,organization
+Duque De Berwick Y De Alba,Duque De Berwick Y De Alba,person
+Discursos,Discursos,content
+Del Carpio's Descendants,Del Carpio's Descendants,other
+MS. El Escorial &-IV-25,MS. El Escorial &-IV-25,content
+Giacinto Calandrucci,Giacinto Calandrucci,person
+Alcazar,Alcazar,location
+Corrado Giaquinto,Corrado Giaquinto,person
+Tiepolo,Tiepolo,person
+Goya,Goya,person
+Holy Roman Empire,Holy Roman Empire,location
+Hapsburg Empire,Hapsburg Empire,organization
+Prague,Prague,location
+Gustavus Adolphus,Gustavus Adolphus,person
+Christina,Christina,person
+Archduke Leopold Wilhelm,Archduke Leopold Wilhelm,person
+Netherlands,Netherlands,location
+Pietro Della Vecchia,Pietro Della Vecchia,person
+Pietro Liberi,Pietro Liberi,person
+Emperor Leopold I,Emperor Leopold I,person
+Lodovico Ottavio Burnacini,Lodovico Ottavio Burnacini,person
+Swedish Troops,Swedish Troops,organization
+Turks,Turks,organization
+King Of Spain,King Of Spain,person
+Marcantonio Franceschini,Marcantonio Franceschini,person
+Zanotti,Zanotti,person
+Griseri,Griseri,person
+Longhi,Longhi,person
+Witt Dynasty,Witt Dynasty,organization
+Venetian Art,Venetian Art,concept
+Neapolitan Manner,Neapolitan Manner,concept
+New Civilisation,New Civilisation,concept
+Stage Sets,Stage Sets,artifact
+Royal Palace,Royal Palace,location
+Venetian Painters,Venetian Painters,organization
+Count Palatine,Count Palatine,concept
+Leopold,Leopold,person
+Ferdinand Maria,Ferdinand Maria,person
+Adelaide Enrichetta of Savoy,Adelaide Enrichetta of Savoy,person
+Agostino Barelli,Agostino Barelli,person
+Enrico Zuccalli,Enrico Zuccalli,person
+Max Emmanuel,Max Emmanuel,person
+Antonio Triva,Antonio Triva,person
+Pietro Bellotti,Pietro Bellotti,person
+Johann Georg III of Saxony,Johann Georg III of Saxony,person
+Stefano Cadani,Stefano Cadani,person
+Arrighini,Arrighini,person
+Georg Wilhelm,Georg Wilhelm,person
+Antonio Balestra,Antonio Balestra,person
+Gregorio Lazzarini,Gregorio Lazzarini,person
+Benedetto Luti,Benedetto Luti,person
+Francesco Trevisani,Francesco Trevisani,person
+Francesco Solimena,Francesco Solimena,person
+Wittelsbachs,Wittelsbachs,organization
+Munich,Munich,location
+Peace of Westphalia,Peace of Westphalia,event
+S. Andrea della Valle,S. Andrea della Valle,location
+Nymphenburg,Nymphenburg,location
+Schleissheim,Schleissheim,location
+Liechtenstein Family,Liechtenstein Family,organization
+Schönborn Family,Schönborn Family,organization
+Pommersfelden,Pommersfelden,location
+Carlone Family,Carlone Family,organization
+Renaissance,Renaissance,concept
+German Principalities,German Principalities,organization
+Franconia,Franconia,location
+Celle,Celle,location
+Saxony,Saxony,location
+Vaduz,Vaduz,location
+Alps,Alps,location
+Hapsburg Dominions,Hapsburg Dominions,location
+Protestant Defeats,Protestant Defeats,event
+Savoy,Savoy,organization
+Catholics,Catholics,organization
+Baccinelli,Baccinelli,person
+Piola,Piola,person
+Carlo Loth,Carlo Loth,person
+Fumiani,Fumiani,person
+Peter Strudel,Peter Strudel,person
+Prince Of Liechtenstein,Prince Of Liechtenstein,person
+Lothar Franz Von Schonborn,Lothar Franz Von Schonborn,person
+Guido Cagnacci,Guido Cagnacci,person
+Antonio Verrio,Antonio Verrio,person
+Charles Ii,Charles Ii,person
+Lord Arlington,Lord Arlington,person
+Romagna,Romagna,location
+Austria,Austria,location
+Lecce,Lecce,location
+Windsor,Windsor,location
+Female Nude,Female Nude,concept
+Baroque Decoration,Baroque Decoration,concept
+Eroticism,Eroticism,concept
+Sea Triumph,Sea Triumph,content
+Cleopatras And Lucrezias,Cleopatras And Lucrezias,content
+Windsor Frescoes,Windsor Frescoes,content
+Bathsheba,Bathsheba,content
+Susanna,Susanna,content
+Vanità,Vanità,content
+Lot And His Daughters,Lot And His Daughters,content
+Christ Driving The Jews From The Temple,Christ Driving The Jews From The Temple,content
+Tarquin And Lucretia,Tarquin And Lucretia,content
+Joseph,Joseph,content
+Susanna And Potiphar,Susanna And Potiphar,content
+Later Stuart Absolutism,Later Stuart Absolutism,concept
+Verrio,Verrio,person
+James II,James II,person
+Christopher Wren,Christopher Wren,person
+Grinling Gibbons,Grinling Gibbons,person
+Whitehall,Whitehall,location
+Hampton Court,Hampton Court,location
+Julian the Apostate,Julian the Apostate,person
+William III,William III,person
+1st Earl of Shaftesbury,1st Earl of Shaftesbury,person
+3rd Earl of Shaftesbury,3rd Earl of Shaftesbury,person
+Queen Anne,Queen Anne,person
+Niccolò Cassana,Niccolò Cassana,person
+Thomas Killigrew,Thomas Killigrew,person
+John Finch,John Finch,person
+Carlo Dolci,Carlo Dolci,person
+Sir Thomas Isham,Sir Thomas Isham,person
+Buno Talbot,Buno Talbot,person
+5th Lord Exeter,5th Lord Exeter,person
+Lorenzo Pasinelli,Lorenzo Pasinelli,person
+Ludovico Gimignani,Ludovico Gimignani,person
+Giacinto Brandi,Giacinto Brandi,person
+Filippo Lauri,Filippo Lauri,person
+Palazzo Riccardi,Palazzo Riccardi,location
+Catholicism,Catholicism,concept
+Protestant Virtues,Protestant Virtues,concept
+James Altham,James Altham,person
+Sir Thomas Baines,Sir Thomas Baines,person
+Northamptonshire,Northamptonshire,location
+Elizabeth Felton,Elizabeth Felton,person
+Lord Exeter,Lord Exeter,person
+Liberi,Liberi,person
+Assereto,Assereto,person
+Valerio Castelli,Valerio Castelli,person
+Brandi,Brandi,person
+Gaulli,Gaulli,person
+Calandrucci,Calandrucci,person
+Pierre Monnot,Pierre Monnot,person
+Burghley,Burghley,location
+3Rd Earl Of Shaftesbury,3Rd Earl Of Shaftesbury,person
+John Closterman,John Closterman,person
+Paolo De Matteis,Paolo De Matteis,person
+John Locke,John Locke,person
+Cambridge Platonists,Cambridge Platonists,organization
+Holland,Holland,location
+Hercules At The Crossroads Between Vice And Virtue,Hercules At The Crossroads Between Vice And Virtue,content
+Virtues,Virtues,concept
+English Patronage Of The Arts,English Patronage Of The Arts,concept
+Contemporary Italian Painting,Contemporary Italian Painting,concept
+Killigrew,Killigrew,person
+Prudence And Justice,Prudence And Justice,content
+Plato,Plato,person
+Xenophon,Xenophon,person
+Whig,Whig,concept
+Baldinucci,Baldinucci,person
+Vertue,Vertue,person
+Ratti,Ratti,person
+Fitzwilliam Museum,Fitzwilliam Museum,organization
+Italian Art And Britain,Italian Art And Britain,content
+Queen'S Painter,Queen'S Painter,concept
+English Milordi,English Milordi,concept
+Shaftesbury,Shaftesbury,person
+Victor Amadeus Of Savoy,Victor Amadeus Of Savoy,person
+Domenico Parodi,Domenico Parodi,person
+Maréchal De Noailles,Maréchal De Noailles,person
+Gregorio De Ferrari,Gregorio De Ferrari,person
+Duc D'Estrées,Duc D'Estrées,person
+Philip V,Philip V,person
+Admiral Pekemburgh,Admiral Pekemburgh,person
+Admiral Binchs,Admiral Binchs,person
+King Of Poland,King Of Poland,person
+English Art Patrons,English Art Patrons,organization
+Holy League,Holy League,organization
+Austrians,Austrians,organization
+Lombardy,Lombardy,location
+War Of The Spanish Succession,War Of The Spanish Succession,event
+Treaties Of Utrecht And Rastatt,Treaties Of Utrecht And Rastatt,event
+Art Patronage,Art Patronage,concept
+History Pictures,History Pictures,concept
+Portraiture,Portraiture,concept
+Landscape,Landscape,concept
+Role Of Art In Civilising Society,Role Of Art In Civilising Society,concept
+Roman Art,Roman Art,concept
+Italianising Of Europe,Italianising Of Europe,concept
+Stockholm,Stockholm,location
+Crespi,Crespi,person
+Francéschini,Francéschini,person
+Solimena,Solimena,person
+Lazzarini,Lazzarini,person
+Sebastiano Ricci,Sebastiano Ricci,person
+Trevisani,Trevisani,person
+Provincial Art Centres,Provincial Art Centres,concept
+European Favourites,European Favourites,concept
+Picture Commissioned From Paolo De Matteis,Picture Commissioned From Paolo De Matteis,content
+Shaftesbury's Informal Writings,Shaftesbury's Informal Writings,content
+Prince Eugene of Savoy,Prince Eugene of Savoy,person
+Count Daun,Count Daun,person
+Count Harrach,Count Harrach,person
+Giacomo del Po,Giacomo del Po,person
+Marcantonio Chiarini,Marcantonio Chiarini,person
+Admiral Byng,Admiral Byng,person
+Marshal Caprara,Marshal Caprara,person
+Fischer von Erlach,Fischer von Erlach,person
+Lucas von Hildebrandt,Lucas von Hildebrandt,person
+Permoser,Permoser,person
+Louis Dorigny,Louis Dorigny,person
+Gaetano Fanti,Gaetano Fanti,person
+Carlo Carlone,Carlo Carlone,person
+Lorenzo Mattielli,Lorenzo Mattielli,person
+Domenico Antonio Parodi,Domenico Antonio Parodi,person
+Gaspar Roomer,Gaspar Roomer,person
+Lord Shaftesbury,Lord Shaftesbury,person
+Winter Palace,Winter Palace,location
+Belvederes,Belvederes,location
+Count Daun's Palace in Vienna,Count Daun's Palace in Vienna,location
+Neapolitan Painting,Neapolitan Painting,concept
+Neapolitan Art,Neapolitan Art,concept
+Flemish Primitives,Flemish Primitives,concept
+The Choice of Hercules,The Choice of Hercules,content
+Drunken Silenus,Drunken Silenus,content
+Apotheosis,Apotheosis,artifact
+Capture of Naples,Capture of Naples,event
+Duc dEstrées,Duc dEstrées,person
+Pierre Crozat,Pierre Crozat,person
+Duc dOrléans,Duc dOrléans,person
+3rd Earl of Peterborough,3rd Earl of Peterborough,person
+Dal Sole,Dal Sole,person
+Vittore Ghislandi,Vittore Ghislandi,person
+Bergamo,Bergamo,location
+Imperial Army,Imperial Army,organization
+Prince Eugene,Prince Eugene,person
+Marc'Antonio Chiarini,Marc'Antonio Chiarini,person
+Giacomo Del Po,Giacomo Del Po,person
+Virgil,Virgil,person
+Aeneid,Aeneid,content
+Giacomo Antonio Boni,Giacomo Antonio Boni,person
+Upper and Lower Belvederes,Upper and Lower Belvederes,location
+Domenico Martinelli,Domenico Martinelli,person
+Andrea Pozzo,Andrea Pozzo,person
+Emperor,Emperor,person
+Ferdinando Galli-Bibbiena,Ferdinando Galli-Bibbiena,person
+Victor Amadeus,Victor Amadeus,person
+Filippo Juvarra,Filippo Juvarra,person
+Turin,Turin,location
+Algarotti,Algarotti,person
+Piazzetta,Piazzetta,person
+Pittoni,Pittoni,person
+Accademia,Accademia,organization
+Canaletto,Canaletto,person
+Francesco Guardi,Francesco Guardi,person
+Pietro Longhi,Pietro Longhi,person
+Alessandro Longhi,Alessandro Longhi,person
+War of the Spanish Succession,War of the Spanish Succession,event
+Fontebasso,Fontebasso,person
+Zugno,Zugno,person
+Guaraña,Guaraña,person
+Zuccarelli,Zuccarelli,person
+Zais,Zais,person
+French,French,organization
+Republic,Republic,organization
+Venetians,Venetians,organization
+Filippo Farsetti,Filippo Farsetti,person
+Neo-Classical Movement,Neo-Classical Movement,concept
+Padre Lodoli,Padre Lodoli,person
+Carlo Rezzonico,Carlo Rezzonico,person
+Ventura Furlani,Ventura Furlani,person
+Luigi Pozzi,Luigi Pozzi,person
+Risen Christ,Risen Christ,artifact
+Sansovino,Sansovino,person
+Bacchus,Bacchus,artifact
+Mercury,Mercury,artifact
+Neptune,Neptune,artifact
+Farsetti Collection,Farsetti Collection,artifact
+Farsetti Family Palace,Farsetti Family Palace,location
+Villa Farsetti,Villa Farsetti,location
+S. Maria Di Sala,S. Maria Di Sala,location
+Temple Of The Dea Concordia,Temple Of The Dea Concordia,location
+Doric Columns,Doric Columns,artifact
+Enlightenment,Enlightenment,concept
+Zanetti,Zanetti,person
+Mariette,Mariette,person
+Temanza,Temanza,person
+Schulenburg Collection,Schulenburg Collection,artifact
+Smith,Smith,person
+George III,George III,person
+Sagredo Pictures,Sagredo Pictures,artifact
+Bonomo,Bonomo,person
+Venetian Painting,Venetian Painting,concept
+Santa Maria Sopra Minerva,Santa Maria Sopra Minerva,location
+Rialto,Rialto,location
+Padua,Padua,location
+Smith's Gallery,Smith's Gallery,artifact
+Algarotti's Pictures,Algarotti's Pictures,artifact
+Zanetti's Pictures,Zanetti's Pictures,artifact
+Pope Clement XIII,Pope Clement XIII,person
+Tommaso Giuseppe,Tommaso Giuseppe,person
+P. A. Paravia,P. A. Paravia,person
+Farsetti Gallery,Farsetti Gallery,location
+Giovanni Sforza,Giovanni Sforza,person
+Andrea Memmo,Andrea Memmo,person
+Lodoli,Lodoli,person
+Veneto,Veneto,location
+Academy,Academy,organization
+Palazzo Farsetti,Palazzo Farsetti,location
+Antonio Canova,Antonio Canova,person
+Daniele Farsetti,Daniele Farsetti,person
+S. Rocco,S. Rocco,location
+Anton Francesco,Anton Francesco,person
+Inquisitors,Inquisitors,organization
+Classic Revival,Classic Revival,concept
+Venetian Sculpture,Venetian Sculpture,concept
+Farsetti's Villa,Farsetti's Villa,location
+Farsetti Family,Farsetti Family,organization
+Family History by Tommaso Giuseppe,Family History by Tommaso Giuseppe,content
+Giovanni Sforza's 1911 Article,Giovanni Sforza's 1911 Article,content
+Andrea Memmo's 1786 Work,Andrea Memmo's 1786 Work,content
+1829 Pamphlet,1829 Pamphlet,content
+Farsetti's Copies,Farsetti's Copies,artifact
+Raphael's Loggie,Raphael's Loggie,artifact
+Canova's First Works,Canova's First Works,artifact
+Books and Manuscripts,Books and Manuscripts,content
+P. Boscovich,P. Boscovich,person
+Vallisnieri,Vallisnieri,person
+Lodovico Gabrieli,Lodovico Gabrieli,person
+"Archivio Di Stato, Venice - Sezione Notarile","Archivio Di Stato, Venice - Sezione Notarile",organization
+Casts From The Antique,Casts From The Antique,artifact
+Pastels,Pastels,artifact
+Local Peasants,Local Peasants,other
+Venetian Scholars,Venetian Scholars,other
+Students,Students,other
+Contemporary Artists,Contemporary Artists,other
+De Tipaldo,De Tipaldo,person
+Mazzotti,Mazzotti,person
+Malamani,Malamani,person
+Haskell And Levey,Haskell And Levey,person
+Farsetti,Farsetti,person
+Cultural Revival,Cultural Revival,concept
+Carlo Lodoli,Carlo Lodoli,person
+Consul Smith,Consul Smith,person
+Giustiniana Wynne,Giustiniana Wynne,person
+Casanova,Casanova,person
+Doge,Doge,concept
+Venetian Nobility,Venetian Nobility,organization
+Agricultural Fair,Agricultural Fair,event
+Paduan Municipal Authorities,Paduan Municipal Authorities,organization
+Pra Della Valle,Pra Della Valle,location
+S. Giustina,S. Giustina,location
+Canal Of Pra Della Valle,Canal Of Pra Della Valle,artifact
+Island Of Pra Della Valle,Island Of Pra Della Valle,artifact
+Abate Cerate,Abate Cerate,person
+Colosseum,Colosseum,location
+Padua University,Padua University,organization
+Statues Of Pra Della Valle,Statues Of Pra Della Valle,artifact
+Vicenza,Vicenza,location
+French Culture,French Culture,concept
+Political Reform,Political Reform,concept
+Papal Schemes,Papal Schemes,concept
+Commerce,Commerce,concept
+Public Service,Public Service,concept
+Civic Virtue,Civic Virtue,concept
+Porticos,Porticos,artifact
+Pilgrimage Churches,Pilgrimage Churches,location
+Shrines,Shrines,artifact
+Venetian Enlightenment,Venetian Enlightenment,concept
+Memmo,Memmo,person
+Prà Della Valle,Prà Della Valle,location
+Committee,Committee,organization
+Latin,Latin,concept
+Pedestals,Pedestals,artifact
+Francesco Andreosi,Francesco Andreosi,person
+Antenor,Antenor,person
+Duke of Gloucester,Duke of Gloucester,person
+"Azzo, Marchese d'Este","Azzo, Marchese d'Este",person
+House of Brunswick,House of Brunswick,organization
+City of Padua,City of Padua,organization
+Memmo's Ancestor,Memmo's Ancestor,person
+Constantinople,Constantinople,location
+Giuseppe Subleyras,Giuseppe Subleyras,person
+Petrarch,Petrarch,person
+Galileo,Galileo,person
+King of Poland,King of Poland,person
+King of Sweden,King of Sweden,person
+Francesco Piranesi,Francesco Piranesi,person
+Don Vincenzo Radicchio,Don Vincenzo Radicchio,person
+Elementi Dell'Architettura Lodoliana,Elementi Dell'Architettura Lodoliana,content
+Procuratore Di San Marco,Procuratore Di San Marco,concept
+Apologhi,Apologhi,content
+Venetian Society,Venetian Society,organization
+Amphitheatre,Amphitheatre,artifact
+Dux,Dux,location
+John Strange,John Strange,person
+G. M. Sasso,G. M. Sasso,person
+Mingardi,Mingardi,person
+Count at Dux,Count at Dux,person
+British Museum,British Museum,organization
+Egerton MSS. 1969,Egerton MSS. 1969,content
+Zecchini,Zecchini,concept
+New Athens,New Athens,concept
+Podestà,Podestà,concept
+Prà della Valle,Prà della Valle,location
+Count of Waldstein,Count of Waldstein,person
+Giovanni Dubravio Skala,Giovanni Dubravio Skala,person
+Pilsen,Pilsen,location
+League of Cambrai,League of Cambrai,event
+Giovanni Adalbertho Veith,Giovanni Adalbertho Veith,person
+Canova,Canova,person
+Marchese Poleni,Marchese Poleni,person
+Paris,Paris,location
+Leonardo Venier,Leonardo Venier,person
+Antonio Cappello,Antonio Cappello,person
+Giovanni Ferrari,Giovanni Ferrari,person
+Rococo Sculpture,Rococo Sculpture,concept
+Neo-Classicism,Neo-Classicism,concept
+Pietro Zaguri,Pietro Zaguri,person
+Angelo Querini,Angelo Querini,person
+Memmo Family Palace,Memmo Family Palace,location
+Scholar-Gentleman,Scholar-Gentleman,concept
+Municipal Authorities,Municipal Authorities,organization
+Elementi,Elementi,content
+Apologhi Immaginati,Apologhi Immaginati,content
+Sistema Lodoliano,Sistema Lodoliano,concept
+Andrea Memmo's Brothers,Andrea Memmo's Brothers,other
+Molmenti,Molmenti,person
+Torcellan,Torcellan,person
+Della Valle,Della Valle,person
+Bassano,Bassano,location
+Remondini,Remondini,organization
+Zana,Zana,organization
+Procurator Of San Marco,Procurator Of San Marco,concept
+Querini,Querini,person
+Alticchiero,Alticchiero,location
+Voltaire,Voltaire,person
+State Inquisition,State Inquisition,organization
+Marco Foscarini,Marco Foscarini,person
+Constitutional Crisis Of 1761,Constitutional Crisis Of 1761,event
+Beccaria,Beccaria,person
+Dei Delitti E Dette Pene,Dei Delitti E Dette Pene,content
+Switzerland,Switzerland,location
+Medal,Medal,artifact
+Girolamo Festari,Girolamo Festari,person
+Count Rosenberg,Count Rosenberg,person
+Rousseau,Rousseau,person
+Houdon,Houdon,person
+Tahiti,Tahiti,location
+Brenta,Brenta,location
+Mengs,Mengs,person
+Holy Family Drawing,Holy Family Drawing,artifact
+Lucretius,Lucretius,person
+"Archivio Di Stato, Venice","Archivio Di Stato, Venice",organization
+Sasso,Sasso,person
+Viero,Viero,person
+Cardinal De Bernis,Cardinal De Bernis,person
+Marquis De Prié,Marquis De Prié,person
+Conservatives,Conservatives,organization
+Memmo's Collection,Memmo's Collection,other
+Prints,Prints,artifact
+"Voyages En Different Pays De L'Europe En 1774, 1775, Et 1776","Voyages En Different Pays De L'Europe En 1774, 1775, Et 1776",content
+Alticchiero (Book),Alticchiero (Book),content
+The Hague,The Hague,location
+Philosophy,Philosophy,concept
+Superstition,Superstition,concept
+Giustiniana Wynne-Rosenberg,Giustiniana Wynne-Rosenberg,person
+Querini's Villa At Alticchiero,Querini's Villa At Alticchiero,location
+Le Comte de Rosenberg,Le Comte de Rosenberg,person
+Marquis de Prié,Marquis de Prié,person
+Bruno Brunelh,Bruno Brunelh,person
+Heraclitus,Heraclitus,person
+Democritus,Democritus,person
+Casa Soster,Casa Soster,location
+Piranesi,Piranesi,person
+Picart,Picart,person
+Bacon,Bacon,person
+Daphnis And Chloe,Daphnis And Chloe,content
+Régent Philippe dOrléans,Régent Philippe dOrléans,person
+Audran,Audran,person
+Young,Young,person
+Night Thoughts,Night Thoughts,content
+Young's Wood,Young's Wood,location
+Altar Of Friendship,Altar Of Friendship,artifact
+Epicurus,Epicurus,person
+Phocion,Phocion,person
+Girolamo Ascanio Giustiniani,Girolamo Ascanio Giustiniani,person
+Cabane De La Folie,Cabane De La Folie,artifact
+Montaigne,Montaigne,person
+Huber,Huber,person
+"Altar Dedicated To Ignorance, Envy And Calumny","Altar Dedicated To Ignorance, Envy And Calumny",artifact
+Apelles,Apelles,person
+Pliny,Pliny,person
+Grand Duke Of Tuscany,Grand Duke Of Tuscany,person
+Sphinx,Sphinx,creature
+Monument To Grand Duke Of Tuscany,Monument To Grand Duke Of Tuscany,artifact
+Mémoires Et Lettres,Mémoires Et Lettres,content
+Levi,Levi,person
+G. A. Moschini,G. A. Moschini,person
+Angelo Querini's Downfall In 1761,Angelo Querini's Downfall In 1761,event
+Venetian Populace,Venetian Populace,organization
+Old Mad Woman Of Venice,Old Mad Woman Of Venice,person
+Tranquillity And Country Life,Tranquillity And Country Life,concept
+Fortune,Fortune,concept
+Mme Rosenberg,Mme Rosenberg,person
+Querini's Garden,Querini's Garden,location
+Winckelmann,Winckelmann,person
+Ancient Etruscan Phallic Symbols,Ancient Etruscan Phallic Symbols,artifact
+Egyptian Figures,Egyptian Figures,artifact
+Dominique De Non,Dominique De Non,person
+Napoleon,Napoleon,person
+Rembrandt Prints,Rembrandt Prints,content
+Francesco Novelli,Francesco Novelli,person
+Ferney,Ferney,location
+Abbé de Saint-Non,Abbé de Saint-Non,person
+Voyage Pittoresque de la Grèce et de la Sicile,Voyage Pittoresque de la Grèce et de la Sicile,content
+Paolo Renier,Paolo Renier,person
+Scipione Maffei,Scipione Maffei,person
+Temple of Pallas,Temple of Pallas,location
+Altar of Furies,Altar of Furies,location
+Isidoro Bianchi,Isidoro Bianchi,person
+Francesco Milizia,Francesco Milizia,person
+Jacopo Morelli,Jacopo Morelli,person
+Hercules by Algardi,Hercules by Algardi,artifact
+Bust of Paolo Renier,Bust of Paolo Renier,artifact
+Museo Civico at Padua,Museo Civico at Padua,organization
+Mme Rosenberg's Book,Mme Rosenberg's Book,content
+Allegory,Allegory,concept
+Paganism,Paganism,concept
+Portrait of Querini,Portrait of Querini,artifact
+Portrait of Mme Rosenberg,Portrait of Mme Rosenberg,artifact
+Portrait of Voltaire,Portrait of Voltaire,artifact
+Zanetti's Prints,Zanetti's Prints,artifact
+Querini's Circle,Querini's Circle,organization
+Literary Inspiration of Querini's Collecting,Literary Inspiration of Querini's Collecting,concept
+Querini's Retirement from Contemporary Politics,Querini's Retirement from Contemporary Politics,concept
+Ideal World of the Past,Ideal World of the Past,concept
+Antique Sculpture,Antique Sculpture,concept
+Antiquarians and Neo-Classicists,Antiquarians and Neo-Classicists,organization
+Campaign to Become Doge in 1779,Campaign to Become Doge in 1779,event
+Hercules,Hercules,artifact
+Death of Querini in 1796,Death of Querini in 1796,event
+Louis XIV,Louis XIV,person
+England,England,location
+Carlo Maratta,Carlo Maratta,person
+Bernini,Bernini,person
+Diana And Endymion,Diana And Endymion,UNKNOWN
+S. Giovanni In Laterano,S. Giovanni In Laterano,UNKNOWN
+Harris,Harris,UNKNOWN

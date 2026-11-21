@@ -1,0 +1,2 @@
+{"system": "B2", "run_id": "r1-20261121", "stage": "index-embed", "tokens_in": 13, "tokens_out": 0, "calls": 1, "usd": 0.0, "seconds": 626.292, "note": "framework-metrics-jsonl; tolerated: community-reports failure (1253 errors attributed)"}
+{"system": "B2", "run_id": "r1-20261121", "stage": "index-llm", "tokens_in": 444807, "tokens_out": 1610116, "calls": 459, "usd": 13.770542, "seconds": 0.0, "note": "framework-metrics-jsonl"}

@@ -115,15 +115,19 @@ seed 20261030 生成入库，0b 直接使用；如需重建：
   `retrieval --mode book --inputs 02-sources/02-Markdown --out .work/index/book.npz`
 - **KB 事实索引**：知识表（exp-v1.0 快照）的向量索引，供"查知识库"条件
   （C3/C4）：`retrieval --mode kb --inputs <快照 tables> --out .work/index/kb.npz`
-- **B2/B3 全章索引**：`b2_graphrag --chapter 7/15`、`b3_lightrag --chapter
-  7/15`——两个框架的图索引同时充当 E1 基线产物与 E3 检索条件（C5/C6），
+- **B2/B3 全章索引**：两章合一一次索引（口径见 §4；2026-11-19 起 B3 已按
+  `run()` 传两章拼接文本执行，CLI `--chapter` 仅冒烟用）——两个框架的图索引
+  同时充当 E1 基线产物与 E3 检索条件（C5/C6），
   两处复用；复用工作目录时保留 LLM 缓存省成本；成本三口径分列，LightRAG
   按其 usage.json 单列。
 
 ## 4 六系统构建运行（E1 方法对照）
 
 - B0 / B1（两条脚本基线）各 3 轮：`--run-id r1-<date>` … `r3-<date>`
-  （轮次递增，供稳定性统计）；
+  （轮次递增，供稳定性统计）。**两章口径（2026-11-19 用户裁决，B0–B3 同守）**：
+  每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" +
+  load_chapter_text(15)` 拼接文本；CLI `--chapter` 单章调用会整目录覆写
+  同 run_id 产物，只用于冒烟/排查；
 - S 系代理运行按 `protocols/agent-runs.md`（含「沙箱执行环境」节）：先
   `python -m experiments.runners.prepare_srun` 生成沙箱（每轮一个，重跑生成新
   run_id 的沙箱），代理会话 cwd = 沙箱运行目录、读取权限仅限该目录；S-Full ×3、

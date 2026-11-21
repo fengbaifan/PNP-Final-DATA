@@ -1,0 +1,87 @@
+relation_id,qual_key,qual_value
+rel-0001,time,1669
+rel-0002,time,1671
+rel-0005,role,painter
+rel-0012,time,1631
+rel-0013,scope,Salamanca
+rel-0015,time,1628
+rel-0017,time,1631
+rel-0019,time,about 1636
+rel-0025,time,1609
+rel-0026,time,1611
+rel-0027,time,1621
+rel-0028,time,1623
+rel-0033,time,1635
+rel-0033,role,three bacchanals
+rel-0038,time,1641
+rel-0039,time,1637
+rel-0040,time,1637
+rel-0042,time,1625
+rel-0056,time,1644
+rel-0057,time,1644
+rel-0058,time,1640
+rel-0059,time,1641
+rel-0060,time,1646
+rel-0060,role,gallery painter
+rel-0065,time,1639
+rel-0068,time,1647
+rel-0070,time,1648
+rel-0073,time,1646
+rel-0074,time,1649
+rel-0085,time,1655
+rel-0086,time,1659
+rel-0087,time,1662
+rel-0095,time,1665
+rel-0099,time,1665
+rel-0100,time,1665
+rel-0102,time,1684
+rel-0104,time,1666
+rel-0105,time,until 1679
+rel-0111,time,1649
+rel-0113,scope,Modena
+rel-0114,time,1658
+rel-0115,time,1677
+rel-0125,time,1687
+rel-0126,time,1692
+rel-0131,time,1658
+rel-0132,time,1662
+rel-0134,time,1652
+rel-0136,time,1662
+rel-0138,time,1712
+rel-0142,scope,forty-two paintings
+rel-0143,scope,Pommersfelden
+rel-0144,scope,Pommersfelden
+rel-0145,scope,Pommersfelden
+rel-0146,scope,Pommersfelden
+rel-0147,scope,Pommersfelden
+rel-0148,scope,Pommersfelden
+rel-0149,scope,Pommersfelden
+rel-0150,scope,Pommersfelden
+rel-0152,time,1657
+rel-0154,time,about 1675
+rel-0159,time,1688
+rel-0160,scope,Hampton Court
+rel-0162,time,1665-1670
+rel-0164,scope,Florence
+rel-0165,scope,Florence
+rel-0168,time,1699
+rel-0170,time,1711
+rel-0173,time,1713
+rel-0177,time,1702
+rel-0188,time,five years
+rel-0194,time,1758
+rel-0205,time,1764
+rel-0212,time,1775
+rel-0217,time,1777
+rel-0220,time,1786
+rel-0221,time,1786
+rel-0222,time,1787
+rel-0228,time,1777
+rel-0230,time,1762
+rel-0234,time,early 1790s
+rel-0238,time,1796
+rel-0240,time,1777
+rel-0253,time,1762
+rel-0255,time,1767
+rel-0256,time,1768
+rel-0263,time,1713-1714

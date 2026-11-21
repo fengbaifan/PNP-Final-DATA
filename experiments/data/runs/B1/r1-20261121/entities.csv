@@ -1,0 +1,831 @@
+entity_id,name,type
+salvator-rosa,Salvator Rosa,person
+g-b-ricciardi,G. B. Ricciardi,person
+don-antonio-ruffo,Don Antonio Ruffo,person
+girolamo-forabosco,Girolamo Forabosco,person
+g-m-crespi,G. M. Crespi,person
+prince-of-liechtenstein,Prince of Liechtenstein,person
+fran-ois-i,François I,person
+charles-v,Charles V,person
+philip-ii,Philip II,person
+titian,Titian,person
+michelangelo,Michelangelo,person
+raphael,Raphael,person
+carel-van-mander,Carel van Mander,person
+carracci,Carracci,person
+cardinal-farnese,Cardinal Farnese,person
+michelangelo-da-caravaggio,Michelangelo da Caravaggio,person
+ribera,Ribera,person
+count-of-monterey,Count of Monterey,person
+count-duke-olivarez,Count-Duke Olivarez,person
+velasquez,Velasquez,person
+cardinal-aldobrandini,Cardinal Aldobrandini,person
+domenichino,Domenichino,person
+lanfranco,Lanfranco,person
+giuliano-finelli,Giuliano Finelli,person
+cosimo-fanzago,Cosimo Fanzago,person
+barberini,Barberini,family
+ludovisi,Ludovisi,family
+rome,Rome,place
+italy,Italy,place
+messina,Messina,place
+venice,Venice,place
+vienna,Vienna,place
+milan,Milan,place
+naples,Naples,place
+genoa,Genoa,place
+spain,Spain,place
+germany,Germany,place
+france,France,place
+amsterdam,Amsterdam,place
+salamanca,Salamanca,place
+prado,Prado,place
+jesuit-church,Jesuit church,place
+augustinian-convent-and-church,Augustinian convent and church,place
+cathedral,cathedral,place
+bacchanal,Bacchanal,work
+worship-of-venus,Worship of Venus,work
+gallery,gallery,work
+frescoes,frescoes,work
+altarpieces,altarpieces,work
+portraits,portraits,work
+letter-of-8-june-1669,letter of 8 June 1669,archive
+old-master,Old Master,term
+high-renaissance,High Renaissance,term
+law-of-supply-and-demand,law of supply and demand,term
+patronage,patronage,term
+viceroy,viceroy,term
+augustinian-church,Augustinian church,place
+monterey,Monterey,person
+thirty-years-war,Thirty Years War,event
+philip-iv,Philip IV,person
+rubens,Rubens,person
+guido-reni,Guido Reni,person
+the-abduction-of-helen,The Abduction of Helen,work
+the-death-of-dido,The Death of Dido,work
+guercino,Guercino,person
+bologna,Bologna,place
+madrid,Madrid,place
+buen-retiro,Buen Retiro,place
+jeronymites,Jeronymites,institution
+annibale-carracci,Annibale Carracci,person
+claude,Claude,person
+jan-both,Jan Both,person
+nicolas-poussin,Nicolas Poussin,person
+m-marcel-rothlisberger,M. Marcel Rothlisberger,person
+giovanni-battista-crescenzi,Giovanni Battista Crescenzi,person
+cardinal,cardinal,term
+pope,Pope,term
+venetian-ambassador,Venetian ambassador,person
+henry-iv,Henry IV,person
+paris,Paris,place
+toussaint-du-breuil,Toussaint du Breuil,person
+ambroise-dubois,Ambroise Dubois,person
+marie-de-medici,Marie de Medici,person
+medici,Medici,family
+florence,Florence,place
+gonzaga,Gonzaga,family
+mantua,Mantua,place
+grand-duke-ferdinand,Grand Duke Ferdinand,person
+duke-vincenzo,Duke Vincenzo,person
+louvre,Louvre,place
+gondi,Gondi,family
+orpheus,Orpheus,person
+pietro-francavilla,Pietro Francavilla,person
+francesco-bordoni,Francesco Bordoni,person
+giambologna,Giambologna,person
+pont-neuf,Pont Neuf,place
+pietro-tacca,Pietro Tacca,person
+franz-pourbus-the-younger,Franz Pourbus the Younger,person
+salomon-de-brosse,Salomon de Brosse,person
+due-du-luxembourg,due du Luxembourg,person
+palazzo-pitti,Palazzo Pitti,place
+orazio-gentileschi,Orazio Gentileschi,person
+landscape-painting,landscape painting,
+louis-le-nain,Louis Le Nain,person
+laurent-de-la-hyre,Laurent de la Hyre,person
+philippe-de-champaigne,Philippe de Champaigne,person
+public-felicity-triumphant-over-dangers,Public Felicity triumphant over Dangers,work
+gentileschi,Gentileschi,person
+ferdinando,Ferdinando,person
+duke-of-mantua,Duke of Mantua,person
+vincenzo,Vincenzo,person
+domenico-fetti,Domenico Fetti,person
+apollo-and-the-muses,Apollo and the Muses,work
+giovanni-baglione,Giovanni Baglione,person
+cardinal-richelieu,Cardinal Richelieu,person
+isabella-d-este,Isabella d'Este,person
+perugino,Perugino,person
+mantegna,Mantegna,person
+costa,Costa,person
+correggio,Correggio,person
+simon-vouet,Simon Vouet,person
+bacchanals,Bacchanals,work
+richelieu,Richelieu,place
+giulio-mazzarini,Giulio Mazzarini,person
+mazarin,Mazarin,person
+congress-of-cologne,Congress of Cologne,event
+jean-lemaire,Jean Lemaire,person
+duquesnoy,Duquesnoy,person
+surintendant-des-b-timents,Surintendant des Bâtiments,institution
+paul-fr-art-de-chantelou,Paul-Fréart de Chantelou,person
+pietro-da-cortona,Pietro da Cortona,person
+stefano-della-bella,Stefano della Bella,person
+bernini,Bernini,person
+alessandro-algardi,Alessandro Algardi,person
+fran-ois-duquesnoy,François Duquesnoy,person
+urban-viii,Urban VIII,person
+lord-arundel,Lord Arundel,person
+charles-i,Charles I,person
+gabriel-naud,Gabriel Naudé,person
+van-dyck,Van Dyck,person
+semiramis,Semiramis,work
+bolognese,Bolognese,person
+gabriele-balestrieri,Gabriele Balestrieri,person
+duke-of-modena,Duke of Modena,person
+england,England,place
+livorno,Livorno,place
+inquisition,Inquisition,institution
+counter-reformation,Counter-Reformation,event
+poussin,Poussin,
+a-venturi,A. Venturi,person
+albion,Albion,archive
+charles,Charles,person
+albano,Albano,person
+albani,Albani,person
+grand-duke-of-tuscany,Grand Duke of Tuscany,person
+duke-of-buckingham,Duke of Buckingham,person
+inigo-jones,Inigo Jones,person
+queen-s-house,Queen's house,place
+muses-and-virtues,Muses and Virtues,work
+veronese,Veronese,person
+libreria-in-venice,Libreria in Venice,place
+francesco-fanelli,Francesco Fanelli,person
+francavilla,Francavilla,person
+duke-of-newcastle,Duke of Newcastle,person
+charles-prince-of-wales,"Charles, Prince of Wales",person
+thomas-baker,Thomas Baker,person
+william-petty,William Petty,person
+francesco-fiamego-duquesnoy,Francesco Fiamego Duquesnoy,person
+angelo-caroselli,Angelo Caroselli,person
+cardinal-barberini,Cardinal Barberini,person
+somerset-house,Somerset House,place
+bacchus-and-ariadne,Bacchus and Ariadne,work
+pope-urban-viii,Pope Urban VIII,person
+cardinal-mazarin,Cardinal Mazarin,person
+abruzzi,Abruzzi,place
+jesuits,Jesuits,institution
+colonna,Colonna,family
+girolamo-colonna,Girolamo Colonna,person
+valtellina,Valtellina,place
+giovanni-francesco-sacchetti,Giovanni Francesco Sacchetti,person
+giulio-sacchetti,Giulio Sacchetti,person
+marcello-sacchetti,Marcello Sacchetti,person
+bentivoglio,Bentivoglio,family
+cardinal-antonio-barberini,Cardinal Antonio Barberini,person
+leonora-baroni,Leonora Baroni,person
+s-giovanni-in-laterano,S. Giovanni in Laterano,place
+inspiration-du-po-te,Inspiration du Poète,work
+diana-and-endymion,Diana and Endymion,work
+giorgione,Giorgione,person
+london,London,place
+central-europe,Central Europe,place
+puritans,Puritans,institution
+english-catholics,English Catholics,institution
+divine-right-of-kings,Divine Right of Kings,term
+caravaggist,Caravaggist,term
+baroque,Baroque,term
+queen,Queen,
+institute-of-arts-detroit,"Institute of Arts, Detroit",institution
+lom-nie-de-brienne,Loménie de Brienne,person
+brienne,Brienne,person
+louis-xiii,Louis XIII,person
+jacques-tubeuf,Jacques Tubeuf,person
+francesco-barberini,Francesco Barberini,person
+innocent-x,Innocent X,person
+giovan-francesco-romanelli,Giovan Francesco Romanelli,person
+ovid,Ovid,person
+metamorphoses,Metamorphoses,work
+louis-xiv,Louis XIV,person
+anne-of-austria,Anne of Austria,person
+palazzo-barberini,Palazzo Barberini,place
+giacomo-torelli,Giacomo Torelli,person
+duke-of-parma,Duke of Parma,person
+giovanni-francesco-grimaldi,Giovanni Francesco Grimaldi,person
+marchese-bentivoglio,Marchese Bentivoglio,person
+carit-romana,Carità Romana,work
+st-peter,St Peter,work
+venus-mourning-over-the-death-of-adonis,Venus mourning over the Death of Adonis,work
+flight-into-egypt,Flight into Egypt,work
+algardi,Algardi,person
+pamfili-court,Pamfili court,institution
+scipione-borghese,Scipione Borghese,person
+aurora,Aurora,work
+paolo-maccarani,Paolo Maccarani,person
+martino-longhi-the-younger,Martino Longhi the Younger,person
+ss-vincenzo-ed-anastasio,SS. Vincenzo ed Anastasio,place
+piazza-di-trevi,Piazza di Trevi,place
+fronde,Fronde,event
+jesuit-seminary,Jesuit seminary,institution
+lante-family,Lante family,family
+elpidio-benedetti,Elpidio Benedetti,person
+maccarani,Maccarani,person
+parliament,Parliament,institution
+everard-jabach,Everard Jabach,person
+sacchi,Sacchi,person
+louis-ph-lipeaux-de-la-vrilli-re,Louis Phélipeaux de la Vrillière,person
+fran-ois-mansart,François Mansart,person
+livy,Livy,person
+camillus,Camillus,person
+alessandro-turchi,Alessandro Turchi,person
+carlo-maratta,Carlo Maratta,person
+corneille,Corneille,person
+m-de-bordeaux,M. de Bordeaux,person
+romanelli,Romanelli,person
+gaspare-vigarani,Gaspare Vigarani,person
+giovanni-andrea-podesta,Giovanni Andrea Podesta,person
+nanteuil,Nanteuil,person
+cagnacci,Cagnacci,person
+burnacini,Burnacini,person
+jules-romain,Jules Romain,person
+mar-chal-de-saint-andr,maréchal de Saint-André,person
+roma,Roma,place
+tuileries,Tuileries,place
+palais-mazarin,Palais Mazarin,place
+marseilles,Marseilles,place
+falerii,Falerii,place
+landscape-with-apollo,Landscape with Apollo,work
+the-rape-of-helen,The Rape of Helen,work
+scene-from-the-life-of-cato,Scene from the Life of Cato,work
+camillus-handing-the-schoolmaster-of-the-falerii-to-his-pupils,Camillus handing the Schoolmaster of the Falerii to his Pupils,work
+the-war-between-the-romans-and-the-sabines,The War between the Romans and the Sabines,work
+coriolanus-and-his-mother,Coriolanus and his Mother,work
+caesar-restoring-cleopatra-to-her-usurped-throne,Caesar restoring Cleopatra to her usurped Throne,work
+the-sibyl-announcing-the-birth-of-christ-to-augustus,The Sibyl announcing the Birth of Christ to Augustus,work
+finding-of-romulus-and-remus,Finding of Romulus and Remus,work
+the-death-of-cleopatra,The Death of Cleopatra,work
+augustus-closing-the-temple-of-janus,Augustus closing the Temple of Janus,work
+jupiter-and-antiope,Jupiter and Antiope,work
+venus-of-the-pardo,Venus of the Pardo,work
+the-children-of-charles-i,The Children of Charles I,work
+the-cardinal-in-his-gallery,The Cardinal in his gallery,work
+romulus-and-remus,Romulus and Remus,work
+death-of-cleopatra,Death of Cleopatra,work
+the-elysian-fields,The Elysian Fields,work
+la-monarchia-latina-trionfante,La Monarchia Latina Trionfante,work
+cato,Cato,work
+venus,Venus,work
+mazarin-epistolario-inedito,Mazarin: Epistolario inedito,archive
+mazarin-lettres-pendant-son-minist-re,Mazarin: Lettres pendant son ministère,archive
+inventory-of-1661,inventory of 1661,archive
+execution-of-charles-i,execution of Charles I,event
+sale-of-charles-i-s-picture-gallery,sale of Charles I's picture gallery,event
+roi,Roi,person
+cort-ge,Cortège,work
+v-nus-du-titien,Vénus du Titien,work
+d-luge-d-antoine-carrache,Déluge d'Antoine Carrache,work
+titien,Titien,person
+antoine-carrache,Antoine Carrache,person
+theatine-order,Theatine order,institution
+seine,Seine,place
+st-anne-la-royale,St Anne-la-Royale,place
+guarino-guarini,Guarino Guarini,person
+borromini,Borromini,person
+s-carlo-aile-quattro-fontane,S. Carlo aile Quattro Fontane,place
+fouquet,Fouquet,person
+colbert,Colbert,person
+baldassare-franceschini,Baldassare Franceschini,person
+fame-carrying-the-name-os-the-king-to-the-temple-of-immortality,Fame carrying the Name os the King to the Temple of Immortality,work
+ciro-ferri,Ciro Ferri,person
+pier-francesco-mola,Pier Francesco Mola,person
+le-vau,Le Vau,person
+carlo-rainaldi,Carlo Rainaldi,person
+candiani,Candiani,person
+chigi,Chigi,person
+canini,Canini,person
+girardon,Girardon,person
+marcus-curtius,Marcus Curtius,work
+french-academy-in-rome,French Academy in Rome,institution
+versailles,Versailles,place
+francesco-borzone,Francesco Borzone,person
+domenico-guidi,Domenico Guidi,person
+le-brun,Le Brun,person
+wittkower,Wittkower,person
+alazard,Alazard,person
+bonnaff,Bonnaffé,person
+ruffo,Ruffo,person
+pascoli,Pascoli,person
+limentani,Limentani,person
+de-rinaldis,De Rinaldis,person
+bailly,Bailly,person
+blunt,Blunt,person
+hautec-ur,Hautecœur,person
+chantelou,Chantelou,person
+battle,Battle,work
+gallican,Gallican,term
+absolutism,absolutism,term
+ultramontane,ultramontane,term
+fame-inscribing-the-glories-of-louis-xiv-on-the-shoulders-of-time,Fame inscribing the glories of Louis XIV on the shoulders of Time,work
+apollo-and-daphne,Apollo and Daphne,work
+carlo-cignani,Carlo Cignani,person
+bellori,Bellori,person
+le-vite-de-pittori-moderni,Le Vite de' Pittori . . . Moderni,work
+malvasia,Malvasia,person
+felsina-pittrice,Felsina Pittrice,work
+benedetto-gennari,Benedetto Gennari,person
+luigi-quaini,Luigi Quaini,person
+donato-creti,Donato Creti,person
+mattia-preti,Mattia Preti,person
+malta,Malta,place
+luca-giordano,Luca Giordano,person
+neapolitan-artists,Neapolitan artists,term
+viceroys,Viceroys,term
+alcazar,Alcazar,place
+oratorians,Oratorians,institution
+modena,Modena,place
+angelo-michele-colonna,Angelo Michele Colonna,person
+agostino-mitelli,Agostino Mitelli,person
+don-gasparo-de-haro-y-guzman,Don Gasparo de Haro y Guzman,person
+marchese-del-carpio,Marchese del Carpio,person
+toilet-of-venus,Toilet of Venus,work
+carlo-de-rossi,Carlo de Rossi,person
+cardinal-camillo-massimi,Cardinal Camillo Massimi,person
+donna-olimpia,Donna Olimpia,person
+fountain-of-the-four-rivers,Fountain of the Four Rivers,work
+piazza-navona,Piazza Navona,place
+domenico,Domenico,person
+niccolo-berrettoni,Niccolo Berrettoni,person
+giuseppe-ghezzi,Giuseppe Ghezzi,person
+accademia-di-s-luca,Accademia di S. Luca,institution
+paolo-de-matteis,Paolo de Matteis,person
+st-peter-s,St Peter's,place
+giuseppe-pinacci,Giuseppe Pinacci,person
+del-carpio,Del Carpio,person
+giacinto-calandrucci,Giacinto Calandrucci,person
+corrado-giaquinto,Corrado Giaquinto,person
+tiepolo,Tiepolo,person
+goya,Goya,person
+titians,Titians,work
+holy-roman-empire,Holy Roman Empire,institution
+pasco-i,Pascoíi,archive
+griseri,Griseri,archive
+longhi,Longhi,archive
+zanotti,Zanotti,archive
+marcantonio-franceschini,Marcantonio Franceschini,person
+hapsburg-empire,Hapsburg Empire,institution
+prague,Prague,place
+swedish-troops,Swedish troops,institution
+gustavus-adolphus,Gustavus Adolphus,person
+christina,Christina,person
+netherlands,Netherlands,place
+archduke-leopold-wilhelm,Archduke Leopold Wilhelm,person
+pietro-della-vecchia,Pietro della Vecchia,person
+pietro-liberi,Pietro Liberi,person
+count-palatine,Count Palatine,term
+emperor-leopold-i,Emperor Leopold I,person
+lodovico-ottavio-burnacini,Lodovico Ottavio Burnacini,person
+turks,Turks,institution
+wittelsbachs,Wittelsbachs,family
+munich,Munich,place
+peace-of-westphalia,Peace of Westphalia,event
+elector-ferdinand-maria,Elector Ferdinand Maria,person
+adelaide-enrichetta-of-savoy,Adelaide Enrichetta of Savoy,person
+agostino-barelli,Agostino Barelli,person
+theatines,Theatines,institution
+s-andrea-della-valle,S. Andrea della Valle,place
+nymphenburg,Nymphenburg,place
+enrico-zuccalli,Enrico Zuccalli,person
+elector-max-emmanuel,Elector Max Emmanuel,person
+schleissheim,Schleissheim,place
+antonio-triva,Antonio Triva,person
+pietro-bellotti,Pietro Bellotti,person
+johann-georg-iii-of-saxony,Johann Georg III of Saxony,person
+stefano-cadani,Stefano Cadani,person
+dresden,Dresden,place
+arrighini,Arrighini,person
+georg-wilhelm,Georg Wilhelm,person
+celle,Celle,place
+carlone,Carlone,family
+liechtenstein-family,Liechtenstein family,family
+pommersfelden,Pommersfelden,place
+franconia,Franconia,place
+sch-nborn-family,Schônborn family,family
+antonio-balestra,Antonio Balestra,person
+gregorio-lazzarini,Gregorio Lazzarini,person
+benedetto-luti,Benedetto Luti,person
+francesco-trevisani,Francesco Trevisani,person
+francesco-solimena,Francesco Solimena,person
+vaduz,Vaduz,place
+baccinelli,Baccinelli,person
+piola,Piola,person
+carlo-loth,Carlo Loth,person
+fumiani,Fumiani,person
+peter-strudel,Peter Strudel,person
+lothar-franz-von-schonborn,Lothar Franz von Schonborn,person
+von-holst,von Holst,archive
+boschini,Boschini,archive
+gualdo,Gualdo,archive
+lavagnino,Lavagnino,archive
+heilbronner,Heilbronner,archive
+wilhelm,Wilhelm,archive
+hantsch-und-schers,Hantsch und Schers,archive
+von-freeden,von Freeden,archive
+flora,Flora,work
+bathsheba,Bathsheba,work
+susanna,Susanna,work
+vanit,Vanità,work
+lot-and-his-daughters,Lot and his Daughters,work
+christ-driving-the-jews-from-the-temple,Christ driving the Jews from the Temple,work
+tarquin-and-lucretia,Tarquin and Lucretia,work
+joseph,Joseph,work
+guido-cagnacci,Guido Cagnacci,person
+charles-ii,Charles II,person
+antonio-verrio,Antonio Verrio,person
+lord-arlington,Lord Arlington,person
+james-ii,James II,person
+christopher-wren,Christopher Wren,person
+grinling-gibbons,Grinling Gibbons,person
+julian-the-apostate,Julian the Apostate,person
+william-iii,William III,person
+1st-earl-of-shaftesbury,1st Earl of Shaftesbury,person
+3rd-earl-of-shaftesbury,3rd Earl of Shaftesbury,person
+queen-anne,Queen Anne,person
+niccol-cassana,Niccolò Cassana,person
+thomas-killigrew,Thomas Killigrew,person
+james-altham,James Altham,person
+sir-thomas-baines,Sir Thomas Baines,person
+john-finch,John Finch,person
+carlo-dolci,Carlo Dolci,person
+sir-thomas-isham,Sir Thomas Isham,person
+buno-talbot,Buno Talbot,person
+ludovico-gimignani,Ludovico Gimignani,person
+giacinto-brandi,Giacinto Brandi,person
+filippo-lauri,Filippo Lauri,person
+5th-lord-exeter,5th Lord Exeter,person
+liberi,Liberi,person
+lorenzo-pasinelli,Lorenzo Pasinelli,person
+assereto,Assereto,person
+valerio-castelli,Valerio Castelli,person
+brandi,Brandi,person
+gaulli,Gaulli,person
+calandrucci,Calandrucci,person
+pierre-monnot,Pierre Monnot,person
+elizabeth-felton,Elizabeth Felton,person
+strudel,Strudel,person
+romagna,Romagna,place
+austria,Austria,place
+lecce,Lecce,place
+windsor,Windsor,place
+whitehall,Whitehall,place
+hampton-court,Hampton Court,place
+northamptonshire,Northamptonshire,place
+palazzo-riccardi,Palazzo Riccardi,place
+lamport-hall,Lamport Hall,place
+fitzwilliam-museum,Fitzwilliam Museum,place
+warburg-institute,Warburg Institute,place
+archiginnasio,Archiginnasio,place
+a-sea-triumph,A Sea triumph,work
+cleopatras,Cleopatras,work
+lucrezias,Lucrezias,work
+danae,Danae,work
+une-souzanne-et-la-pudiphar,Une Souzanne et la Pudiphar,work
+frescoes-at-windsor,frescoes at Windsor,work
+hampton-court-fresco,Hampton Court fresco,work
+tomb-for-lord-exeter,tomb for Lord Exeter,work
+letter-of-10-october-1708,Letter of 10 October 1708,archive
+raccolta-di-memorie-di-benedetto-gennari,Raccolta di Memorie di Benedetto Gennari,archive
+ms-b-344,MS. B.344,archive
+italian-art-and-britain,Italian Art and Britain,archive
+baroque-decoration,Baroque decoration,term
+female-nude,female nude,term
+stuart-absolutism,Stuart absolutism,term
+catholicism,Catholicism,term
+protestant-virtues,Protestant virtues,term
+faction,Faction,term
+verrio,Verrio,
+maratta,Maratta,
+northants,Northants,place
+waterhouse,Waterhouse,person
+burghley,Burghley,place
+honour,Honour,person
+lord-exeter,Lord Exeter,person
+whig,Whig,term
+holland,Holland,place
+john-closterman,John Closterman,person
+virtues,Virtues,term
+locke,Locke,person
+cambridge-platonists,Cambridge Platonists,institution
+prudence,Prudence,work
+justice,Justice,work
+plato,Plato,person
+xenophon,Xenophon,person
+hercules-at-the-crossroads-between-vice-and-virtue,Hercules at the Crossroads between Vice and Virtue,work
+vertue,Vertue,person
+baldinucci,Baldinucci,person
+de-dominici,de Dominici,person
+brett,Brett,person
+wind,Wind,person
+croce,Croce,person
+shaftesbury,Shaftesbury,person
+wells,Wells,person
+sweetman,Sweetman,person
+stockholm,Stockholm,place
+crespi,Crespi,person
+franc-schini,Francéschini,person
+solimena,Solimena,person
+lazzarini,Lazzarini,person
+sebastiano-ricci,Sebastiano Ricci,person
+trevisani,Trevisani,person
+holy-league,Holy League,institution
+king-of-poland,King of Poland,person
+war-of-the-spanish-succession,war of the Spanish succession,event
+victor-amadeus-of-savoy,Victor Amadeus of Savoy,person
+austrians,Austrians,institution
+lombardy,Lombardy,place
+spaniards,Spaniards,institution
+treaties-of-utrecht,Treaties of Utrecht,event
+rastatt,Rastatt,place
+admiral-pekemburgh,Admiral ‘Pekemburgh’,person
+domenico-parodi,Domenico Parodi,person
+mar-chal-de-noailles,Maréchal de Noailles,person
+gregorio-de-ferrari,Gregorio de Ferrari,person
+duc-d-estr-es,Duc d’Estrées,person
+philip-v,Philip V,person
+admiral-binchs,Admiral ‘Binchs’,person
+count-daun,Count Daun,person
+giacomo-del-po,Giacomo del Po,person
+marc-antonio-chiarini,Marc’antonio Chiarini,person
+count-harrach,Count Harrach,person
+imperial-army,Imperial army,institution
+3rd-earl-of-peterborough,3rd Earl of Peterborough,person
+dal-sole,dal Sole,person
+pierre-crozat,Pierre Crozat,person
+loret,Loret,person
+duc-d-orl-ans,duc d’Orléans,person
+regent,Regent,term
+binchs,Binchs,person
+admiral-byng,Admiral Byng,person
+vittore-ghislandi,Vittore Ghislandi,person
+tassi,Tassi,person
+harrach,Harrach,person
+ritschl,Ritschl,person
+gaspar-roomer,Gaspar Roomer,person
+lord-shaftesbury,Lord Shaftesbury,person
+marshal-caprara,Marshal Caprara,person
+prince-eugene-of-savoy,Prince Eugene of Savoy,person
+fischer-von-erlach,Fischer von Erlach,person
+lucas-von-hildebrandt,Lucas von Hildebrandt,person
+permoser,Permoser,person
+louis-dorigny,Louis Dorigny,person
+marc-antonio-chiarini-2,Marc'antonio Chiarini,person
+gaetano-fanti,Gaetano Fanti,person
+carlo-carlone,Carlo Carlone,person
+lorenzo-mattielli,Lorenzo Mattielli,person
+domenico-antonio-parodi,Domenico Antonio Parodi,person
+virgil,Virgil,person
+giacomo-antonio-boni,Giacomo Antonio Boni,person
+domenico-martinelli,Domenico Martinelli,person
+andrea-pozzo,Andrea Pozzo,person
+ferdinando-galli-bibbiena,Ferdinando Galli-Bibbiena,person
+carlo-emanuele-iii-of-savoy,Carlo Emanuele III of Savoy,person
+baudi-di-vesme,Baudi di Vesme,person
+victor-amadeus,Victor Amadeus,person
+filippo-juvarra,Filippo Juvarra,person
+claretta,Claretta,person
+algarotti,Algarotti,person
+piazzetta,Piazzetta,person
+pittoni,Pittoni,person
+fontebasso,Fontebasso,person
+zugno,Zugno,person
+guara-a,Guaraña,person
+canaletto,Canaletto,person
+francesco-guardi,Francesco Guardi,person
+zuccarelli,Zuccarelli,person
+zais,Zais,person
+pietro-longhi,Pietro Longhi,person
+alessandro,Alessandro,person
+george-iii,George III,person
+bonomo,Bonomo,person
+zanetti,Zanetti,person
+mariette,Mariette,person
+lodoli,Lodoli,person
+g-a-moschini,G. A. Moschini,person
+temanza,Temanza,person
+e-m-ntz,E. Müntz,person
+filippo-farsetti,Filippo Farsetti,person
+padre-lodoli,Padre Lodoli,person
+carlo-rezzonico,Carlo Rezzonico,person
+pope-clement-xiii,Pope Clement XIII,person
+savoy,Savoy,family
+british-fleet,British fleet,institution
+accademia,Accademia,institution
+republic,Republic,institution
+neapolitan-art,Neapolitan art,term
+enlightenment,Enlightenment,term
+neo-classical-movement,neo-classical movement,term
+winter-palace,Winter Palace,place
+belvederes,Belvederes,place
+upper-and-lower-belvederes,Upper and Lower Belvederes,place
+bergamo,Bergamo,place
+turin,Turin,place
+rialto,Rialto,place
+mediterranean,Mediterranean,place
+drunken-silenus,Drunken Silenus,work
+the-choice-of-hercules,The Choice of Hercules,work
+apotheosis,Apotheosis,work
+aeneid,Aeneid,work
+archivio-storico-per-la-province-napoletane,Archivio Storico per la Province Napoletane,archive
+plate-29,Plate 29,work
+plate-30,Plate 30,work
+plate-31,Plate 31,work
+plate-32,Plate 32,work
+mattielli,Mattielli,
+ventura-furlani,Ventura Furlani,person
+luigi-pozzi,Luigi Pozzi,person
+sansovino,Sansovino,person
+farsetti,Farsetti,person
+tommaso-giuseppe,Tommaso Giuseppe,person
+p-a-paravia,P. A. Paravia,person
+giovanni-sforza,Giovanni Sforza,person
+andrea-memmo,Andrea Memmo,person
+antonio-canova,Antonio Canova,person
+daniele,Daniele,person
+anton-francesco,Anton Francesco,person
+carlo-lodoli,Carlo Lodoli,person
+casanova,Casanova,person
+giustiniana-wynne,Giustiniana Wynne,person
+consul-smith,Consul Smith,person
+p-boscovich,P. Boscovich,person
+vallisnieri,Vallisnieri,person
+de-tipaldo,De Tipaldo,person
+mazzotti,Mazzotti,person
+malamani,Malamani,person
+haskell,Haskell,person
+levey,Levey,person
+moschini,Moschini,person
+p-molmenti,P. Molmenti,person
+torcellan,Torcellan,person
+tabacco,Tabacco,person
+farsetti-family,Farsetti family,family
+venetian-nobility,Venetian nobility,family
+academy,Academy,institution
+inquisitors,Inquisitors,institution
+padua,Padua,place
+s-maria-di-sala,S. Maria di Sala,place
+santa-maria-sopra-minerva,Santa Maria sopra Minerva,place
+temple-of-the-dea-concordia,Temple of the Dea Concordia,place
+palazzo-farsetti,Palazzo Farsetti,place
+s-giustina,S. Giustina,place
+pra-della-valle,Pra della Valle,place
+veneto,Veneto,place
+risen-christ,Risen Christ,work
+bacchus,Bacchus,work
+mercury,Mercury,work
+neptune,Neptune,work
+raphael-s-loggie,Raphael's loggie,work
+farsetti-gallery,Farsetti gallery,work
+family-history,family history,archive
+pamphlet-of-1829,pamphlet of 1829,archive
+article-by-giovanni-sforza,article by Giovanni Sforza,archive
+canova-quaderni,Canova: Quaderni,archive
+archivio-di-stato-venice,"Archivio di Stato, Venice",archive
+neoclassicism,neoclassicism,term
+classical-revival,classical revival,term
+doric-columns,Doric columns,term
+agricultural-fair,agricultural fair,event
+colosseum,Colosseum,place
+padua-university,Padua university,institution
+abate-cerate,Abate Cerate,person
+memmo,Memmo,person
+europe,Europe,place
+vicenza,Vicenza,place
+venetian-enlightenment,Venetian Enlightenment,term
+francesco-andreosi,Francesco Andreosi,person
+antenor,Antenor,person
+duke-of-gloucester,Duke of Gloucester,person
+azzo-marchese-d-este,"Azzo, Marchese d’Este",person
+house-of-brunswick,house of Brunswick,family
+city-of-padua,city of Padua,institution
+athens,Athens,place
+constantinople,Constantinople,place
+giuseppe-subleyras,Giuseppe Subleyras,person
+petrarch,Petrarch,person
+galileo,Galileo,person
+kings-of-poland,Kings of Poland,person
+kings-of-sweden,Kings of Sweden,person
+francesco-piranesi,Francesco Piranesi,person
+don-vincenzo-radicchio,Don Vincenzo Radicchio,person
+elementi-dell-architettura-lodoliana,Elementi dell’Architettura lodoliana,work
+procuratore-di-san-marco,Procuratore di San Marco,institution
+apologhi,Apologhi,work
+dux,Dux,place
+count-of-waldstein,Count of Waldstein,person
+giovanni-dubravio-skala,Giovanni Dubravio Skala,person
+pilsen,Pilsen,place
+league-of-cambrai,League of Cambrai,event
+giovanni-adalbertho-veith,Giovanni Adalbertho Veith,person
+canova,Canova,person
+marchese-poleni,Marchese Poleni,person
+leonardo-venier,Leonardo Venier,person
+antonio-cappello,Antonio Cappello,person
+giovanni-ferrari,Giovanni Ferrari,person
+john-strange,John Strange,person
+british-museum,British Museum,institution
+egerton-mss,Egerton MSS.,archive
+g-m-sasso,G. M. Sasso,person
+mingardi,Mingardi,person
+brunel-ji,Brunel Ji,archive
+radicchio,Radicchio,archive
+neu-mayr,Neu-Mayr,archive
+molmenti-un-nobil-huomo,Molmenti: Un nobil huomo,archive
+della-valle,della Valle,archive
+pietro-zaguri,Pietro Zaguri,person
+angelo-querini,Angelo Querini,person
+marco-foscarini,Marco Foscarini,person
+beccaria,Beccaria,person
+dei-delitti-e-delle-pene,Dei delitti e delle pene,work
+switzerland,Switzerland,place
+voltaire,Voltaire,person
+lucretius,Lucretius,person
+girolamo-festari,Girolamo Festari,person
+alticchiero,Alticchiero,place
+count-rosenberg,Count Rosenberg,person
+rousseau,Rousseau,person
+houdon,Houdon,person
+tahiti,Tahiti,place
+piranesi,Piranesi,person
+picart,Picart,person
+bacon,Bacon,person
+daphnis-and-chloe,Daphnis and Chloe,work
+philippe-d-orl-ans,Philippe d'Orléans,person
+audran,Audran,person
+young-s-wood,Young's Wood,place
+night-thoughts,Night Thoughts,work
+epicurus,Epicurus,person
+phocion,Phocion,person
+girolamo-ascanio-giustiniani,Girolamo Ascanio Giustiniani,person
+montaigne,Montaigne,person
+huber,Huber,person
+mme-rosenberg,Mme Rosenberg,person
+state-inquisition,State Inquisition,institution
+mengs,Mengs,person
+lorenzo-da-ponte,Lorenzo da Ponte,person
+brenta,Brenta,place
+brunelli-bonetti,Brunelli Bonetti,person
+bozzola,Bozzola,person
+molmenti,Molmenti,person
+fontana,Fontana,person
+sasso,Sasso,person
+viero,Viero,person
+levi,Levi,person
+cardinal-de-bernis,Cardinal de Bernis,person
+marquis-de-pri,Marquis de Prié,person
+bruno-brunelli,Bruno Brunelli,person
+casa-soster,Casa Soster,place
+heraclitus,Heraclitus,person
+democritus,Democritus,person
+voyages-en-different-pays-de-l-europe,Voyages en different pays de l'Europe,work
+alticchiero-book,Alticchiero (book),work
+m-moires-et-lettres,Mémoires et Lettres,work
+apelles,Apelles,person
+pliny,Pliny,person
+querini,Querini,person
+apollo,Apollo,person
+winckelmann,Winckelmann,person
+dominique-de-non,Dominique De Non,person
+dominique-vivant-denon,Dominique Vivant-Denon,person
+napoleon,Napoleon,person
+rembrandt,Rembrandt,person
+francesco-novelli,Francesco Novelli,person
+abb-de-saint-non,Abbé de Saint-Non,person
+paolo-renier,Paolo Renier,person
+isidoro-bianchi,Isidoro Bianchi,person
+francesco-milizia,Francesco Milizia,person
+jacopo-morelli,Jacopo Morelli,person
+scipione-maffei,Scipione Maffei,person
+pallucchini,Pallucchini,person
+hercules,Hercules,work
+bust-of-paolo-renier,bust of Paolo Renier,work
+portrait-of-voltaire,portrait of Voltaire,work
+portrait-of-querini,portrait of Querini,work
+portrait-of-mme-rosenberg,portrait of Mme Rosenberg,work
+voyage-pittoresque-de-la-gr-ce-et-de-la-sicile,Voyage Pittoresque de la Grèce et de la Sicile,work
+temple-of-pallas,Temple of Pallas,place
+altar-of-furies,Altar of Furies,place
+ferney,Ferney,place
+museo-civico,Museo Civico,institution
+doge,Doge,term
+allegory,allegory,term
+antique,antique,term
+neo-classicists,neo-classicists,term
+antiquarians,antiquarians,term
+bas-relief,bas-relief,term
+sphinx,sphinx,term
+etruscan-phallic-symbols,Etruscan phallic symbols,term
+egyptian-figures,Egyptian figures,term
+prints,prints,term
+engraver,engraver,term
+collector,collector,term
+collecting,collecting,term
+mostra-degli-incisori-veneti-del-settecento,Mostra degli Incisori Veneti del Settecento,archive
+de-non,De Non,

@@ -33,6 +33,19 @@ gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
 | E3 | 下游 QA：同一题集（单跳50/多跳35/限定15/无据20）在 C1–C6 六条件下配对比较 | `expkit/qa` + `runners/qa_answer` |
 | E4 | 稳定性：重复重跑 ×3、中性扰动、跨模型复制；**稳定≠正确** | `expkit/stability` + `scoring/stability` + `protocols/e4-runs.md` |
 
+**人工裁决支柱 → 测评结果**：人工只动手三处（评价依据），论文数字全部由
+评分层对系统产出算出（测评结果）——
+
+| 支柱（人工） | 产物 | 支撑的数字 |
+|---|---|---|
+| ① 抽取标注答案：原文窗口穷尽标注后审定 | `data/gold/v1.0` | E1 六系统 P/R/F1、证据支持率等 |
+| ② 问答标准答案：120 题参考答案 | `data/gold/qa` | E3 六条件正确率、忠实度、拒答率等 |
+| ③ 抽取结果直接判断：1,250 行审计终审 | `data/audit/` 裁决列 | E2 全书库查准率（裁决完即得，不经评分层） |
+
+E4 稳定性不依赖任何答案（稳定≠正确），独立第四组。另有零头触点：裁判
+校准 ~50 题（人机一致率门槛 0.85）与几个小裁决队列（草稿分歧、匹配歧义、
+裁判分歧），全量清单见 spec §1「人工触点最小集」。
+
 **文档地图**（要什么信息看哪里）：
 
 | 要什么 | 看哪 |
@@ -133,6 +146,13 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
 
 - 通用参数：`--chapter` 章号、`--run-id` 运行标识（缺省 r1）、`--out-root` runs 根
   （缺省 `experiments/data/runs`，产物布局 `<out-root>/<B*>/<run_id>/`，`system` 字段=目录名）。
+- **E1 真实运行的两章口径（2026-11-19 用户裁决，B0–B3 各轮同守）**：每轮
+  两章合一、单目录 `<B*>/r<N>-<date>/`——经 `run()` 传入两章拼接文本
+  （`load_chapter_text(7) + "\n\n" + load_chapter_text(15)`），与 S 系
+  "一轮一目录覆盖两章"、gate/测试夹具的每轮一目录一致；CLI 的
+  `--chapter` 单章用法只用于冒烟/排查，不用于 E1 真实运行（同 run_id
+  二次调用会整目录覆写，评分层按两章全量金标给每个 run 目录打分，
+  分章目录会系统性减半 B 系召回）。
 - B2/B3 的 `--workdir` 缺省 `experiments/.work/b{2,3}/<run_id>`（gitignored，框架索引
   大产物不入库；复用时自动清 metrics/output/logs、保留 LLM 缓存）。
 - B2 受控容忍口径：DeepSeek 端点不支持 json_schema response_format，社区报告链失败
