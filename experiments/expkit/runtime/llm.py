@@ -101,6 +101,13 @@ def load_models(path) -> dict:
 
 
 def client_for_role(models: dict, role: str, **kw) -> ChatClient:
+    """按角色构造客户端：provider=="claude-cli" 换装 runtime.claude_cli.
+    ClaudeCliClient（同接口的 claude -p 无头通道，draft_b 方法异构侧），
+    其余走 ChatClient。"""
     if role not in models["roles"]:
         raise KeyError(f"models.json 无角色 {role}")
-    return ChatClient(models["roles"][role], **kw)
+    cfg = models["roles"][role]
+    if cfg.get("provider") == "claude-cli":
+        from experiments.expkit.runtime.claude_cli import ClaudeCliClient
+        return ClaudeCliClient(cfg, **kw)
+    return ChatClient(cfg, **kw)

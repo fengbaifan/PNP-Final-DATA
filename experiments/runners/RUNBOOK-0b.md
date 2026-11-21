@@ -20,8 +20,9 @@
    换模型只改这张表。需改为终评目标矩阵：
    - judge_a / judge_b（双裁判）：**异源**，即两家不同厂商的模型（避免同源
      偏好）；裁判目标含 GPT；
-   - draft_a / draft_b（合成草稿双模型）、e4_cross（稳定性跨模型复制）：
-     同样异源；
+   - draft_a（合成草稿·单发 API 侧）、e4_cross（稳定性跨模型复制）：异源；
+     draft_b（合成草稿·agent 侧）已按 2026-11-21 决定固定走本机 claude -p
+     通道（零工具无头，模型经本机 claude 用户配置钉 glm-5.3），不占 API 角色；
    - answer_open / answer_closed（问答作答，开卷/闭卷）与 b0_main / b1_main /
      b2_index / b3_index / match_assist（B0/B1 主对话模型、B2/B3 框架索引
      chat、匹配辅助）：按终评矩阵定。
@@ -31,16 +32,25 @@
    `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` /
    `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），运行前在
    `experiments/configs/.env` 按批填值；换模型不动该绑定。
-2. 在 main 分支打
+2. 验 claude CLI 通道（draft_b 专用，2026-11-21 起）：`claude --version` 确认
+   在 PATH；再跑一次零工具无头试连（与 `expkit/runtime/claude_cli.py` 同一
+   flags）——`claude --bare -p --output-format json --tools "" \
+   --strict-mcp-config --no-session-persistence --model glm-5.3 \
+   "只输出 JSON: {\"ok\": true}"`，确认认证通、stdout 的 result/usage 字段在。
+3. 在 main 分支打 `exp-v1.0` 标签：把全书知识表（04-knowledge/tables/）
    钉成实验输入冻结基线，实验不再受后续构建进度影响。
-3. 复验输入冻结
+4. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算
    输入文件哈希并与 manifest 比对，一致才继续。
 
 ## 2 草稿审定链（draft_a/b 双模型独立预标注）
 
-目的：人工审定之前，先让两个**异源**模型各自独立预标注一份答案草稿——
-即"AI 先写答案草稿、人工后审定"。两模型一致的部分临时充当 0c 空跑的评分
-分母（合成草稿 v0，非金标），分歧的部分排成队列、留给人工优先细审。
+目的：人工审定之前，先让两侧各自独立预标注一份答案草稿——即"AI 先写答案
+草稿、人工后审定"。两侧为方法异构（2026-11-21 用户决定）：draft_a 走单发
+API（deepseek），draft_b 走本机 claude -p（零工具无头 agent，模型 glm-5.3，
+经 `expkit/runtime/claude_cli.py` 换装；提示词/校验/产物契约与 draft_a 完全
+相同，仅执行通道不同——一致项免人工直进 v0，方法异构降低两侧同错的相关
+风险）。两侧一致的部分临时充当 0c 空跑的评分分母（合成草稿 v0，非金标），
+分歧的部分排成队列、留给人工优先细审。
 
 四条命令逐条执行（1、3、4 步离线，2 步调模型；产物目录语义见
 `experiments/data/drafting/README.md`）：
@@ -58,7 +68,8 @@ python -m experiments.expkit.synth.cli_synth windows \
 # 2) 双模型预标注（唯一调模型的一步）：逐行填审计抽样表（experiments/data/audit/ 五层
 #    entities…fields .csv，出 LLM 裁决草稿）+ 逐段穷尽抽取原文窗口
 #    （schema v2 两层：mentions + 结构化 statements；独立 relations 层已取消）；
-#    draft_a / draft_b 各跑一遍
+#    draft_a / draft_b 各跑一遍（draft_b 经 claude -p 通道，计价
+#    ¥/1M in/out=8/28，货币口径同全表 CNY）
 python -m experiments.expkit.synth.cli_synth preannotate \
     --audit experiments/data/audit --windows experiments/data/drafting/windows \
     --chapters 7,15 --out experiments/data/drafting/drafts

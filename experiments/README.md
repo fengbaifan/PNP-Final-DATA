@@ -60,12 +60,15 @@ gate（运行包校验与 0b/0c 门槛）；每包一句平常话的导览见
 | E1–E4 | 四组实验：E1 构建方法对照+消融、E2 建成 KB 审计、E3 下游问答、E4 稳定性 |
 | C1–C6 | 问答实验六种检索条件：闭卷 / 书 / KB / 书+KB / GraphRAG / LightRAG |
 | merged-* / disputes-* | 双模型草稿比对产物：一致项（=合成草稿 v0 分母） / 分歧优先队列（人工先看） |
-| draft_a / draft_b | 合成草稿双模型角色名（models.json 唯一切换点，终评须异源） |
+| draft_a / draft_b | 合成草稿两侧角色名（2026-11-21 起方法异构：draft_a 单发 API、draft_b 本机 claude -p 零工具无头〔模型 glm-5.3〕；draft_a 仍走 models.json roles 切换） |
 | judge_a / judge_b | 评分裁判双模型角色名 |
 | exp-v1.0 | main 上钉住全书知识表快照的 git tag（实验输入冻结基线） |
 | LLM as a judge（LLM 裁判） | 用模型对产出做判定：审计行裁决草稿（fill_audit）与 E3 问答裁判（judge_a/b）两处用法；头条结论仍须人工裁决，或以校准题集报 judge–人一致率（门槛 0.85）作辅助 |
 
-**当前状态**（2026-11-20，随里程碑更新）：四批装置全部就绪；**同日完成
+**当前状态**（2026-11-21，随里程碑更新）：draft_b 执行通道改本机 claude -p
+（Claude Code 无头零工具，模型 glm-5.3；与 draft_a 单发 API 构成方法异构
+双草稿，依据与约束见「用法」节草稿审定链注记及 spec §13 决策记录）。
+此前 2026-11-20：四批装置全部就绪；**同日完成
 窗口标注 schema v2**（两层 + 关系派生视图，三子智能体评审 + 三轮试点
 定稿，见下节；装置测试 226 passed + 1 skipped（真实 API 回归默认跳过））。
 此前：2026-11-19 术语收窄与目录重构（217 passed：金标仅指 data/gold/
@@ -244,7 +247,13 @@ python -m experiments.expkit.gate.phase0 --phase 0b \
 - 草稿审定链 = AI 先写答案草稿、人工后审定：第 2 步 `preannotate`
   （`fill_audit` 逐行填审计抽样表的 LLM 裁决草稿 + `extract_windows` 逐段
   穷尽抽取，唯一调模型的一步）以 draft_a/b 两角色各跑一遍（成本行
-  system="synth"，落 experiments/data/drafting/drafts/<role>/）。
+  system="synth"，落 experiments/data/drafting/drafts/<role>/）。两角色
+  为方法异构（2026-11-21 用户决定）：draft_a 单发 API（deepseek），
+  draft_b 经 `expkit/runtime/claude_cli.py` 走本机 claude -p（--bare
+  零工具无头 agent，模型 glm-5.3，认证走本机 claude 用户配置；提示词
+  单轮原样、重试反馈摊平转录，终验与输出契约与 draft_a 完全相同）；
+  其计价 ¥/1M in/out=8/28（2026-11-21 补入 models.json，货币口径同全表 CNY）。
+  动机：一致项免人工直进 v0 分母，方法异构降低两侧同错的相关风险。
   **extract 窗口抽取 = schema v2 两层**（2026-11-20 定稿，全貌与依据见上方
   「窗口标注 schema v2」节）：mentions + 结构化 statements（subj 必须特定
   实体、关系 obj=组引用/属性 obj=明确属性值、pred 受控 98 表∪unmapped、
@@ -260,9 +269,10 @@ python -m experiments.expkit.gate.phase0 --phase 0b \
   披露 derive-meta.json）；第 4 步 `calibration_set` 自一致项挑 50 道校准题
   （human_verdict 留空待用户前置裁决）。枚举值配置
   `configs/preannotate.json`；非法值重试一次后留空计数，不中断。
-- 计划 4 占位角色：draft_a / draft_b（合成草稿双模型）、e4_cross
+- 计划 4 占位角色：draft_a（合成草稿·单发侧）与 e4_cross
   （E4 跨模型）同为 deepseek 占位，唯一切换点同上；真实异源模型随终评矩阵
-  在 0b 冻结时确认。
+  在 0b 冻结时确认。draft_b 已于 2026-11-21 固定为 claude -p 通道
+  （glm-5.3，见上条），不随终评矩阵切换。
 - 真实 0b/0c 执行手册：`runners/RUNBOOK-0b.md` / `RUNBOOK-0c.md`（模型切换
   后才启动；0b 产物只冻结一次，0c 数字不进论文）。预标注小冒烟见
   `runners/smoke-phase0.md`（¥0.10；其"类型词表待裁决"项已于 2026-11-20
@@ -275,8 +285,10 @@ LLM 经 OpenAI 兼容接口调用（DeepSeek chat + 本机 bge-m3 embed），密
 （角色→变量见 configs/models.json 的 api_key_env）。基线四批各绑独立密钥（2026-11-20
 起，按批计费隔离）：B0 `ONESTEP_DEEPSEEK_API_KEY`、B1 `TWO_STEP_DEEPSEEK_API_KEY`、
 B2 `GRAPHRAG_DEEPSEEK_API_KEY`、B3 `LIGHTRAG_DEEPSEEK_API_KEY`（B3 含 C6 LightRAG
-检索的关键词抽取调用）；裁判/作答/草稿/跨模型/匹配辅助等其余角色共用
-`DEEPSEEK_API_KEY`，向量与重排用 `EMB_API_KEY`。
+检索的关键词抽取调用）；裁判/作答/跨模型/匹配辅助等其余角色共用
+`DEEPSEEK_API_KEY`（草稿侧仅 draft_a 用它；draft_b 走本机 claude -p，
+不吃 api_key_env，认证与模型〔glm-5.3〕来自本机 claude 用户配置），
+向量与重排用 `EMB_API_KEY`。
 C2 重排用本机 vLLM `:8001` bge-reranker（免计费、无密钥校验，`EMB_API_KEY` 占位复用；
 服务不可用时检索降级为 embed 序并在产物显式披露）。
 运行器（common.check_models）与 ChatClient 构造时自动装载 `experiments/configs/.env`

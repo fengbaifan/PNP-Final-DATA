@@ -87,7 +87,7 @@ experiments/ 复现包：冻结配置 + 金标清单 + 原始输出 + 评分输�
 
 ### 4.2 两阶段构建流程
 
-1. **合成阶段**：GPT（与构建端不同版本）+ GLM/DeepSeek 双模型独立预标注；分歧项标记，优先人工裁决。
+1. **合成阶段**：双通道独立预标注——2026-11-21 起为方法异构：draft_a 单发 API + draft_b 本机 claude -p（Claude Code 无头零工具 agent，模型 glm-5.3；提示词/校验/产物契约两侧相同，仅执行通道不同；原设计为 GPT + GLM/DeepSeek 双模型）；分歧项标记，优先人工裁决。
 2. **审定阶段**：单人（用户）逐条对照原书扫描页裁决修正；记录合成稿保留率与修改类型分布；产出 `experiments/data/gold/v1.0`（清单 + 哈希 + 裁决日志）。可选第二读者对 10–15% 双标。
 
 预估审定 workload：抽样层约 1,370 条（entities 200 + statements 300 + relations 300 + decisions 200 + fields 250 + QA 120；各抽样层与 §6.1 对应审计共用同一样本，一次裁决两用，不重复计工作量），加原文窗口穷尽裁决（2 章 × 约 20 段的提及/断言，估数百条；关系视图由派生器产出后人工只审例外——unmapped 谓词与补边出口），合计约 1,700–2,300 条、2–4 周业余时间；其中约 50 条双模型一致项在 Phase 0c 前前置裁决以服务裁判校准；排期与降级预案以此口径校准。
@@ -269,3 +269,4 @@ experiments/
 | 2026-11-19 | 术语与目录重构（表达层，决定内容不变）：金标收窄为"直接给出标准答案的答案键"（experiments/data/gold/v1.0 与 QA 参考答案）；审计抽样表目录迁至 experiments/data/audit/、草稿审定链目录 experiments/data/drafting/；"合成金标 v0"更名"合成草稿 v0"（非金标，0c 空跑专用）；审计五层层码 G-ENT…G-FLD 改全词 entities…fields，窗口抽取产物改 mentions/statements/relations.csv；模型角色 gold_synth_a/b 更名 draft_a/draft_b。抽样行、seed 20261030、各层规模均不变。同日第二批：数据产物目录（gold/drafting/audit/runs/scores/reports）统一并入 experiments/data/，data/ 之外只留装置（代码/配置/协议文档）；scores/reports 再并入 data/output/（评分装置输出，与被评系统产物 runs/ 分开） |
 | 2026-11-06 | E4 跨模型 e4_cross 与合成金标 gold_synth_a/gold_synth_b 三角色同为 deepseek 占位（models.json 唯一切换点）；真实异源模型随终评矩阵在 0b 冻结时确认。扰动不变性分母细化：entity_matched_fraction 分母 = max(基线/扰动实体数)、仅 confirmed 匹配计入；关系侧经 sys2gold 映射后按 (subj,pred,obj) 三元组 Jaccard，未映射端点保留原 ID（ANALYSIS-PLAN 指标族条） |
 | 2026-11-20 | B2/B3 实体类型词表对齐（用户裁决：直接替换框架默认，不并存）：框架默认词表属任意出厂配置、非有效对照条件（对比实验须目标一致），B2 默认 organization/person/geo/event、B3 内置 11 类指导文本，均改为注入与 B1 同源的九类纯标签（不带释义与边界规则——语境边界规则是 S 系处理变量；few-shot 与其余框架行为保持框架原生）。标签单一来源 experiments/runners/common.py ENTITY_TYPE_LABELS。评分侧口径不变：B2 免类型/B3 透传照旧（词表为 prompt 软约束、无后验收敛，类型对比需裁判映射层，未启用）；开放提取（无词表）版本如需再测届时按新增条件处理 |
+| 2026-11-21 | 合成草稿双通道改方法异构（用户决定）：draft_b 执行通道换本机 claude -p（Claude Code 无头、--bare 零工具、模型 glm-5.3，经 expkit/runtime/claude_cli.py 在 client_for_role 换装），draft_a 保持单发 API。动机：金标一致项免人工直进 v0 分母，核心风险是两侧相关错误，方法异构（agent vs 单发）比仅换模型更能压相关性。约束：输入对齐（agent 零工具零额外上下文、提示词单轮原样/重试摊平转录）、make_extract_check 终验与输出 schema 不变；models.json draft_b 角色 provider=claude-cli（无 api_key_env/base_url，认证走本机 claude 用户配置），prices ¥/1M in/out=8/28（上下文 1M，2026-11-21 用户补价）；分歧率披露口径改「单发抽取器 vs agent 抽取器候选重叠率」（两侧不可交换，不再作标注难度解读） |

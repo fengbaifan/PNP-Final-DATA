@@ -40,12 +40,19 @@ def test_models_cfg_qa_judge_roles():
 
 def test_models_cfg_phase0_roles():
     # 2026-11-06 计划 4：合成草稿双模型与 E4 跨模型占位（唯一切换点=roles）
+    # 2026-11-21：draft_b 通道改本机 claude -p（--bare 零工具无头，模型 glm-5.3，
+    # 认证走本机 claude 用户配置，无 api_key_env/base_url；prices 同日补价
+    # ¥/1M in/out=8/28）
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
-    for role in ("draft_a", "draft_b", "e4_cross"):
+    for role in ("draft_a", "e4_cross"):
         r = cfg["roles"][role]
         assert r["model"] == "deepseek-flash"
         assert r["api_key_env"] == "DEEPSEEK_API_KEY"
         assert r["prices"]["in_per_1m"] == 2.0
+    db = cfg["roles"]["draft_b"]
+    assert db["provider"] == "claude-cli" and db["model"] == "glm-5.3"
+    assert "api_key_env" not in db and "base_url" not in db
+    assert db["prices"] == {"in_per_1m": 8.0, "out_per_1m": 28.0}
 
 
 def test_judges_cfg_schema():
@@ -67,6 +74,8 @@ def test_fill_at_freeze_entries_frozen():
     # 2026-11-20 拆分：b01_main 拆 b0_main/b1_main（B0–B3 各绑独立密钥环境
     # 变量，模型与价格不变）；index_cheap 拆 b2_index/b3_index 沿袭原
     # index_cheap 不入冻结清单的口径
+    # 2026-11-21 增补：draft_b 通道改 claude -p（模型即钉 glm-5.3；prices
+    # 同日补价 ¥/1M in/out=8/28）
     frozen = {
         "roles.b0_main.model": "deepseek-flash",
         "roles.b0_main.prices.in_per_1m": 2.0,
@@ -92,9 +101,9 @@ def test_fill_at_freeze_entries_frozen():
         "roles.draft_a.model": "deepseek-flash",
         "roles.draft_a.prices.in_per_1m": 2.0,
         "roles.draft_a.prices.out_per_1m": 8.0,
-        "roles.draft_b.model": "deepseek-flash",
-        "roles.draft_b.prices.in_per_1m": 2.0,
-        "roles.draft_b.prices.out_per_1m": 8.0,
+        "roles.draft_b.model": "glm-5.3",
+        "roles.draft_b.prices.in_per_1m": 8.0,
+        "roles.draft_b.prices.out_per_1m": 28.0,
         "roles.e4_cross.model": "deepseek-flash",
         "roles.e4_cross.prices.in_per_1m": 2.0,
         "roles.e4_cross.prices.out_per_1m": 8.0,
@@ -118,7 +127,9 @@ def test_pyproject_extras_parse_as_requirements():
 
 
 def test_readme_mentions_every_api_key_env():
+    # 2026-11-21 起 draft_b 走本机 claude 认证（无 api_key_env），其余照查
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     readme = README.read_text(encoding="utf-8")
     for entry in cfg["roles"].values():
-        assert entry["api_key_env"] in readme
+        if entry.get("api_key_env"):
+            assert entry["api_key_env"] in readme

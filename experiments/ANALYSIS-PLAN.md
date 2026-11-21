@@ -83,6 +83,10 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
 - [模型占位] judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek
   占位，models.json roles 为唯一切换点（代码无硬编码模型名）；终评模型矩阵
   （裁判目标含 GPT，双裁判异源）在 Phase 0b 冻结时经用户确认后切换。
+  草稿侧 2026-11-21 起方法异构：draft_b 固定走本机 claude -p（零工具无头，
+  模型 glm-5.3，prices ¥/1M in/out=8/28 已补），不随终评矩阵切换；
+  draft_a/e4_cross 仍占位待切。E1 分歧率披露口径随之改为「单发抽取器 vs
+  agent 抽取器候选重叠率」（两侧不可交换，不作标注难度解读）。
 - [已决·计划 4] 幻觉端点 grounded 精化落地（2026-11-06）：refined 口径 grounded = 金标实体 ∪ {系统实体：confirmed 匹配金标 或 name.casefold() 见于第 7/15 章文本}——B0 幽灵实体由此入分母（B0 运行器为未声明关系端点自动补幽灵实体，旧 grounded=gold∪run声明 口径下 rate 结构性为 0，raw 口径保留同报、两行并读）；CLI `--grounded-refine`（需 `--sources`）。
 - [已决·计划 4] score_relations 同端点对拆键落地（2026-11-06）：严格级键=(端点对, 谓词)，金标精确三元组重复合并、计数入 gold_triple_merged 披露（真实金标 2,641 行含 126 组重复端点对，formal 子集 2,589 行 = 121 组，与基础层读数一致；重复合并不重复计分母）；宽松级=端点对+方向+相容谓词贪婪一对一消费；方向反转两级不计 TP；旧的同端点对重复 raise 守卫移除。真实审定金标首次流经评分（Phase 1b）时复核合并计数。
 - [已决·schema v2] 窗口标注两层 + 关系派生视图（2026-11-20，三子智能体评审

@@ -1,5 +1,5 @@
 {
-  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供 QA 检索与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。2026-11-06 用户决定：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，roles 为唯一切换点，终评前用户确认目标矩阵（裁判目标含 GPT）后仅改本文件；rerank_unified 为本机 vLLM bge-reranker（:8001，免计费，C2 用 embed top-20 → rerank top-5，服务不可用降级 embed 序并显式披露）。2026-11-06 增补：draft_a/draft_b（合成草稿双模型）/e4_cross 同为 deepseek 占位（真实异源模型随终评矩阵在 0b 冻结时确认切换）。2026-11-20 用户决定：B0–B3 四批基线各用独立密钥环境变量（b0_main=ONESTEP_DEEPSEEK_API_KEY、b1_main=TWO_STEP_DEEPSEEK_API_KEY、b2_index=GRAPHRAG_DEEPSEEK_API_KEY、b3_index=LIGHTRAG_DEEPSEEK_API_KEY），原共用角色 b01_main 拆为 b0_main/b1_main、index_cheap 拆为 b2_index/b3_index，模型与价格不变（仍 deepseek-flash ¥2/8）；C6 LightRAG 检索的关键词抽取随 B3 用 b3_index。其余角色（judge/answer/draft/e4/match_assist）仍共用 DEEPSEEK_API_KEY。",
+  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供 QA 检索与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。2026-11-06 用户决定：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，roles 为唯一切换点，终评前用户确认目标矩阵（裁判目标含 GPT）后仅改本文件；rerank_unified 为本机 vLLM bge-reranker（:8001，免计费，C2 用 embed top-20 → rerank top-5，服务不可用降级 embed 序并显式披露）。2026-11-06 增补：draft_a/draft_b（合成草稿双模型）/e4_cross 同为 deepseek 占位（真实异源模型随终评矩阵在 0b 冻结时确认切换）。2026-11-20 用户决定：B0–B3 四批基线各用独立密钥环境变量（b0_main=ONESTEP_DEEPSEEK_API_KEY、b1_main=TWO_STEP_DEEPSEEK_API_KEY、b2_index=GRAPHRAG_DEEPSEEK_API_KEY、b3_index=LIGHTRAG_DEEPSEEK_API_KEY），原共用角色 b01_main 拆为 b0_main/b1_main、index_cheap 拆为 b2_index/b3_index，模型与价格不变（仍 deepseek-flash ¥2/8）；C6 LightRAG 检索的关键词抽取随 B3 用 b3_index。其余角色（judge/answer/draft/e4/match_assist）仍共用 DEEPSEEK_API_KEY。2026-11-21 用户决定：draft_b 执行通道改本机 claude -p（Claude Code 无头、--bare 零工具、模型 glm-5.3，经 runtime/claude_cli.ClaudeCliClient 换装），与 draft_a 单发 API 构成方法异构双草稿（金标一致项免人工，方法异构降低两侧相关错误）；提示词/校验/产物契约不变，认证走本机 claude 用户配置（不吃 api_key_env/base_url）；prices ¥/1M in/out=8/28（上下文 1M；2026-11-21 用户补价，货币口径同全表 CNY）。",
   "fill_at_freeze": [
     "roles.b0_main.model",
     "roles.b0_main.prices.in_per_1m",
@@ -166,13 +166,12 @@
       }
     },
     "draft_b": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
       "prices": {
-        "in_per_1m": 2.0,
-        "out_per_1m": 8.0
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
       }
     }
   }
