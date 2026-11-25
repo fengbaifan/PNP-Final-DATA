@@ -111,8 +111,8 @@ def test_check_models_loads_local_env(tmp_path, monkeypatch):
     f = tmp_path / ".env"
     f.write_text("PNP_ENVLOAD_COMMON=fake-key\n", encoding="utf-8")
     monkeypatch.setattr(envload, "default_env_paths", lambda: (f,))
-    models_cfg = {"roles": {"b3_index": {
+    models_cfg = {"roles": {"lightrag_index": {
         "model": "m", "api_key_env": "PNP_ENVLOAD_COMMON",
         "prices": {"in_per_1m": 0.0, "out_per_1m": 0.0}}}}
-    checked = common.check_models(models_cfg, ("b3_index",), "B3")
-    assert checked["b3_index"]["model"] == "m"
+    checked = common.check_models(models_cfg, ("lightrag_index",), "LightRAG")
+    assert checked["lightrag_index"]["model"] == "m"

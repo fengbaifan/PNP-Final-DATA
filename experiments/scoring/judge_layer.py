@@ -2,17 +2,17 @@
 双裁判分歧队列。
 
 另含 E1 侧两件：score_e1（证据支持率批量）与 map_predicates（自由谓词→
-受控谓词映射日志；宽松 F1 消费接线在 0c 编排补上）。
+受控谓词映射日志；宽松 F1 消费接线在 Stage1-Dryrun 编排补上）。
 
 编排口径（与 ANALYSIS-PLAN 披露一致）：
 - single/unsupported 的正确性与拒答以规则层为准（judgements 不产生行）；
-- faithfulness 对**上下文 items 为空**的题一律跳过（C1 为其特例；
+- faithfulness 对**上下文 items 为空**的题一律跳过（ClosedBook 为其特例；
   空上下文语义退化），summary 标 skipped；
 - citation_validity 仅当答案有引用标记**且**该题上下文非空时判；
-  C5/C6 框架上下文无逐条 span——上下文条目整体作为被引对象，
+  GraphRAG/LightRAG 框架上下文无逐条 span——上下文条目整体作为被引对象，
   口径记入 summary note；
 - 分歧：同 (condition, question_id, metric) 双裁判 |Δscore| > gap 或
-  0/1 布尔翻转 → disputes.csv（0c 只记录不消耗人工，1b 统一处理）。
+  0/1 布尔翻转 → disputes.csv（Stage1-Dryrun 只记录不消耗人工，Stage2-Eval 统一处理）。
 
 真实路径：JudgeRuntime.build 经 models.json 角色构造 JudgeLLM 及全套指标；
 离线/测试路径：直接注入工厂与指标（不触 DeepEval 真调用）。
@@ -135,7 +135,7 @@ PREDICATE_MAP_PROMPT = (Path(__file__).resolve().parents[1] / "configs"
 def score_e1(runs_root, systems: list[str], metric, resolver, out_dir) -> list[dict]:
     """E1 证据支持率批量：对每个系统的全部 run 汇总 evidence 逐条裁判。
 
-    - evidence.csv 缺失（B0–B3 无证据绑定）→ 该系统 n=0 行，note 标
+    - evidence.csv 缺失（四基线 无证据绑定）→ 该系统 n=0 行，note 标
       “evidence N/A（该系统无证据绑定）”；
     - 事实重建 = “{subj_name} {predicate} {obj_name}”（名称取该 run
       entities.csv；缺失回退 entity_id）；
@@ -350,7 +350,7 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
                              "mean": (sum(vals) / len(vals)) if vals else None}
         block["skipped"] = {
             "faithfulness": skips["faithfulness_empty_context"],
-            "reason": "无上下文，语义退化（ANALYSIS-PLAN 披露；C1 为其特例）"}
+            "reason": "无上下文，语义退化（ANALYSIS-PLAN 披露；ClosedBook 为其特例）"}
         block["notes"] = notes
         summary[cond] = block
     (out / "summary.json").write_text(

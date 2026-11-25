@@ -17,9 +17,9 @@ import textwrap
 HEADER_MARK = "〔page-header〕"
 MARKER_RE = re.compile(r"\[\^?\d+\]")
 
-_PARAMS = {("reflow", "v1"): 100, ("reflow", "v2"): 72,
-           ("headers", "v1"): (25, 1), ("headers", "v2"): (12, 2),
-           ("footnotes", "v1"): 1, ("footnotes", "v2"): 2}
+_PARAMS = {("reflow", "p1"): 100, ("reflow", "p2"): 72,
+           ("headers", "p1"): (25, 1), ("headers", "p2"): (12, 2),
+           ("footnotes", "p1"): 1, ("footnotes", "p2"): 2}
 
 
 def reflow(text: str, width: int) -> str:

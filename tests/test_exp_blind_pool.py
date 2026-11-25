@@ -21,7 +21,7 @@ def test_blind_pool_strips_system_labels_and_merges_v1_1(tmp_path):
         encoding="utf-8-sig",
     )
 
-    run_b2 = tmp_path / "runs" / "B2" / "r1"
+    run_b2 = tmp_path / "runs" / "GraphRAG" / "r1"
     common.write_run_dir(
         run_b2,
         entities=[
@@ -36,7 +36,7 @@ def test_blind_pool_strips_system_labels_and_merges_v1_1(tmp_path):
         qualifiers=[], evidence=[], cost_rows=[],
     )
 
-    run_s = tmp_path / "runs" / "S-Full" / "r1"
+    run_s = tmp_path / "runs" / "Ours-Full" / "r1"
     common.write_run_dir(
         run_s,
         entities=[
@@ -53,17 +53,17 @@ def test_blind_pool_strips_system_labels_and_merges_v1_1(tmp_path):
 
     pool_dir = tmp_path / "pool"
     meta = blind_pool.build_blind_pool(
-        {"B2": run_b2, "S-Full": run_s},
+        {"GraphRAG": run_b2, "Ours-Full": run_s},
         gold_dir=gold_v1,
         windows_dir=None,
         out_dir=pool_dir,
     )
-    # B2 与 S-Full 共同抽出的 (Guercino, born_in, Cento) 自动去重为同一匿名池化项，共 2 条待审
+    # B2 与 Ours-Full 共同抽出的 (Guercino, born_in, Cento) 自动去重为同一匿名池化项，共 2 条待审
     assert meta["pool_size"] == 2
 
     sheet_txt = (pool_dir / "blind_pool_sheet.csv").read_text(encoding="utf-8-sig")
-    assert "B2" not in sheet_txt
-    assert "S-Full" not in sheet_txt
+    assert "GraphRAG" not in sheet_txt
+    assert "Ours-Full" not in sheet_txt
     assert "b2_e1" not in sheet_txt
     assert "sr_miss" not in sheet_txt
 
@@ -84,7 +84,7 @@ def test_blind_pool_strips_system_labels_and_merges_v1_1(tmp_path):
         gold_v1_1,
     )
     assert audit["accepted"] == 1 and audit["rejected"] == 1
-    assert audit["rescued_by_system"] == {"B2": 1, "S-Full": 1}
+    assert audit["rescued_by_system"] == {"GraphRAG": 1, "Ours-Full": 1}
     new_rels = list(csv.DictReader(open(gold_v1_1 / "relations.csv", encoding="utf-8-sig")))
     assert len(new_rels) == 2
     assert json.loads((gold_v1_1 / "blind_pool_audit.json").read_text(encoding="utf-8"))["accepted"] == 1

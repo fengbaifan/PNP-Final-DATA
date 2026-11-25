@@ -19,7 +19,7 @@ def _make_windows(tmp_path):
 
 def test_window_scope_segment_provenance_s_series(tmp_path):
     wdir = _make_windows(tmp_path)
-    run_dir = tmp_path / "S-Full" / "r1"
+    run_dir = tmp_path / "Ours-Full" / "r1"
     common.write_run_dir(
         run_dir,
         entities=[
@@ -56,7 +56,7 @@ def test_window_scope_segment_provenance_s_series(tmp_path):
 
 def test_window_scope_straddling_and_outside_chunks(tmp_path):
     wdir = _make_windows(tmp_path)
-    run_dir = tmp_path / "B2" / "r1"
+    run_dir = tmp_path / "GraphRAG" / "r1"
     common.write_run_dir(
         run_dir,
         entities=[

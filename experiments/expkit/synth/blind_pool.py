@@ -1,10 +1,10 @@
 """运行后单盲池化补漏评审器（TREC / KBP Post-run Blinded Pooling，spec 2026-11-24 §2.4）。
 
-在事前金标 `gold/v1.0` 冻结并完成全部系统初次评分后，从各被评系统（B0–B3、S-*）
+在事前金标 `gold/adjudicated` 冻结并完成全部系统初次评分后，从各被评系统（Oneshot/Twostage/GraphRAG/LightRAG 与 Ours-*）
 窗口子图产出的未匹配高置信候选关系中各抽样至多 K 条，**彻底剥离系统名称与内部 ID**，
 合并去重并随机打乱为匿名编号 `P0001...` 写入 `blind_pool_sheet.csv`（对应关系封存于
 `pool_key_secret.json`）。人工仅凭原文与匿名命题单盲裁决 `accept / reject` 后，
-由 `apply_blind_pool` 生成增补金标 `gold/v1.1` 并统计各系统被挽回的真实正例（TP），
+由 `apply_blind_pool` 生成增补金标 `gold/pooled` 并统计各系统被挽回的真实正例（TP），
 消除事前标注盲区对不同范式系统的偏差，同时杜绝按系统名偏袒的循环污染。
 """
 from __future__ import annotations
@@ -174,7 +174,7 @@ def apply_blind_pool(
     gold_v1_dir: Path | str,
     out_gold_v1_1_dir: Path | str,
 ) -> dict:
-    """将单盲审定通过（human_verdict == 'accept'）的遗漏真值合入 gold/v1.1 并披露各系统挽回数。"""
+    """将单盲审定通过（human_verdict == 'accept'）的遗漏真值合入 gold/pooled 并披露各系统挽回数。"""
     gold_v1_dir = Path(gold_v1_dir)
     out_dir = Path(out_gold_v1_1_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

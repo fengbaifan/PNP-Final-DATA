@@ -4,13 +4,13 @@
 在保留「两整章冻结输入运行」不变的前提下，依据各系统产物的块/段溯源旁路表
 （entity_meta.csv / relation_meta.csv / source_units.jsonl / mentions.csv）
 确定性切出落入 37 段金标窗口的子图 (entities_in_window, relations_in_window)：
-1. 精确段级溯源系统（S 系）：source_units 含窗口 segment_id 即保留；
-2. 块级溯源系统（B1 / B2 / B3）：将每个 chunk / text_unit 原文与各章整章原文及窗口段定位比对：
+1. 精确段级溯源系统（Ours-*）：source_units 含窗口 segment_id 即保留；
+2. 块级溯源系统（Twostage / GraphRAG / LightRAG）：将每个 chunk / text_unit 原文与各章整章原文及窗口段定位比对：
    - 纯窗口内块（in_window）：其产出的实体与关系直接保留；
    - 跨窗口边界块（straddling，每章至多 1–2 个重叠块）：要求实体名称/别名见于窗口文本，
      且关系两端实体均见于窗口文本才保留（滤除块后半段外溢内容）；
    - 纯窗口外块（out_of_window）：全部过滤；
-3. 无分块全章单发系统（B0，无 source_units.jsonl）：按实体名称/别名在 37 段窗口原文中的
+3. 无分块全章单发系统（Oneshot，无 source_units.jsonl）：按实体名称/别名在 37 段窗口原文中的
    词边界/大小写不敏感子串出现投影出窗口活跃实体与内部边。
 """
 from __future__ import annotations

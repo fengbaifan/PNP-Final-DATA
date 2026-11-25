@@ -31,8 +31,8 @@ def test_chat_ok_and_cost_row(monkeypatch):
     c = llm.ChatClient(CFG, transport=t)
     text, usage = c.chat([{"role": "user", "content": "hi"}])
     assert text == "hello" and usage == {"prompt_tokens": 10, "completion_tokens": 5}
-    row = c.cost_row(usage, system="B0", run_id="r1", stage="oneshot", seconds=1.5)
-    assert row == {"system": "B0", "run_id": "r1", "stage": "oneshot",
+    row = c.cost_row(usage, system="Oneshot", run_id="r1", stage="oneshot", seconds=1.5)
+    assert row == {"system": "Oneshot", "run_id": "r1", "stage": "oneshot",
                    "tokens_in": 10, "tokens_out": 5, "calls": 1,
                    "usd": round(10 / 1e6 * 1.0 + 5 / 1e6 * 2.0, 8), "seconds": 1.5}
     sent = t.calls[0]["payload"]
@@ -64,9 +64,9 @@ def test_missing_env_raises(monkeypatch):
 
 
 def test_client_for_role(monkeypatch):
-    models = {"roles": {"b0_main": dict(CFG)}}
+    models = {"roles": {"oneshot_main": dict(CFG)}}
     monkeypatch.setenv("T_KEY", "k")
-    c = llm.client_for_role(models, "b0_main")
+    c = llm.client_for_role(models, "oneshot_main")
     assert c.model == "m"
     with pytest.raises(KeyError):
         llm.client_for_role(models, "nope")

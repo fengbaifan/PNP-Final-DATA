@@ -101,7 +101,7 @@ def score_run(
     result["hallucinated_endpoints"] = metrics.hallucinated_endpoint_rate(sys_rels, grounded)
     # refined 口径（ANALYSIS-PLAN 悬置①已决，2026-11-06）：grounded =
     # 金标实体 ∪ {系统实体：confirmed 匹配金标 或 name.casefold() 见于章文本
-    # corpus.casefold()}——B0 幽灵实体由此入分母；raw 口径保留同报（gold∪自声明）。
+    # corpus.casefold()}——Oneshot 幽灵实体由此入分母；raw 口径保留同报（gold∪自声明）。
     if grounded_texts is not None:
         corpus = "\n".join(grounded_texts).casefold()
         matched_sys = {m["sys_id"] for m in matches}

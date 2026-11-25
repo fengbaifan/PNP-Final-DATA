@@ -1,8 +1,8 @@
-"""C1–C6 统一作答层：同一作答模型与提示模板，仅检索上下文构造不同。
+"""E3 问答统一作答层：同一作答模型与提示模板，仅检索上下文构造不同。
 
-C1 闭卷 / C2 书 RAG（embed+rerank）/ C3 KB 事实 / C4 书+KB 合并 /
-C5 GraphRAG / C6 LightRAG（C5/C6 上下文经 framework_retrieval 适配器注入）。
-检索上下文随作答冻结进 runs（contexts.jsonl），保证金标版本变化仅重跑评分层。
+ClosedBook 闭卷 / BookRAG 书检索（embed+rerank）/ KB 知识库事实 / BookPlusKB 书+KB 合并 /
+GraphRAG / LightRAG（GraphRAG/LightRAG 上下文经 framework_retrieval 适配器注入）。
+检索上下文随作答冻结进 runs（contexts.jsonl），保证金标更新仅重跑评分层。
 产物布局：<out_root>/<COND>/<answer_role>/<run_id>/{answers.csv, contexts.jsonl,
 cost.jsonl, run.json}；cost 行 system=条件名、stage=条件名（论文成本表按条件分列）。
 """
@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from experiments.expkit.runtime import jsonio
-CONDITIONS = ("C1", "C2", "C3", "C4", "C5", "C6")
+
+CONDITIONS = ("ClosedBook", "BookRAG", "KB", "BookPlusKB", "GraphRAG", "LightRAG")
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "qa_answer.md"
 
 
@@ -26,7 +27,7 @@ class Deps:
     answer_role: str                  # models.json 角色名
     book_retriever: object | None = None   # callable query -> {"items", "rerank"}
     kb_retriever: object | None = None     # 同上（items 带 evidence）
-    framework_context: object | None = None  # callable query -> str（C5/C6 共用）
+    framework_context: object | None = None  # callable query -> str（GraphRAG/LightRAG 共用）
 
 
 def _norm_items(hits: list[dict]) -> list[dict]:
@@ -42,17 +43,17 @@ def _norm_items(hits: list[dict]) -> list[dict]:
 
 
 def build_context(cond: str, question: str, deps: Deps) -> tuple[list[dict], dict]:
-    if cond == "C1":
+    if cond == "ClosedBook":
         return [], {"note": "闭卷作答，无资料"}
-    if cond in ("C2", "C3"):
-        retriever = (deps.book_retriever if cond == "C2" else deps.kb_retriever)
+    if cond in ("BookRAG", "KB"):
+        retriever = (deps.book_retriever if cond == "BookRAG" else deps.kb_retriever)
         if retriever is None:
-            raise ValueError(f"条件 {cond} 需要 {'--book-index' if cond == 'C2' else '--kb-index'}")
+            raise ValueError(f"条件 {cond} 需要 {'--book-index' if cond == 'BookRAG' else '--kb-index'}")
         res = retriever(question)
         return _norm_items(res["items"]), {"rerank": res.get("rerank")}
-    if cond == "C4":
+    if cond == "BookPlusKB":
         if deps.book_retriever is None or deps.kb_retriever is None:
-            raise ValueError("条件 C4 需要 --book-index 与 --kb-index")
+            raise ValueError("条件 BookPlusKB 需要 --book-index 与 --kb-index")
         b = deps.book_retriever(question)
         k = deps.kb_retriever(question)
         items, seen = [], set()
@@ -65,14 +66,14 @@ def build_context(cond: str, question: str, deps: Deps) -> tuple[list[dict], dic
                 it["n"] = len(items) + 1
                 items.append(it)
         return items, {"rerank": {"book": b.get("rerank"), "kb": k.get("rerank")}}
-    if cond in ("C5", "C6"):
+    if cond in ("GraphRAG", "LightRAG"):
         if deps.framework_context is None:
-            raise ValueError(f"条件 {cond} 需要 {'--b2-index-dir' if cond == 'C5' else '--b3-workdir'}")
+            raise ValueError(f"条件 {cond} 需要 {'--graphrag-index-dir' if cond == 'GraphRAG' else '--lightrag-workdir'}")
         text = deps.framework_context(question)
         return [{"n": 1, "kind": "framework", "source_file": "",
                  "source_span": "", "text": text, "evidence": []}], {
             "note": "框架原生检索上下文，无逐条来源 span（引证口径见 judge_layer）"}
-    raise ValueError(f"条件 {cond} 非法（C1–C6）")
+    raise ValueError(f"条件 {cond} 非法（{'/'.join(CONDITIONS)}）")
 
 
 def _render_context_block(items: list[dict]) -> str:
@@ -100,7 +101,7 @@ def render_prompt(question: str, items: list[dict]) -> str:
 def run(questions: list[dict], condition: str, deps: Deps, out_root,
         run_id: str = "r1") -> Path:
     if condition not in CONDITIONS:
-        raise ValueError(f"条件 {condition} 非法（C1–C6）")
+        raise ValueError(f"条件 {condition} 非法（{'/'.join(CONDITIONS)}）")
     out_dir = Path(out_root) / condition / deps.answer_role / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -146,8 +147,8 @@ def _npz_retriever(index_path, embed_client, rerank_client,
     idx = retrieval.VectorIndex.load(index_path)
 
     def retriever(query):
-        return retrieval.retrieve_c2(query, idx, embed_client, rerank_client,
-                                     k_embed, k_final)
+        return retrieval.retrieve_ranked(query, idx, embed_client, rerank_client,
+                                         k_embed, k_final)
     return retriever
 
 
@@ -157,44 +158,44 @@ def main() -> None:
     from experiments.expkit.runtime import embed as embed_mod, llm  # noqa: F401
     from experiments.expkit.freeze import inputs  # noqa: F401
     from experiments.expkit.qa import qa_gen  # noqa: F401
-    ap = argparse.ArgumentParser(description="C1–C6 统一作答层运行器")
+    ap = argparse.ArgumentParser(description="E3 问答统一作答层运行器")
     ap.add_argument("--qa", required=True, help="qa.jsonl 路径")
     ap.add_argument("--condition", required=True, choices=CONDITIONS)
     ap.add_argument("--answer-role", required=True,
                     help="models.json 角色名（answer_open|answer_closed）")
     ap.add_argument("--run-id", default="r1")
     ap.add_argument("--out-root", default="experiments/data/runs/qa")
-    ap.add_argument("--book-index", help="C2/C4 书索引 .npz")
-    ap.add_argument("--kb-index", help="C3/C4 KB 索引 .npz")
-    ap.add_argument("--b2-index-dir", help="C5 GraphRAG 索引目录")
-    ap.add_argument("--b3-workdir", help="C6 LightRAG 工作目录")
+    ap.add_argument("--book-index", help="BookRAG/BookPlusKB 书索引 .npz")
+    ap.add_argument("--kb-index", help="KB/BookPlusKB 知识库索引 .npz")
+    ap.add_argument("--graphrag-index-dir", help="GraphRAG 索引 output 目录")
+    ap.add_argument("--lightrag-workdir", help="LightRAG 工作目录")
     args = ap.parse_args()
 
     models = llm.load_models("experiments/configs/models.json")
     client = llm.client_for_role(models, args.answer_role)
     deps = Deps(client=client, answer_role=args.answer_role)
-    if args.condition in ("C2", "C4"):
+    if args.condition in ("BookRAG", "BookPlusKB"):
         if not args.book_index:
-            raise SystemExit("条件 C2/C4 需要 --book-index")
+            raise SystemExit("条件 BookRAG/BookPlusKB 需要 --book-index")
         emb = embed_mod.EmbedClient(models["roles"]["embed_unified"])
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.book_retriever = _npz_retriever(args.book_index, emb, rr)
-    if args.condition in ("C3", "C4"):
+    if args.condition in ("KB", "BookPlusKB"):
         if not args.kb_index:
-            raise SystemExit("条件 C3/C4 需要 --kb-index")
+            raise SystemExit("条件 KB/BookPlusKB 需要 --kb-index")
         emb = embed_mod.EmbedClient(models["roles"]["embed_unified"])
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.kb_retriever = _npz_retriever(args.kb_index, emb, rr)
-    if args.condition in ("C5", "C6"):
+    if args.condition in ("GraphRAG", "LightRAG"):
         from experiments.runners import framework_retrieval as fr
-        if args.condition == "C5":
-            if not args.b2_index_dir:
-                raise SystemExit("条件 C5 需要 --b2-index-dir")
-            deps.framework_context = fr.make_graphrag_context(args.b2_index_dir)
+        if args.condition == "GraphRAG":
+            if not args.graphrag_index_dir:
+                raise SystemExit("条件 GraphRAG 需要 --graphrag-index-dir")
+            deps.framework_context = fr.make_graphrag_context(args.graphrag_index_dir)
         else:
-            if not args.b3_workdir:
-                raise SystemExit("条件 C6 需要 --b3-workdir")
-            deps.framework_context = fr.make_lightrag_context(args.b3_workdir)
+            if not args.lightrag_workdir:
+                raise SystemExit("条件 LightRAG 需要 --lightrag-workdir")
+            deps.framework_context = fr.make_lightrag_context(args.lightrag_workdir)
 
     questions = [json.loads(x) for x in
                  Path(args.qa).read_text(encoding="utf-8").splitlines() if x]

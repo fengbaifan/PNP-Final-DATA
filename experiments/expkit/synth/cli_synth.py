@@ -1,4 +1,4 @@
-"""草稿审定链命令行入口（RUNBOOK-0b 第 2 步逐条可复制执行）：
+"""草稿审定链命令行入口（RUNBOOK-Stage1-Run 第 2 步逐条可复制执行）：
 
     # 1) 生成原文窗口（离线，不调模型）
     python -m experiments.expkit.synth.cli_synth windows \
@@ -33,7 +33,7 @@ diff→derive，后者喂 E2 审计与校准题集），拆为 extract 与 prean
 两个子命令，diff 增 --only 联动。
 角色（draft_a/draft_b）读 configs/models.json，为唯一模型切换点。
 审计抽样表（--audit 目录）由 expkit.audit.sheets.build_sheets 预先生成
-（experiments/data/audit/ 已入库，0b 直接用）。
+（experiments/data/audit/ 已入库，Stage1-Run 直接用）。
 """
 from __future__ import annotations
 
@@ -132,13 +132,13 @@ def cmd_diff(args) -> None:
                 print(f"windows-ch{ch}/{layer}: agreed={m['agreed']} "
                       f"only_a={m['only_a']} only_b={m['only_b']}")
     print(f"自查：{args.out}/merged-*.csv（一致项=合成草稿 v0 分母）、"
-          f"disputes-*.csv（分歧优先队列，1a 人工先看）")
+          f"disputes-*.csv（分歧优先队列，Stage2-Gold 人工先看）")
 
 
 def cmd_derive(args) -> None:
     counts = deriver.derive_relations(args.dir, args.out)
     print("自查：同目录 derive-meta.json（关系/属性/端点无效/unmapped 计数——"
-          "链接损耗披露）；unmapped 行 pred 留空、pred_free 保留，1a 优先处理")
+          "链接损耗披露）；unmapped 行 pred 留空、pred_free 保留，Stage2-Gold 优先处理")
 
 
 def cmd_calibration(args) -> None:
@@ -177,7 +177,7 @@ def main(argv=None) -> None:
     p.add_argument("--concurrency", type=int, default=5,
                    help="段级有界并发（默认 5，2026-11-21 用户定；断点 "
                         "progress.jsonl 恒开，不受此参数影响；全量值由探针定，"
-                        "见 RUNBOOK-0b §2）")
+                        "见 RUNBOOK-Stage1-Run §2）")
     p.set_defaults(fn=cmd_extract)
 
     p = sub.add_parser("preannotate",
@@ -190,7 +190,7 @@ def main(argv=None) -> None:
     p.add_argument("--concurrency", type=int, default=5,
                    help="行级有界并发（默认 5，2026-11-21 用户定；断点 "
                         "progress.jsonl 恒开，不受此参数影响；全量值由探针定，"
-                        "见 RUNBOOK-0b §2）")
+                        "见 RUNBOOK-Stage1-Run §2）")
     p.set_defaults(fn=cmd_preannotate)
 
     p = sub.add_parser("diff", help="比对两份草稿（离线）")
@@ -202,7 +202,7 @@ def main(argv=None) -> None:
     p.add_argument("--windows", default=None,
                    help="可选原文窗口目录（提供则额外渲染顺读式审定稿 review-windows.md）")
     p.add_argument("--only", choices=("all", "audit", "windows"), default="all",
-                   help="all=五层审计+窗口都比（0b 全量口径）；windows=只比窗口"
+                   help="all=五层审计+窗口都比（Stage1-Run 全量口径）；windows=只比窗口"
                         "抽取（金标推进先行，审计侧后补后重跑全量）；audit=只比五层")
     p.set_defaults(fn=cmd_diff)
 

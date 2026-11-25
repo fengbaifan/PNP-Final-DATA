@@ -24,13 +24,13 @@ class FakeGEval:
 
 def test_e3_flow_two_judges_and_dispute(tmp_path):
     answers = [
-        {"question_id": "q1", "qtype": "multi", "condition": "C3",
+        {"question_id": "q1", "qtype": "multi", "condition": "KB",
          "answer": "桂尔奇诺 [1]"},
-        {"question_id": "q2", "qtype": "qualifier", "condition": "C3",
+        {"question_id": "q2", "qtype": "qualifier", "condition": "KB",
          "answer": "约1665年 [1]"},
-        {"question_id": "q3", "qtype": "single", "condition": "C3",
+        {"question_id": "q3", "qtype": "single", "condition": "KB",
          "answer": "Guercino"},
-        {"question_id": "q4", "qtype": "unsupported", "condition": "C3",
+        {"question_id": "q4", "qtype": "unsupported", "condition": "KB",
          "answer": "书中无据"},
     ]
     qa = {r["question_id"]: r for r in [
@@ -63,7 +63,7 @@ def test_e3_flow_two_judges_and_dispute(tmp_path):
                          faith_factory=lambda: FakeFaith(1.0),
                          qualifier_metric=FakeQual())
     jl.score_e3(answers=answers, qa=qa, contexts=contexts, judges=[j1, j2],
-                out_dir=out, conditions=["C3"])
+                out_dir=out, conditions=["KB"])
 
     judg = [json.loads(x) for x in
             (out / "judgements.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -77,13 +77,13 @@ def test_e3_flow_two_judges_and_dispute(tmp_path):
         disputes = list(csv.DictReader(fh))
     assert any(d["question_id"] == "q1" for d in disputes)
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-    assert "C3" in summary and (out / "judge-cost.jsonl").exists()
+    assert "KB" in summary and (out / "judge-cost.jsonl").exists()
 
 
 def test_e1_evidence_support_batch(tmp_path):
     runs = tmp_path
     from pathlib import Path
-    run = Path(runs) / "S-Full" / "r1"
+    run = Path(runs) / "Ours-Full" / "r1"
     run.mkdir(parents=True)
     with open(run / "entities.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["entity_id", "name", "type"])
@@ -112,19 +112,19 @@ def test_e1_evidence_support_batch(tmp_path):
 
     m = OkMetric()
     out = tmp_path / "out"
-    jl.score_e1(runs_root=runs, systems=["S-Full"], metric=m,
+    jl.score_e1(runs_root=runs, systems=["Ours-Full"], metric=m,
                 resolver=lambda f, s: "span text", out_dir=out)
     csv_out = list(csv.DictReader(open(out / "evidence-support.csv", encoding="utf-8-sig")))
-    assert csv_out[0]["system"] == "S-Full" and csv_out[0]["n"] == "1"
+    assert csv_out[0]["system"] == "Ours-Full" and csv_out[0]["n"] == "1"
     assert csv_out[0]["rate"] == "1.0"
     assert "created_by" in m.calls[0][0]
 
     # 无 evidence.csv 的系统（B0–B3）：n=0 行 + evidence N/A 注记
-    (tmp_path / "B2" / "r1").mkdir(parents=True)
-    jl.score_e1(runs_root=runs, systems=["B2"], metric=m,
+    (tmp_path / "GraphRAG" / "r1").mkdir(parents=True)
+    jl.score_e1(runs_root=runs, systems=["GraphRAG"], metric=m,
                 resolver=lambda f, s: "span text", out_dir=out)
     csv_out = list(csv.DictReader(open(out / "evidence-support.csv", encoding="utf-8-sig")))
-    b2 = next(r for r in csv_out if r["system"] == "B2")
+    b2 = next(r for r in csv_out if r["system"] == "GraphRAG")
     assert b2["n"] == "0" and "evidence N/A" in b2["note"]
 
 

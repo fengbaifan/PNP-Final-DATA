@@ -10,5 +10,4 @@ relations 300 / decisions 200 / fields 250。每行 = 从 `04-knowledge/tables/`
 E1 金标）；judge–人一致率经校准题集作辅助指标报告（门槛 0.85）。
 
 重建（如源表变化需重抽样时才用）：`expkit.audit.sheets.build_sheets`
-（Python API，层规格在 `configs/layers.json`）。层键 2026-11-19 由
-G-ENT…G-FLD 改为全词，抽样行与 seed 不变。
+（Python API，层规格在 `configs/layers.json`）。

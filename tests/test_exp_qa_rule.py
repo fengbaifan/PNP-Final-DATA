@@ -50,9 +50,9 @@ def test_mcnemar_paired_across_conditions():
 
 
 def test_write_outputs(tmp_path):
-    qa_rule.write_outputs(ROWS, condition="C3", answer_role="answer_open",
+    qa_rule.write_outputs(ROWS, condition="KB", answer_role="answer_open",
                           out_dir=tmp_path, contexts=None, resolver=None)
     import csv
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
-    assert summary["condition"] == "C3"
+    assert summary["condition"] == "KB"
     assert (tmp_path / "items.csv").exists()

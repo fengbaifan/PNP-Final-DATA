@@ -1,24 +1,23 @@
-"""B2 GraphRAG 框架基线：官方 CLI 索引 → 产物适配为 runs 布局（spec §5.1）。
+"""GraphRAG 框架基线：官方 CLI 索引 → 产物适配为 runs 布局（spec §5.1）。
 
 两层结构：
 - adapt()：框架产物行 → runs 布局行的纯适配，无框架依赖，离线可测
-  （tests/test_exp_b2.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md，
-  届时 models.json 的 embed_unified 占位值已冻结）。
+  （tests/test_exp_graphrag.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md）。
 - _build_index()：对照已安装 graphrag 3.3.0 实装（本机 site-packages 源码逐一
   核实，见各处"graphrag 3.3.0:"注释），官方 CLI 路线：代码生成 settings.yaml
   → subprocess 调 `python -m graphrag index --root <workdir>` → 读
   output/entities.parquet / relationships.parquet。
 
-B2 指标适配口径（spec §5.1 已声明的预期，勿在评分侧补挂）：
-- 实体免类型：type 恒空串（spec §5.1 口径。2026-11-20 起索引注入九类
-  纯标签对齐目标词表——见 _write_settings；但框架词表仅 prompt 软约束、
-  无后验收敛，类型产出不保证落词表内，类型对比需裁判映射层，未启用）；
+GraphRAG 指标适配口径（spec §5.1 与 Schema v3 双轨评测）：
+- 实体透传九类标签：索引经 _write_settings 注入九类纯标签对齐目标
+  词表（GraphRAG 3.3.0 在 entities.parquet 中大写落盘，如 PERSON/WORK）；导出时
+  strip().lower() 归一透传至 entities.csv 的 type 列（与 LightRAG 透传一致），同时参与
+  Strict Entity F1（类型一致）与 Relaxed Entity F1（免类型）双口径评测；
 - 关系仅宽松 F1：谓词 freeform（取框架关系行的 description 字段原样，
   由裁判层映射），不做受控谓词表过滤；
 - 证据指标 N/A：框架索引不产出章节行级证据绑定，evidence 恒空。
 
-社区报告链失败的受控容忍（产物边界=finalize_graph，2026-11-06 决策见
-smoke.md 修复记录与 spec §13）：社区报告不在 B2 计分口径内（B2 只消费
+社区报告链失败的受控容忍（产物边界=finalize_graph）：社区报告不在 GraphRAG 计分口径内（只消费
 entities/relationships parquet），而 graphrag 3.3.0 的 create_community_reports
 在 DeepSeek 上确定性失败（community_reports_extractor.py:84 硬编码
 response_format=<pydantic>，litellm 无条件转 json_schema(strict) 型，不受
@@ -28,7 +27,7 @@ enable_json_schema_validation 控制；json_object 型可用但配置层无切�
 exit≠0 受控容忍并全程披露（index.log 标记行 + cost 行 note），其余失败照旧
 抛错。
 
-索引工作目录默认 experiments/.work/b2/<run_id>（.gitignore 忽略，产物大：
+索引工作目录默认 experiments/.work/graphrag/<run_id>（.gitignore 忽略，产物大：
 LLM 缓存、lancedb 向量库、parquet 等），runs 布局产物照常写 experiments/data/runs。
 """
 from __future__ import annotations
@@ -46,17 +45,25 @@ from experiments.runners import common
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 _MODELS_CFG = _CONFIGS / "models.json"
-_DEFAULT_WORK_ROOT = Path("experiments/.work/b2")   # cwd 相对，gitignored
+_DEFAULT_WORK_ROOT = Path("experiments/.work/graphrag")   # cwd 相对，gitignored
 
-_CHAT_ROLE = "b2_index"           # 框架索引的 chat 模型（图抽取/描述摘要/社区报告）
-_EMBED_ROLE = "embed_unified"     # 框架索引的 embedding 模型（spec C2 统一 embedder）
+_CHAT_ROLE = "graphrag_index"     # 框架索引的 chat 模型（图抽取/描述摘要/社区报告）
+_EMBED_ROLE = "embed_unified"     # 框架索引的 embedding 模型（统一 embedder）
+
+
+def _norm_type(val) -> str:
+    """框架 entity_type 归一：GraphRAG 3.3.0 内部将类型转大写（如 PERSON/WORK），
+    导出时 strip + lower 对齐项目九类小写标签；None/NaN 归一为空串。"""
+    if val is None or val != val:
+        return ""
+    return str(val).strip().lower()
 
 
 def adapt(entities: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict]]:
     """框架产物行 → runs 布局行：(entities_rows, relations_rows)。
 
     - entity_id：框架 id 透传（str() 归一，防 numpy/pyarrow 标量类型）；
-    - name：框架原名原样；type 恒 ""（B2 免类型口径，spec §5.1）；
+    - name：框架原名原样；type：框架 entity_type 经小写去空白归一后透传；
     - relation_id/端点 id：同上透传；谓词取框架描述字段原样（freeform）；
     - direction 恒 "->"（框架关系无方向语义）；origin 恒 "framework"；
     - weight 等附加列丢弃；重复实体 id 抛 ValueError（数据损坏如实报）。
@@ -69,7 +76,7 @@ def adapt(entities: list[dict], edges: list[dict]) -> tuple[list[dict], list[dic
             raise ValueError(f"框架实体 id 重复：{eid!r}")
         seen.add(eid)
         ent_rows.append({"entity_id": eid, "name": str(e.get("name", "")),
-                         "type": ""})
+                         "type": _norm_type(e.get("type"))})
     rel_rows: list[dict] = []
     for r in edges:
         rel_rows.append({"relation_id": str(r.get("id", "")),
@@ -81,7 +88,7 @@ def adapt(entities: list[dict], edges: list[dict]) -> tuple[list[dict], list[dic
 
 
 def _write_settings(workdir: Path, models_cfg: dict) -> None:
-    """从 models_cfg 生成 workdir/settings.yaml（chat=b2_index、embed=embed_unified）。
+    """从 models_cfg 生成 workdir/settings.yaml（chat=graphrag_index、embed=embed_unified）。
 
     graphrag 3.3.0 依据：
     - 字段结构照官方 init 模板 graphrag/config/init_content.py（INIT_YAML）：
@@ -105,14 +112,14 @@ def _write_settings(workdir: Path, models_cfg: dict) -> None:
       ["organization","person","geo","event"]（config/defaults.py
       ExtractGraphDefaults），注入抽取 prompt 槽位 "- entity_type: One of
       the following types: [{entity_types}]"（prompts/index/extract_graph.py
-      GRAPH_EXTRACTION_PROMPT）。显式写出即整体替换默认词表（与 B1 同目标
+      GRAPH_EXTRACTION_PROMPT）。显式写出即整体替换默认词表（与 Twostage 同目标
       词表，排除词汇 handicap，spec §5.2）；prompt 其余部分（含 few-shot）
       保持框架原生。
     """
     chat = models_cfg["roles"][_CHAT_ROLE]
     embed = models_cfg["roles"][_EMBED_ROLE]
-    # FILL_FREEZE/密钥环境变量守卫（B2/B3 共用实现，见 common.check_models）
-    common.check_models(models_cfg, (_CHAT_ROLE, _EMBED_ROLE), "B2")
+    # FILL_FREEZE/密钥环境变量守卫（GraphRAG/LightRAG 共用实现，见 common.check_models）
+    common.check_models(models_cfg, (_CHAT_ROLE, _EMBED_ROLE), "GraphRAG")
 
     def _model_block(cfg: dict) -> str:
         return (
@@ -303,8 +310,9 @@ def _build_index(chapter_text: str, workdir: Path,
     rel_df = pd.read_parquet(out / "relationships.parquet")
 
     # 实体：finalize_entities 按 title 去重后分配 uuid id（operations/
-    # finalize_entities.py）——id 透传、title 即框架原名。
-    entities = [{"id": str(row["id"]), "name": str(row["title"])}
+    # finalize_entities.py）——id 透传、title 即框架原名、type 归一小写透传。
+    entities = [{"id": str(row["id"]), "name": str(row["title"]),
+                 "type": _norm_type(row.get("type"))}
                 for _, row in ent_df.iterrows()]
     # 关系端点是实体 title 而非 id（finalize_graph._build_degree_map 以
     # title 对齐 source/target），这里经 title→id 表解析成实体 id 后交 adapt。
@@ -334,7 +342,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     total_tokens, successful_response_count, …}}（memory_metrics_store.py 的
     atexit → file_metrics_writer.py）。usd 按 models.json 角色价格换算
     （项目口径；litellm 成本注册表不含 GLM 占位模型，不作依据）。
-    记录 id 的模型名匹配 b2_index → 记为 index-llm，匹配 embed_unified →
+    记录 id 的模型名匹配 graphrag_index → 记为 index-llm，匹配 embed_unified →
     index-embed。拿不到任何用量记录时如实记 0 并加 note（不虚报）。
     seconds 为框架索引墙钟时间，只记在首行（避免按行求和时重复计）。
     """
@@ -371,12 +379,12 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
                        + tokens_out / 1e6 * prices["out_per_1m"])
                 calls = int(m.get("successful_response_count",
                                   m.get("attempted_request_count", 0)))
-                rows.append({"system": "B2", "run_id": run_id, "stage": stage,
+                rows.append({"system": "GraphRAG", "run_id": run_id, "stage": stage,
                              "tokens_in": tokens_in, "tokens_out": tokens_out,
                              "calls": calls, "usd": round(usd, 8),
                              "seconds": 0.0, "note": "framework-metrics-jsonl"})
     if not rows:                                   # 框架未产出可用量记录——如实记 0
-        return [{"system": "B2", "run_id": run_id, "stage": "index",
+        return [{"system": "GraphRAG", "run_id": run_id, "stage": "index",
                  "tokens_in": 0, "tokens_out": 0, "calls": 0, "usd": 0.0,
                  "seconds": round(seconds, 3),
                  "note": "framework-reported-unavailable"}]
@@ -386,9 +394,10 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
 
 def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
     """零 API 成本离线补投：从已完成的 graphrag workdir/output/*.parquet 提取
-    text_unit_ids 与描述信息，为既有 runs/B2/<run_id> 写入旁路溯源表
-    entity_meta.csv / relation_meta.csv（标 undirected=true）/ source_units.jsonl，
-    不动既有 entities.csv / relations.csv / cost.jsonl。"""
+    entity_type、text_unit_ids 与描述信息，为既有 runs/GraphRAG/<run_id> 回填
+    entities.csv 的小写 type 列并写入旁路溯源表 entity_meta.csv /
+    relation_meta.csv（标 undirected=true）/ source_units.jsonl，
+    不动既有 entities.csv 的 id/name 与行序、relations.csv 及 cost.jsonl。"""
     import csv as _csv
     import pandas as pd
 
@@ -415,11 +424,14 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
             return ""
         return str(val).strip()
 
+    id_to_type: dict[str, str] = {}
     entity_meta = []
     for _, row in ent_df.iterrows():
+        eid = str(row["id"])
+        id_to_type[eid] = _norm_type(row.get("type"))
         t_units = _to_id_list(row.get("text_unit_ids"))
         entity_meta.append({
-            "entity_id": str(row["id"]),
+            "entity_id": eid,
             "name_en": _clean_str(row.get("title")),
             "name_zh": "",
             "aliases": "",
@@ -447,6 +459,27 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
             })
 
     run_dir.mkdir(parents=True, exist_ok=True)
+    types_backfilled = 0
+    ent_csv = run_dir / "entities.csv"
+    if ent_csv.is_file():
+        with open(ent_csv, encoding="utf-8-sig", newline="") as fh:
+            existing_ents = list(_csv.DictReader(fh))
+        updated_ents = []
+        for row in existing_ents:
+            eid = str(row.get("entity_id", ""))
+            new_type = id_to_type.get(eid, _norm_type(row.get("type")))
+            if row.get("type", "") != new_type:
+                types_backfilled += 1
+            updated_ents.append({
+                "entity_id": eid,
+                "name": row.get("name", ""),
+                "type": new_type,
+            })
+        with open(ent_csv, "w", newline="", encoding="utf-8") as fh:
+            w = _csv.DictWriter(fh, fieldnames=["entity_id", "name", "type"])
+            w.writeheader()
+            w.writerows(updated_ents)
+
     with open(run_dir / "entity_meta.csv", "w", newline="", encoding="utf-8") as fh:
         w = _csv.DictWriter(fh, fieldnames=["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"])
         w.writeheader()
@@ -462,6 +495,7 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
     return {
         "reprojected": True,
         "entities": len(entity_meta),
+        "types_backfilled": types_backfilled,
         "relations": len(relation_meta),
         "source_units": len(source_units),
     }
@@ -469,7 +503,7 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
 
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
-    """框架索引 → adapt → 写 experiments/data/runs/B2/<run_id>；返回 run 目录。"""
+    """框架索引 → adapt → 写 experiments/data/runs/GraphRAG/<run_id>；返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
     if workdir is None:
@@ -482,28 +516,28 @@ def run(chapter_text: str, out_root: Path, run_id: str,
                               seconds=t.seconds)
     if notes:
         cost_rows[0]["note"] += f"; tolerated: {notes}"
-    out_run_dir = common.write_run_dir(Path(out_root) / "B2" / run_id, ents, rels,
+    out_run_dir = common.write_run_dir(Path(out_root) / "GraphRAG" / run_id, ents, rels,
                                        [], [], cost_rows)
     reproject_workdir(workdir, out_run_dir)
     return out_run_dir
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="B2 GraphRAG 框架基线：官方 CLI 索引+适配")
+    ap = argparse.ArgumentParser(description="GraphRAG 框架基线：官方 CLI 索引+适配")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
     ap.add_argument("--out-root", default="experiments/data/runs",
                     help="runs 根目录（cwd 相对路径）")
     ap.add_argument("--workdir", default=None,
-                    help="索引工作目录（默认 experiments/.work/b2/<run_id>，"
+                    help="索引工作目录（默认 experiments/.work/graphrag/<run_id>，"
                          "gitignored：框架产物大，不入库）")
     args = ap.parse_args()
-    common.verify_inputs_manifest()    # CLI 预检：输入漂移显式失败（终审 Issue 6）
+    common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
     chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, out_root=Path(args.out_root),
                   run_id=args.run_id, workdir=args.workdir, models_cfg=models)
-    print(f"B2 done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
+    print(f"GraphRAG done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
 
 
 if __name__ == "__main__":

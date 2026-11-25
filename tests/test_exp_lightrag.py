@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from experiments.runners import b3_lightrag
+from experiments.runners import lightrag_runner
 
 
 def test_adapt_entities_with_type_passthrough():
@@ -14,7 +14,7 @@ def test_adapt_entities_with_type_passthrough():
                 {"id": "e2", "name": "Altarpiece", "type": ""}]
     edges = [{"id": "r1", "source": "e1", "target": "e2",
               "predicate": "painted for", "weight": 3.0}]
-    ents, rels = b3_lightrag.adapt(entities, edges)
+    ents, rels = lightrag_runner.adapt(entities, edges)
     assert ents[0] == {"entity_id": "e1", "name": "Guercino", "type": "person"}
     assert ents[1] == {"entity_id": "e2", "name": "Altarpiece", "type": ""}
     assert rels[0]["predicate"] == "painted for" and rels[0]["direction"] == "->"
@@ -24,7 +24,7 @@ def test_adapt_entities_with_type_passthrough():
 def test_adapt_duplicate_entity_id_raises():
     # 框架产物 id 重复（数据损坏信号）——如实报错而非静默丢行/覆盖。
     with pytest.raises(ValueError, match="e1"):
-        b3_lightrag.adapt([{"id": "e1", "name": "A", "type": "person"},
+        lightrag_runner.adapt([{"id": "e1", "name": "A", "type": "person"},
                            {"id": "e1", "name": "B", "type": "person"}], [])
 
 
@@ -37,11 +37,11 @@ def test_run_with_mocked_index_writes_b3_layout(tmp_path, monkeypatch):
     edges = [{"id": "Cento-Guercino", "source": "Guercino", "target": "Cento",
               "predicate": "born in", "weight": 1.0}]
     monkeypatch.setattr(
-        b3_lightrag, "_build_index",
+        lightrag_runner, "_build_index",
         lambda text, workdir, models_cfg: (entities, edges))
-    run_dir = b3_lightrag.run(chapter_text="CH7 TEXT", out_root=tmp_path,
+    run_dir = lightrag_runner.run(chapter_text="CH7 TEXT", out_root=tmp_path,
                               run_id="r1", workdir=tmp_path / "work")
-    assert run_dir == tmp_path / "B3" / "r1"
+    assert run_dir == tmp_path / "LightRAG" / "r1"
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert [e["entity_id"] for e in ents] == ["Guercino", "Cento"]
     assert ents[0]["type"] == "person"            # B3 entity_type 透传口径
@@ -53,7 +53,7 @@ def test_run_with_mocked_index_writes_b3_layout(tmp_path, monkeypatch):
     assert not (run_dir / "evidence.csv").exists()         # 证据指标 N/A（spec §5.1）
     cost = [json.loads(x) for x in
             (run_dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(cost) == 1 and cost[0]["system"] == "B3"
+    assert len(cost) == 1 and cost[0]["system"] == "LightRAG"
     assert cost[0]["tokens_in"] == 0 and cost[0]["usd"] == 0.0
     assert cost[0]["note"] == "framework-reported-unavailable"  # 拿不到时如实记 0
 
@@ -66,7 +66,7 @@ def test_extract_cost_reads_usage_json(tmp_path):
              "embed": {"prompt_tokens": 200, "completion_tokens": 0,
                        "calls": 2}}
     (tmp_path / "usage.json").write_text(json.dumps(usage), encoding="utf-8")
-    rows = b3_lightrag._extract_cost(tmp_path, _CFG, run_id="r1", seconds=12.5)
+    rows = lightrag_runner._extract_cost(tmp_path, _CFG, run_id="r1", seconds=12.5)
     assert [r["stage"] for r in rows] == ["index-llm", "index-embed"]
     assert rows[0]["tokens_in"] == 1000 and rows[0]["tokens_out"] == 500
     assert rows[0]["calls"] == 3
@@ -77,7 +77,7 @@ def test_extract_cost_reads_usage_json(tmp_path):
 
 
 _CFG = {"roles": {
-    "b3_index": {"provider": "deepseek",
+    "lightrag_index": {"provider": "deepseek",
                  "base_url": "https://api.deepseek.com/v1",
                  "api_key_env": "LIGHTRAG_DEEPSEEK_API_KEY", "model": "deepseek-chat",
                  "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
@@ -91,14 +91,14 @@ def test_build_index_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):
     # 占位模型不得进真实索引；缺密钥环境变量预检（B2/B3 共用 common.check_models）。
     monkeypatch.setenv("LIGHTRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
-    bad = {"roles": {"b3_index": _CFG["roles"]["b3_index"],
+    bad = {"roles": {"lightrag_index": _CFG["roles"]["lightrag_index"],
                      "embed_unified": dict(_CFG["roles"]["embed_unified"],
                                            model="FILL_FREEZE")}}
     with pytest.raises(ValueError, match="FILL_FREEZE"):
-        b3_lightrag._build_index("text", tmp_path / "w", bad)
+        lightrag_runner._build_index("text", tmp_path / "w", bad)
     monkeypatch.delenv("GLM_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GLM_API_KEY"):
-        b3_lightrag._build_index("text", tmp_path / "w", _CFG)
+        lightrag_runner._build_index("text", tmp_path / "w", _CFG)
 
 
 def test_send_dimensions_three_states():
@@ -107,16 +107,16 @@ def test_send_dimensions_three_states():
     # bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400：
     # "does not support Matryoshka embeddings; dimensions must be unset"），
     # 缺省 False 即不注入 dimensions 参数。
-    assert b3_lightrag._send_dimensions({}) is False
-    assert b3_lightrag._send_dimensions({"send_dimensions": False}) is False
-    assert b3_lightrag._send_dimensions({"send_dimensions": True}) is True
+    assert lightrag_runner._send_dimensions({}) is False
+    assert lightrag_runner._send_dimensions({"send_dimensions": False}) is False
+    assert lightrag_runner._send_dimensions({"send_dimensions": True}) is True
 
 
 def test_token_tracker_dump_contract():
     # dump() 的键 = usage.json 的键 = _extract_cost 读取的键——写读双方
     # 契约钉死，防任一侧漂移后静默读零（lightrag 适配器回调的计数键：
     # prompt/completion_tokens；embed 侧只回 prompt/total，completion 缺省 0）。
-    t = b3_lightrag._TokenTracker()
+    t = lightrag_runner._TokenTracker()
     assert t.dump() == {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0}
     t.add_usage({"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15})
     t.add_usage({"prompt_tokens": 1, "completion_tokens": 2})   # total 可缺席
@@ -176,10 +176,10 @@ def test_build_index_injects_entity_types_guidance(tmp_path, monkeypatch):
     monkeypatch.setattr(lightrag, "LightRAG", FakeRAG)
     monkeypatch.setenv("LIGHTRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
-    cfg = {"roles": {"b3_index": _CFG["roles"]["b3_index"],
+    cfg = {"roles": {"lightrag_index": _CFG["roles"]["lightrag_index"],
                      "embed_unified": dict(_CFG["roles"]["embed_unified"],
                                            embedding_dim=2048)}}  # 跳过维度探针
-    entities, edges = b3_lightrag._build_index("CH7", tmp_path / "w", cfg)
+    entities, edges = lightrag_runner._build_index("CH7", tmp_path / "w", cfg)
     assert entities == [] and edges == []          # 空图是如实的 fake 产物
     assert captured["addon_params"]["entity_types_guidance"] == \
         common.entity_types_guidance()
@@ -192,7 +192,7 @@ def test_reset_workdir_refuses_foreign_directory(tmp_path):
     foreign.mkdir()
     (foreign / "important.txt").write_text("x", encoding="utf-8")
     with pytest.raises(ValueError, match="拒绝清空"):
-        b3_lightrag._reset_workdir(foreign)
+        lightrag_runner._reset_workdir(foreign)
     assert (foreign / "important.txt").exists()   # 未被误删
 
 
@@ -201,19 +201,19 @@ def test_reset_workdir_accepts_empty_signature_and_default_root(tmp_path,
     # 空目录、含上一轮工件特征的目录、默认工作根之下——都允许清空重建。
     empty = tmp_path / "empty"
     empty.mkdir()
-    b3_lightrag._reset_workdir(empty)
+    lightrag_runner._reset_workdir(empty)
     assert empty.is_dir() and not list(empty.iterdir())
 
     sig = tmp_path / "sig"
     sig.mkdir()
     (sig / "graph_chunk_entity_relation.graphml").write_text("x", encoding="utf-8")
     (sig / "unrelated.txt").write_text("y", encoding="utf-8")
-    b3_lightrag._reset_workdir(sig)
+    lightrag_runner._reset_workdir(sig)
     assert sig.is_dir() and not list(sig.iterdir())
 
-    monkeypatch.setattr(b3_lightrag, "_DEFAULT_WORK_ROOT", tmp_path / "workroot")
+    monkeypatch.setattr(lightrag_runner, "_DEFAULT_WORK_ROOT", tmp_path / "workroot")
     sub = tmp_path / "workroot" / "r1"
     sub.mkdir(parents=True)
     (sub / "anything.bin").write_text("z", encoding="utf-8")
-    b3_lightrag._reset_workdir(sub)
+    lightrag_runner._reset_workdir(sub)
     assert sub.is_dir() and not list(sub.iterdir())

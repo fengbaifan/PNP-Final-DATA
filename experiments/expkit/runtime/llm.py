@@ -44,7 +44,7 @@ class ChatClient:
         self.api_key_env = model_cfg.get("api_key_env", "OPENAI_API_KEY")
         self.prices = model_cfg.get("prices", {"in_per_1m": 0.0, "out_per_1m": 0.0})
         # 思考模式开关（2026-11-21 增设）：deepseek-flash 默认思考计费——
-        # completion_tokens 含 reasoning_content（B1 实测 ~95% 输出账单是
+        # completion_tokens 含 reasoning_content（Twostage 实测 ~95% 输出账单是
         # 思考、现行代码只读 content 故不可见）。角色配 "thinking": "disabled"
         # 等值时注入 {"thinking": {"type": <值>}}（端点原生 ThinkingOption，
         # 实测 ent 调用 out 9,066→504、47s→3s）；缺省 None 不注入。

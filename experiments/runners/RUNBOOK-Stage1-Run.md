@@ -1,0 +1,102 @@
+# RUNBOOK-Stage1-Run：系统真实运行手册
+
+## 这是什么
+
+实验分两阶段四步走：
+- **Stage1-Run（本手册）**：运行全部参评系统、收集输出冻结至 `experiments/data/runs/`，同时跑双模型草稿审定链；
+- **Stage1-Dryrun**：用合成草稿 `synth-draft` 空跑整条评分链验证装置（见 [RUNBOOK-Stage1-Dryrun.md](RUNBOOK-Stage1-Dryrun.md)）；
+- **Stage2-Gold**：人工审定冻结正式金标 `experiments/data/gold/adjudicated/`；
+- **Stage2-Eval**：重跑评分层并经单盲池化产 `experiments/data/gold/pooled/` 出论文最终数字。
+
+两条贯穿始终的红线：
+1. **系统输出只冻结一次**：本步全部产物落 `experiments/data/runs/` 后不再重跑；此后任何重跑都换新 `run_id`，旧目录不动——评分可以反复跑，系统运行不可以。
+2. **先确认模型矩阵再启动**：`experiments/configs/models.json` 的 `roles` 是全装置**唯一的模型切换点**。
+
+## 1 前置检查
+
+1. 核对 `experiments/configs/models.json` 终评目标矩阵与单价（`fill_at_freeze` 清单）：
+   - 双裁判异源：`judge_a` 走本机 `claude -p` 执行 `glm-5.4`；`judge_b` 走本机 Antigravity CLI（`agy -p`）执行 `gemini-4-hydrogen`；
+   - 合成草稿异构：`draft_a`（单发 API 侧）、`draft_b`（本机 `claude -p` 执行 `glm-5.3`）；跨模型复制 `e4_cross`；
+   - 问答作答与本系统主代理：`answer_open` / `answer_closed` / `ours_main` 走本机 `claude -p` 执行 `glm-5.3`；四基线 `oneshot_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 各绑独立环境变量（依次 `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），在 `experiments/configs/.env` 按批填值。
+2. 验 `claude` CLI 通道：
+   `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 claude --bare -p --output-format json --tools "" --strict-mcp-config --no-session-persistence --model glm-5.3 "只输出 JSON: {\"ok\": true}"`，确认认证通、stdout 的 `result`/`usage` 字段在（`judge_a` 同理将 `--model` 换为 `glm-5.4` 试连一次）。
+3. 验 Antigravity CLI 通道（`judge_b`）：
+   `agy --output-format json --model gemini-4-hydrogen -p "只输出 JSON: {\"ok\": true}"`，确认 `status == "SUCCESS"` 且 `response`、`usage` 字段正常返回。
+4. 在 `main` 分支打 `exp-v1.0` 标签：钉住全书知识表快照基线。
+5. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算输入文件哈希并与 manifest 比对，一致才继续。
+
+## 2 草稿审定链（`draft_a` / `draft_b` 双模型独立预标注）
+
+目的：人工审定之前，让异构两侧各自独立预标注一份答案草稿（`draft_a` 走单发 API，`draft_b` 走本机 `claude -p` 零工具无头 agent `glm-5.3`）。两侧一致项临时充当 `Stage1-Dryrun` 空跑的评分分母（合成草稿 `synth-draft`，非金标），并集与分歧项排成审定表留给 `Stage2-Gold` 人工细审。
+
+```bash
+# 1) 原文窗口：抄第 7/15 章开头连续已复核段原文（20 + 17 = 37 段）
+python -m experiments.expkit.synth.cli_synth windows \
+    --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
+    --chapters 7,15 --n-segments 20,17 --out experiments/data/drafting/windows
+
+# 2a) 窗口穷尽抽取（Schema v3 + v12 受控 59 单向谓词表∪unmapped，断点续跑恒开）
+python -m experiments.expkit.synth.cli_synth extract \
+    --windows experiments/data/drafting/windows --chapters 7,15 \
+    --out experiments/data/drafting/drafts --concurrency 8
+
+# 2b) 审计抽样表预裁决（E2 轨道，可后补）
+python -m experiments.expkit.synth.cli_synth preannotate \
+    --audit experiments/data/audit --out experiments/data/drafting/drafts
+
+# 3) 比对两份草稿：产出 merged-*、disputes-*、review-windows-* 与 cluster-draft.csv
+python -m experiments.expkit.synth.cli_synth diff \
+    --drafts experiments/data/drafting/drafts --chapters 7,15 \
+    --out experiments/data/drafting/synth
+
+# 3b) 关系视图派生（损耗计数写 derive-meta.json）
+python -m experiments.expkit.synth.cli_synth derive \
+    --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
+    --out experiments/data/drafting/synth/derived-rel-a-ch7.csv
+
+# 4) 校准题集：从一致项挑 50 道校准题（交用户前置裁决填 human_verdict.score 0/1）
+python -m experiments.expkit.synth.cli_synth calibration \
+    --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
+    --out experiments/data/drafting/synth/calibration-set.jsonl
+```
+
+断点续跑：`extract` / `preannotate` 中断后重跑同一条命令即按 `progress.jsonl` 续跑未完成项，不换 `run_id`。
+
+## 3 索引（问答实验的检索底座）
+
+- **书索引**（供 `BookRAG` / `BookPlusKB` 检索）：
+  `python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Markdown --out experiments/.work/index/book.npz`
+- **KB 事实索引**（供 `KB` / `BookPlusKB` 检索）：
+  `python -m experiments.expkit.qa.retrieval --mode kb --inputs <快照 tables> --out experiments/.work/index/kb.npz`
+- **`GraphRAG` / `LightRAG` 全章索引**：两章合一一次索引，同时充当 E1 基线产物与 E3 检索条件（`GraphRAG` / `LightRAG`），两处复用。
+
+## 4 八系统构建运行（E1 方法对照与消融）
+
+- `Oneshot` / `Twostage`（两条脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本（CLI `--chapter` 单章调用仅用于冒烟/排查）；
+- `Ours-*` 代理运行按 `protocols/agent-runs.md`：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、读取权限仅限该目录；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `runpack.validate` 通过后拷入正式 `experiments/data/runs/` 冻结；
+- `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
+
+## 5 问答作答（E3：同一题集、六种检索条件）
+
+- 题集**一次生成、禁止重生成**（`seed=7`，50/35/15/20 共 120 题）：`qa_gen --tables <exp-v1.0 快照>`；
+- 六条件逐一执行 `qa_answer`：
+
+| 条件 | 检索来源 | 作答角色 |
+|---|---|---|
+| `ClosedBook` | 无检索（闭卷） | `answer_closed` |
+| `BookRAG` | 书索引（`--book-index`） | `answer_open` |
+| `KB` | 知识库事实索引（`--kb-index`） | `answer_open` |
+| `BookPlusKB` | 书 + KB 双索引（`--book-index` + `--kb-index`） | `answer_open` |
+| `GraphRAG` | GraphRAG 图索引（`--graphrag-index-dir <workdir>/output`） | `answer_open` |
+| `LightRAG` | LightRAG 图索引（`--lightrag-workdir <workdir>`） | `answer_open` |
+
+## 6 稳定性轮次（E4）
+
+按 `protocols/e4-runs.md`：`repeat` ×3（第 7 章 S2+S3）、`perturb` 3 变换 × 2 变体 `p1`/`p2`（`perturb.transform` 产扰动文本后跑 S2）、`crossmodel` ×1（`e4_cross` 角色）。
+评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/synth-draft/e4`。
+
+## 7 收口
+
+1. `python -m experiments.expkit.gate.stage1 --stage Stage1-Run` 全绿（退出码 0）。
+2. `experiments/data/runs/` 冻结：此后任何重跑用新 `run_id`、旧目录不改。
+3. 成本台账汇总：作答/检索（`runs` 下 `cost.jsonl`）、裁判（`scores` 下 `judge-cost.jsonl`）、构建（`data/drafting/drafts` 下 `cost.jsonl` + 框架 `usage.json` 单列）三口径分列，计价货币 CNY。

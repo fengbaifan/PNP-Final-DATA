@@ -1,0 +1,82 @@
+# 实验装置演进与决策日志
+
+本文件记录 `experiments/` 实验装置的历史变更、新旧代号迁移对照、被覆盖的旧版设定及用户裁决依据；最新当前状态请见 [README.md](README.md)。
+
+---
+
+## 2026-11-25：全局代号体系自明化重构（消除命名撞车与历史债务）
+
+按用户裁决，将全目录、条件名、运行器、模型角色、阶段门禁、版本号与文档同步升级为自明命名体系（仅保留顶层实验组 `E1–E4` 与 `cost.jsonl` 的 `usd` 字段契约）：
+
+| 维度 | 旧代号（已退役） | 新名称（当前唯一权威） |
+|---|---|---|
+| E1 四个抽取基线（目录 / `cost.system` / 运行器） | `B0` (`b0_naive.py`) / `B1` (`b1_twostage.py`) / `B2` (`b2_graphrag.py`) / `B3` (`b3_lightrag.py`) | `Oneshot` (`oneshot.py`) / `Twostage` (`twostage.py`) / `GraphRAG` (`graphrag_runner.py`) / `LightRAG` (`lightrag_runner.py`) |
+| E1 本项目流水线四条件与沙箱脚本 | `S-Full` / `S-S3` / `S-NoEvidence` / `S-ContextRules`（`prepare_srun.py`） | `Ours-Full` / `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`（`prepare_ours.py`） |
+| E3 下游问答六个检索条件 | `C1` / `C2` / `C3` / `C4` / `C5` / `C6` | `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` |
+| 两阶段四步流程与手册/门禁 | `0b` (`RUNBOOK-0b.md`) / `0c` (`RUNBOOK-0c.md`) / `1a` / `1b`；`gate/phase0.py` + `phase0-manifest.json` | `Stage1-Run` (`RUNBOOK-Stage1-Run.md`) / `Stage1-Dryrun` (`RUNBOOK-Stage1-Dryrun.md`) / `Stage2-Gold` / `Stage2-Eval`；`gate/stage1.py` + `stage1-manifest.json` |
+| 草稿与正式金标版本目录 | `v0` / `adapted-v0*`；`gold/v1.0` / `gold/v1.1` | `synth-draft` / `adapted-synth-draft`；`gold/adjudicated` / `gold/pooled` |
+| E4 稳定性扰动后缀 | `reflow/headers/footnotes - v1/v2` | `reflow/headers/footnotes - p1/p2` |
+| `models.json` 角色名与提示词文件名 | `b0_main` / `b1_main` / `b2_index` / `b3_index` / `s_main`；`b0.md` / `b1_*.md` | `oneshot_main` / `twostage_main` / `graphrag_index` / `lightrag_index` / `ours_main`；`oneshot.md` / `twostage_*.md` |
+
+---
+
+## 2026-11-25：GraphRAG（原 B2）实体类型归一透传修复
+
+- **问题**：`B2/r1-20261121` 在 2026-11-21 运行时的 `settings.yaml` 已按 2026-11-20 裁决注入九类实体标签，`entities.parquet` 中全部 1,549 个实体也已产出合法九类标签（大写，如 `PERSON`、`WORK`），但 `b2_graphrag.py` 的 `adapt()` 按旧“B2 免类型”口径将 `type` 硬编码置空，`reproject_workdir()` 也未回填 `type`，导致 Schema v3 双口径评测中 B2 的 Strict Entity F1 被迫归零。
+- **修复**：`b2_graphrag.py` 新增 `_norm_type()` 将框架大写类型 `strip().lower()` 归一为九类小写标签，`adapt()` / `_build_index()` 改为如实透传；`reproject_workdir()` 零 API 成本从 `entities.parquet` 将 `type` 回填至既有 `entities.csv`（不动 `relations.csv` 与 `cost.jsonl`）。评分侧 B2 与 B3 均同报 Strict（类型一致）与 Relaxed（免类型）双口径实体 F1。
+
+---
+
+## 2026-11-24：架构升级（v12 单向规范词表 + 窗口标注 Schema v3 + 双轨公平评测 + 终评模型切换）
+
+- **权威增补规格**：`docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`
+- **主要变更**：
+  1. **生产输出契约 v12**（覆盖旧 98 受控谓词表）：存储态受控谓词由 98 压缩为 **59 个单向规范谓词**（39 个展示反向名转入 `inverse_display_only`）；`located_at` 按端点类型分流至 `active_at / located_in / housed_at`（作品→地点泛空间保底留 `located_at`）；`book-statements.jsonl` 拆分 `statement_kind ∈ {relational, attribute, generalization}`；`relations.csv` 增补 `polarity / modality / attribution`；导出包新增 `entity-attributes.jsonl`。
+  2. **窗口标注 Schema v3**（覆盖 2026-11-20 Schema v2）：由 LLM 输出字符偏移改为输出精确原文子串 `surface / quote` 与同段 `occurrence`，由 `expkit/synth/grounding.py` 确定性反算 `[start_char, end_char]`；`diff.py` 改为同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；运行后经 `expkit/synth/blind_pool.py` 单盲池化产 `gold/v1.1`。
+  3. **公平评测流水线**：`window_scope.py` 基于旁路溯源表切出 37 段窗口子图；`matching.py::match_entities_funnel` 解除 200 实体限制；`rule_layer.py` + `fact_retention.py` 构成 Track A + Track B 双轨评分。
+  4. **终评模型角色绑定切换（2026-11-24 用户裁决）**：`s_main` / `answer_open` / `answer_closed` 经本机 `claude -p` 执行 `glm-5.3`；双裁判异源定为 `judge_a` 经 `claude -p` 执行 `glm-5.4`、`judge_b` 经本机 `agy -p`（`runtime/agy_cli.py`）执行 `gemini-4-hydrogen`。覆盖此前 2026-11-19 的“10 个 chat 角色全 deepseek 占位”配置。
+
+---
+
+## 2026-11-22：draft_b `claude -p` 通道定版
+
+- **通道实跑定版（2026-11-22 用户裁决）**：thinking 保持开启（agent 方式需要；不换模型、不回归单发 API）。实测 `glm-5.3` 经此通道思考不可省（`MAX_THINKING_TOKENS=0` 被代理层忽略；`CLAUDE_CODE_EXTRA_BODY` 直塞请求体可关但不用），大段思考需求 6–12 万 tokens。
+- **配套三修复入 `claude_cli.py` 与 `models.json` `draft_b` 角色**：
+  - `cli_env` 抬 `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000`（官方对认不出的模型默认 32000、上限 128000，不抬必截断）；
+  - `cli_timeout_s=2400`（思考保留下单段生成 10–25 分钟）；
+  - 超时树杀（Windows 垫片链 `python→cmd.exe→claude.exe` 下 `subprocess.run` 超时只杀 `cmd.exe`、`claude.exe` 残留持管道致排空永久悬挂，改 `Popen + taskkill /T`）。
+- **成本对照**：thinking 开启下 `extract` 全量 37 段预算量级 ¥50–70（关思考对照 ~¥6，已裁决接受）；实跑 37/37 段完成花费 ¥35.62（37 次调用零重试、六类校验零非法、span 越界 62 处披露，产出 1,405 mentions / 1,091 statements 落 `data/drafting/drafts/draft_b/`）。
+
+---
+
+## 2026-11-21：草稿通道异构与命令拆分
+
+- **draft_b 执行通道改本机 `claude -p`（2026-11-21 用户决定）**：改经 `expkit/runtime/claude_cli.py` 走本机 `claude -p`（`--bare` 零工具无头 agent，模型 `glm-5.3`，认证走本机 claude 用户配置；提示词单轮原样、重试反馈摊平转录，终验与输出契约与 `draft_a` 完全相同），与 `draft_a` 单发 API 构成方法异构双草稿，降低两侧同错的相关风险；其计价 ¥/1M in/out = 8/28 补入 `models.json`（货币口径 CNY）。`draft_b` 固定走 `claude -p` 通道，不随单发 API 终评矩阵切换。
+- **命令拆分**：原单命令捆绑拆分为 `extract`（`extract_windows` 逐段穷尽抽取，金标推进）与 `preannotate`（`fill_audit` 逐行填审计抽样表裁决草稿，E2 轨道可后补），解除过度耦合。
+
+---
+
+## 2026-11-20：窗口标注 Schema v2（已被 2026-11-24 Schema v3 演进覆盖）与两项裁决
+
+### 1. 已覆盖的窗口标注 Schema v2 设定（历史基线）
+
+- **两层标注**：`mentions` + 结构化 `statements`；**独立 `relations` 标注层取消**——其全部信息或可由 `statements+mentions` 推导、或属审定产物，保留只会同一事实标两遍、分歧双计。
+- **statements 有主体**：`{text, subj, obj, pred, pred_free, qualifiers, span}`；`subj` 必须特定实体/概念（组引用）；内容 =【与另一实体的关系】（`obj`=组引用）或【既定属性】（`obj`=明确属性值）；纯品质/技艺评价、修辞描绘、无实体主语叙述不提取（即使谓语形式陈述）；语法位置无关——定语内离散事实照提。
+- **谓词标注期受控（旧 98 表，已被 v12 的 59 单向规范谓词覆盖）**：`pred ∈ 受控 98 表 ∪ unmapped`（属性断言与无相容项关系走 `unmapped + pred_free`，不硬塞）；`mention type ∈ 九类 ∪ other`；代词不列 mention；`qualifiers` 自由键按需填、无则省略；一句话多属性/多关系/多端点拆多条。
+- **关系金标 = 派生视图**（`synth/deriver`，0b 装置组件）：`subj`/`obj` 均组引用的主张派生为边、限定随行；属性/端点无效/`unmapped` 全计数披露（`derive-meta.json`，链接损耗率出处）；方向不在此层（1a 审定）。口径（ANALYSIS-PLAN）：E1 关系 recall 是断言 recall × 端点链接率的派生视图，论文如实声明；断言层含属性主张，S 系 `"authorial generalization"` 类评价主张按目标本体计为超范围。
+- **回归测试集与校验**：三轮试点（密集段，累计 ≈¥2.4）18 判定案例固化于 `tests/fixtures/extract-regression-cases.json`；提示词/准则改动后设 `EXTRACT_REGRESSION_API=1` 复跑真实 API 回归（≈¥0.35/次，默认跳过）。few-shot 人造短文示例与校验规则的自洽由 `test_exp_preannotate` 的 `fewshot_selfconsistent` 守卫。
+- 原待裁决“E1 关系限定正确率接线”随 v2 自然解决：派生边 qualifiers 随行继承，评分侧接线在 0c 编排时落。
+- 当时里程碑：四批装置就绪，装置测试 226 passed + 1 skipped。
+
+### 2. 当日用户裁决
+
+- **① `extract.md` 与 B2/B3 实体类型词表对齐（spec §5.2）**：`extract.md` 注入九类类型词表；B2/B3 框架索引注入与 B1 同源的九类纯标签（`expkit/entity_types.py`，经 `runners/common.py` 再导出），直接替换框架默认词表（B2 替换 graphrag 默认 4 类、B3 整体替换内置 11 类指导），排除词汇 handicap；只传标签不传边界规则，few-shot 等其余框架行为原生。`smoke-phase0.md`（¥0.10）中“类型词表待裁决”项随之完结，旧三层提示词冒烟产物仅保留接口结论。
+- **② 基线按批独立密钥（按批计费隔离）**：B0–B3 分别绑定 `ONESTEP_DEEPSEEK_API_KEY`、`TWO_STEP_DEEPSEEK_API_KEY`、`GRAPHRAG_DEEPSEEK_API_KEY`、`LIGHTRAG_DEEPSEEK_API_KEY`。
+
+---
+
+## 2026-11-19：术语收窄、目录重构与两章合一运行口径
+
+- **术语收窄与目录重构（217 passed）**：金标仅指 `data/gold/` 下答案键；审计抽样表迁 `data/audit/`、草稿链迁 `data/drafting/`、层码 `G-*` 改全词、模型角色 `gold_synth_a/b` 改 `draft_a/draft_b`。
+- **占位模型矩阵（已被 2026-11-24 终评切换覆盖）**：`models.json` 12 角色中 10 个 chat 角色全 `deepseek` 占位，embed/rerank 为本机 `bge`（免计费）；S 系沙箱执行机制（`runners/prepare_srun`）就绪。
+- **E1 真实运行的两章口径（2026-11-19 用户裁决）**：B0–B3 每轮两章合一、单目录 `<B*>/r<N>-<date>/`——经 `run()` 传入第 7+15 章拼接文本，与 S 系及 gate/测试夹具保持一致；CLI `--chapter` 单章仅作冒烟/排查用。

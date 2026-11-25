@@ -3,7 +3,7 @@
 参考 MINE (2025) / KGGen 评测范式：
 以金标 Schema v3 的原子事实（`statement_kind` ∈ {relational, attribute}）为单位，
 在被评系统的窗口子图中提取对应实体的 1-hop 邻域（含节点描述与关联边描述/限定），
-评估跨范式系统（GraphRAG / LightRAG 节点描述、B0/B1 三元组、S 系受控边+属性表）对原书事实的
+评估跨范式系统（GraphRAG / LightRAG 节点描述、Oneshot/Twostage 三元组、Ours-*受控边+属性表）对原书事实的
 信息保留率（`entailment` ∈ {0, 0.5, 1}）与认识论保真度（否定/情态/归因是否被压扁或反转）。
 当核心实体均未命中系统窗口子图时自动判 0 分，零裁判 API 开销。
 """

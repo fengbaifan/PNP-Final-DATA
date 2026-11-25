@@ -1,18 +1,17 @@
-"""S-* 代理运行产物的打包校验（协议见 experiments/protocols/agent-runs.md）。
+"""运行产物的打包校验（协议见 experiments/protocols/agent-runs.md）。
 
 validate(run_dir) 检查 data/runs/<system>/<run_id>/ 布局的可打包性：errors 即
-Phase 0b 打包阻断，warnings 不阻断。与指标层的分工：
+Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工：
 
 - 关系端点未在 entities.csv 声明 → 仅 warnings。幻觉端点的最终裁决属
   rule_layer 的 hallucinated_endpoint_rate（grounded = 金标实体 ∪ run 自声明
-  实体，B0/B1 幽灵口径同源），打包期不替指标层执法，只提示。
+  实体，Oneshot/Twostage 幽灵口径同源），打包期不替指标层执法，只提示。
 - qualifiers/evidence 引用不存在的 relation_id → errors：结构性损坏（行无法
   归属），与幻觉不同属打包阻断。
 
 evidence.csv 的裁决口径（以 tests/test_exp_runpack.py 为准）：缺失对一切系统名
-仅记一次 warning（协议上除 S-NoEvidence 外应提供；S−Evidence 消融的目录名约定
-为 S-NoEvidence，避免 "S- 前缀但 evidence 必缺" 的特判），存在时校验其 item_id
-引用（runs 布局外键列同 runners/common.write_run_dir）。
+仅记一次 warning（协议上除 Ours-NoEvidence 外应提供；目录名约定为 Ours-NoEvidence
+以自明无须特判），存在时校验其 item_id 引用（runs 布局外键列同 runners/common.write_run_dir）。
 
 cost 行的 system 必须等于 run 目录的父目录名（与 rule_layer.score_run 内 cost
 守卫同口径，此处提前到打包期拦截）；stage 与五个 NUM 键必备——严于
@@ -86,7 +85,7 @@ def validate(run_dir: Path) -> dict[str, list[str]]:
             if rid in relation_ids:
                 errors.append(f"relations.csv: relation_id 重复：{rid}")
             relation_ids.add(rid)
-        # 端点未声明：仅警告（幻觉指标职责，见模块 docstring 与 B0/B1 口径）
+        # 端点未声明：仅警告（幻觉指标职责，见模块 docstring 与 Oneshot/Twostage 口径）
         if ent_rows:
             for row in rel_rows:
                 rid = row.get("relation_id") or "?"
@@ -110,7 +109,7 @@ def validate(run_dir: Path) -> dict[str, list[str]]:
     ev_path = run_dir / "evidence.csv"
     ev_rows = _read_csv(ev_path, "evidence.csv", errors)
     if ev_rows is None:
-        warnings.append("evidence.csv: 缺失（协议第 3 条：除 S-NoEvidence 外"
+        warnings.append("evidence.csv: 缺失（协议第 3 条：除 Ours-NoEvidence 外"
                         "应提供；此处仅提示，不阻断）")
     elif rel_rows is not None:  # 守卫口径同上（缺失不误报；坏文件冗余无害）
         for row in ev_rows:

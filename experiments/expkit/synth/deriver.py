@@ -2,7 +2,7 @@
 1. derive_relations：保持向后兼容（从单章或合并窗口目录的 mentions.csv + statements.csv
    按段内组引用或全局 gold_id 派生关系边并输出损耗计数 derive-meta.json）；
 2. derive_gold_v3：消费审定后的窗口 mentions.csv（带跨段 gold_id 或结合 cluster-draft.csv）
-   与 statements.csv，一次性构建 `gold/v1.0/` 所需的四张标准答案表：
+   与 statements.csv，一次性构建 `gold/adjudicated/` 所需的四张标准答案表：
    - entities.csv（跨段/跨章共指簇，带 canonical_name、type、aliases_in_window、segment_ids）
    - mentions.csv（逐字字符偏移接地提及，绑定 gold_id）
    - statements.csv（绑定 subj_gold_id / obj_gold_id 的原子历史主张，驱动 Track B）

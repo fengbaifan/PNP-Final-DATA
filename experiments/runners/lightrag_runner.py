@@ -1,31 +1,31 @@
-"""B3 LightRAG 框架基线：库调用索引 → 产物适配为 runs 布局（spec §5.1）。
+"""LightRAG 框架基线：库调用索引 → 产物适配为 runs 布局（spec §5.1）。
 
 两层结构：
 - adapt()：框架产物行 → runs 布局行的纯适配，无框架依赖，离线可测
-  （tests/test_exp_b3.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md，届时 models.json 的 embed_unified 占位值已冻结）。
+  （tests/test_exp_lightrag.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md）。
 - _build_index()：对照已安装 lightrag-hku 1.5.7 实装（本机 site-packages
   源码逐一核实，见各处"lightrag-hku 1.5.7:"注释），Python API 路线（与
-  B2 的 CLI 路线不同）：LightRAG(working_dir=…, addon_params=九类标签
+  GraphRAG 的 CLI 路线不同）：LightRAG(working_dir=…, addon_params=九类标签
   指导, llm_model_func=…, embedding_func=…) → initialize_storages →
   ainsert(全章文本) → finalize_storages → get_knowledge_graph 导出实体/关系。
 
-B3 指标适配口径（spec §5.1 已声明的预期，勿在评分侧补挂）：
+LightRAG 指标适配口径（spec §5.1 与 Schema v3 双轨评测）：
 - 实体透传 entity_type：LightRAG 自带 entity_type 抽取，透传到 type 列
-  是诚实呈现；2026-11-20 起经 addon_params["entity_types_guidance"] 注入
+  是诚实呈现；经 addon_params["entity_types_guidance"] 注入
   九类纯标签（common.entity_types_guidance()，整体替换内置 11 类默认
   指导——传入即替换不叠加，prompt.py resolve_entity_extraction_prompt_
-  profile），与 B2/B1 同目标词表（spec §5.2）；评分侧免类型口径已覆盖
-  框架间差异（B2 免类型、B3 透传，两框架如实各自呈现）；
+  profile），与 GraphRAG/Twostage 同目标词表（spec §5.2）；评分侧同报严格（类型一致）与
+  免类型（Relaxed）双口径实体 F1（GraphRAG/LightRAG 均透传各自框架产出的类型）；
 - 关系仅宽松 F1：谓词 freeform（取框架关系行的 keywords 字段原样——
   LightRAG 的谓词类似物，空则退 description），由裁判层映射，不做
   受控谓词表过滤；
 - 证据指标 N/A：框架索引不产出章节行级证据绑定，evidence 恒空。
 
-索引工作目录默认 experiments/.work/b3/<run_id>（.gitignore 忽略，产物
+索引工作目录默认 experiments/.work/lightrag/<run_id>（.gitignore 忽略，产物
 大：LLM 缓存、nano-vectordb、graphml 等），runs 布局产物照常写
 experiments/data/runs。每次索引前整个重建 workdir（_reset_workdir：带工件
 特征护栏防误删无关目录）：LightRAG 是库调用非 CLI，缓存/向量库/图全在
-同一目录，无 B2 那种可单独保留的 cache/——防陈旧产物混入新成本，宁可
+同一目录，无 GraphRAG 那种可单独保留的 cache/——防陈旧产物混入新成本，宁可
 每轮全价重索引（成本如实入 cost 行）。
 """
 from __future__ import annotations
@@ -44,17 +44,17 @@ from experiments.runners import common
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 _MODELS_CFG = _CONFIGS / "models.json"
-_DEFAULT_WORK_ROOT = Path("experiments/.work/b3")   # cwd 相对，gitignored
+_DEFAULT_WORK_ROOT = Path("experiments/.work/lightrag")   # cwd 相对，gitignored
 
-_CHAT_ROLE = "b3_index"           # 框架索引的 chat 模型（实体/关系抽取）
-_EMBED_ROLE = "embed_unified"     # 框架索引的 embedding 模型（spec C2 统一 embedder）
+_CHAT_ROLE = "lightrag_index"     # 框架索引的 chat 模型（实体/关系抽取）
+_EMBED_ROLE = "embed_unified"     # 框架索引的 embedding 模型（统一 embedder）
 
 
 def adapt(entities: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict]]:
     """框架产物行 → runs 布局行：(entities_rows, relations_rows)。
 
     - entity_id：框架 id 透传（str() 归一）；name：框架原名原样；
-    - type：entity_type 存在时透传（B3 与 B2 的口径差异，见模块 docstring），
+    - type：entity_type 存在时透传（与 GraphRAG 一致，见模块 docstring），
       框架行缺 type 键时恒 ""；
     - relation_id/端点 id：同上透传；谓词取框架 keywords 原样（freeform）；
     - direction 恒 "->"（框架关系无方向语义）；origin 恒 "framework"；
@@ -222,11 +222,11 @@ def _build_index(chapter_text: str, workdir: Path,
        ainsert 中途失败或导出截断 raise 时，已花费的 token 照样落盘
        供事后核对，不随异常丢失。
     """
-    checked = common.check_models(models_cfg, (_CHAT_ROLE, _EMBED_ROLE), "B3")
+    checked = common.check_models(models_cfg, (_CHAT_ROLE, _EMBED_ROLE), "LightRAG")
     chat, embed = checked[_CHAT_ROLE], checked[_EMBED_ROLE]
 
     # 库调用非 CLI：workdir 全量重建（graphml/vdb/llm 缓存混在同一目录，
-    # 无法像 B2 那样只清 metrics+output 而保留 cache/；护栏见 _reset_workdir）。
+    # 无法像 GraphRAG 那样只清 metrics+output 而保留 cache/；护栏见 _reset_workdir）。
     workdir = Path(workdir).resolve()
     _reset_workdir(workdir)
 
@@ -274,7 +274,7 @@ def _build_index(chapter_text: str, workdir: Path,
 
         rag = LightRAG(
             working_dir=str(workdir),
-            # 九类标签词表（2026-11-20，与 B2/B1 同目标词表，spec §5.2）：
+            # 九类标签词表（2026-11-20，与 GraphRAG/Twostage 同目标词表，spec §5.2）：
             # addon_params 是构造 InitVar（lightrag.py），entity_types_
             # guidance 传入即整体替换内置 11 类默认指导文本，填入抽取
             # prompt 唯一槽位 {entity_types_guidance}；句式与标签来源见
@@ -357,7 +357,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
 
     usage.json 由 _build_index 从两个 _TokenTracker 落盘（数据来自 API
     响应的 usage 字段，经 lightrag openai 适配器回调，见 _TokenTracker）。
-    llm → index-llm（b3_index 价格）、embed → index-embed（embed_unified
+    llm → index-llm（lightrag_index 价格）、embed → index-embed（embed_unified
     价格，embed 无 completion_tokens）。拿不到 usage.json 或全零时如实记 0
     并加 note（不虚报）。seconds 为索引墙钟时间，只记在首行。
     """
@@ -379,12 +379,12 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
             continue                          # 该侧无调用（全缓存/未触发）
         usd = (tokens_in / 1e6 * role["prices"]["in_per_1m"]
                + tokens_out / 1e6 * role["prices"]["out_per_1m"])
-        rows.append({"system": "B3", "run_id": run_id, "stage": stage,
+        rows.append({"system": "LightRAG", "run_id": run_id, "stage": stage,
                      "tokens_in": tokens_in, "tokens_out": tokens_out,
                      "calls": int(u.get("calls", 0)), "usd": round(usd, 8),
                      "seconds": 0.0, "note": "token-tracker-usage-json"})
     if not rows:                                   # 框架未产出可用量记录——如实记 0
-        return [{"system": "B3", "run_id": run_id, "stage": "index",
+        return [{"system": "LightRAG", "run_id": run_id, "stage": "index",
                  "tokens_in": 0, "tokens_out": 0, "calls": 0, "usd": 0.0,
                  "seconds": round(seconds, 3),
                  "note": "framework-reported-unavailable"}]
@@ -395,7 +395,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
 def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
     """零 API 成本离线补投：从已完成的 LightRAG workdir 提取 kv_store_text_chunks.json、
     kv_store_entity_chunks.json、kv_store_relation_chunks.json 与 graphml 描述，
-    为既有 runs/B3/<run_id> 补写旁路溯源表 entity_meta.csv / relation_meta.csv（标 undirected=true）
+    为既有 runs/LightRAG/<run_id> 补写旁路溯源表 entity_meta.csv / relation_meta.csv（标 undirected=true）
     / source_units.jsonl，不动既有 entities.csv / relations.csv / cost.jsonl。"""
     import csv as _csv
     import xml.etree.ElementTree as ET
@@ -503,7 +503,7 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
 
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
-    """框架索引 → adapt → 写 experiments/data/runs/B3/<run_id>；返回 run 目录。"""
+    """框架索引 → adapt → 写 experiments/data/runs/LightRAG/<run_id>；返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
     if workdir is None:
@@ -514,28 +514,28 @@ def run(chapter_text: str, out_root: Path, run_id: str,
     ents, rels = adapt(entities, edges)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
                               seconds=t.seconds)
-    out_run_dir = common.write_run_dir(Path(out_root) / "B3" / run_id, ents, rels,
+    out_run_dir = common.write_run_dir(Path(out_root) / "LightRAG" / run_id, ents, rels,
                                        [], [], cost_rows)
     reproject_workdir(workdir, out_run_dir)
     return out_run_dir
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="B3 LightRAG 框架基线：库调用索引+适配")
+    ap = argparse.ArgumentParser(description="LightRAG 框架基线：库调用索引+适配")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
     ap.add_argument("--out-root", default="experiments/data/runs",
                     help="runs 根目录（cwd 相对路径）")
     ap.add_argument("--workdir", default=None,
-                    help="索引工作目录（默认 experiments/.work/b3/<run_id>，"
+                    help="索引工作目录（默认 experiments/.work/lightrag/<run_id>，"
                          "gitignored：框架产物大，不入库）")
     args = ap.parse_args()
-    common.verify_inputs_manifest()    # CLI 预检：输入漂移显式失败（终审 Issue 6）
+    common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
     chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, out_root=Path(args.out_root),
                   run_id=args.run_id, workdir=args.workdir, models_cfg=models)
-    print(f"B3 done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
+    print(f"LightRAG done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
 
 
 if __name__ == "__main__":

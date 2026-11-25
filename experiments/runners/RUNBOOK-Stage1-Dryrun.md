@@ -1,0 +1,67 @@
+# RUNBOOK-Stage1-Dryrun：评分空跑手册（本阶段数字不进论文）
+
+## 这是什么
+
+系统输出已在 `Stage1-Run` 冻结（前置：`RUNBOOK-Stage1-Run.md` 第 7 步完备性检查全绿、`experiments/data/runs/` 已冻结）。本步用**合成草稿 `synth-draft`**（双模型预标注的一致项，非金标）对冻结输出把整条评分链跑一遍——目的是验证装置、校准裁判、提前暴露口径问题。**本步产出的任何数字不得进入论文正文**：论文数字只来自 `Stage2-Gold` 审定后的 `experiments/data/gold/adjudicated/` 与 `Stage2-Eval` 单盲池化后的 `experiments/data/gold/pooled/`。
+
+歧义项只记「待人工」日志，统一延迟至 `Stage2-Gold` / `Stage2-Eval` 一次处理，不重复消耗人工触点。
+
+## 1 草稿适配（`goldadapt` 产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
+
+- `synth-draft` 分母 = 双模型**一致项**（`diff` 步 `merged-*` 中 `disagree_fields` 为空的行）；分歧项排除并披露 `disagreement_rate`。适配产物落 `experiments/data/drafting/adapted-synth-draft/`——不得写入 `experiments/data/gold/`。
+- 端点匹配机器半边：`matches` 草稿 `confirmed` 预置 `true` + 「待人工」日志（`Stage2-Gold` / `Stage2-Eval` 复核）；匹配歧义不预置、进队列。
+
+## 2 规则层（E1 构建质量，确定性重算）
+
+```bash
+python -m experiments.scoring.rule_layer --runs experiments/data/runs \
+    --gold experiments/data/drafting/adapted-synth-draft \
+    --out experiments/data/output/scores/synth-draft/e1 \
+    --windows experiments/data/drafting/windows \
+    --predicates experiments/configs/predicates.json \
+    --sources 02-sources/02-Markdown --grounded-refine
+```
+
+- 幻觉端点率（`hallucinated_endpoints`）双口径并读：raw 与 refined（`hallucinated_endpoints_refined`）；
+- 复核关系评分的 `gold_triple_merged` 合并计数。
+
+## 3 裁判层（E3 问答 × 六条件）
+
+对 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 逐条件运行：
+
+```bash
+python -m experiments.scoring.judge_layer \
+    --answers experiments/data/runs/qa/<COND>/<role>/<run_id>/answers.csv \
+    --contexts experiments/data/runs/qa/<COND>/<role>/<run_id>/contexts.jsonl \
+    --qa experiments/data/gold/qa/qa.jsonl \
+    --out experiments/data/output/scores/synth-draft/e3/judge/<COND>
+```
+
+- `faithfulness`（忠实度）空上下文一律跳过（`ClosedBook` 闭卷天然如此），只在有上下文条件间比较；
+- `GraphRAG` / `LightRAG` 引证降级口径：框架上下文无逐条原文跨度，上下文条目整体作为被引对象——不可与 `BookRAG` / `KB` / `BookPlusKB` 直接并比；
+- `disputes.csv`（双裁判分歧）只记录不处理（`Stage2-Eval` 统一裁决）。
+
+## 4 E1 裁判补充与谓词映射（Python 入口）
+
+- 证据支持率（`Ours-*`）：`judge_layer.score_e1` → `data/output/scores/synth-draft/e1/evidence-support.csv`。
+- `GraphRAG` / `LightRAG` 自由谓词映射（映射到 v12 受控 59 单向规范谓词表）：`judge_layer.map_predicates`。
+- Track B 架构中立原子事实保留率与认识论保真度：`fact_retention.score_fact_retention` → `data/output/scores/<version>/e1/fact-retention-summary.json`。
+- `Stage2-Eval` 阶段补充：运行后单盲池化补漏（`expkit.synth.blind_pool.build_blind_pool` → 人工盲审 `blind_pool_sheet.csv` → `apply_blind_pool` 产 `gold/pooled`）。
+
+## 5 裁判校准（50 题校准题集；本手册唯一需要人工前置填表的一步）
+
+先对 `calibration-set.jsonl` 逐条填 `human_verdict.score`（0 或 1），然后：
+
+```bash
+python -m experiments.scoring.judge_calibration \
+    --set experiments/data/drafting/synth/calibration-set.jsonl \
+    --judges judge_a,judge_b --out experiments/data/output/scores/synth-draft/calibration
+```
+
+`agreement < 0.85`（`judges.json` 冻结门槛）→ 改 rubric 或换裁判模型，复测通过后再继续；本步不改 `runs/`。
+
+## 6 草表与收口
+
+- `reportgen.render_e3 / render_e4` 产草表（`data/output/scores/synth-draft/` 下，仅供装置检视）。
+- `python -m experiments.expkit.gate.stage1 --stage Stage1-Dryrun` 全绿（退出码 0）。
+- 汇总装置异常与降级记录（rerank 降级、span 越界计数、枚举 invalid 计数、disputes 规模），交 `Stage2-Gold` 排期参考；数字不进论文。

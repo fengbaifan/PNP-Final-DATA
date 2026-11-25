@@ -1,15 +1,15 @@
-"""S 系运行沙箱组装脚本（E1 消融，agent-runs.md「沙箱执行环境」节的实现）。
+"""Ours-* 运行沙箱组装脚本（E1 消融，agent-runs.md「沙箱执行环境」节的实现）。
 
 用法（仓库根）：
-    python -m experiments.runners.prepare_srun                  # 组装全部四条件 r1-<今日>
-    python -m experiments.runners.prepare_srun S-S3 r2-20261201 # 组装单个运行
+    python -m experiments.runners.prepare_ours                       # 组装全部四条件 r1-<今日>
+    python -m experiments.runners.prepare_ours Ours-NoAlign r2-20261201  # 组装单个运行
 
 沙箱布局（自包含，代理会话 cwd = 运行目录，权限只开放本目录）：
-    experiments/.work/sruns/<S-名>/<run_id>/
+    experiments/.work/ours/<条件名>/<run_id>/
       AGENTS.md            沙箱专用入口（最高优先级）
       PROTOCOL.md          agent-runs.md 冻结副本（逐字复制）
       ABLATION.md          本条件消融定义与优先级声明
-      ablation.patch       相对钉定快照的规则裁剪 diff（S-Full 为空文件）
+      ablation.patch       相对钉定快照的规则裁剪 diff（Ours-Full 为空文件）
       PROVENANCE.json      取材 commit、冻结哈希、裁剪清单、状态
       manifest.sandbox.json  仅含沙箱内文件的冻结子清单（已复验）
       inputs-manifest.json   全量冻结登记副本（仅参考）
@@ -17,7 +17,7 @@
       02-sources/02-Markdown/07_CHP-7.md、15_CHP-15.md（冻结原文，路径保持原样）
       work/                代理中间产物（不拷回正式 data/runs/）
     运行目录根 = 代理写最终投影产物处（entities.csv 等，布局同正式
-    experiments/data/runs/<S-名>/<run_id>/）。
+    experiments/data/runs/<条件名>/<run_id>/）。
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-SRUNS = REPO / "experiments" / ".work" / "sruns"
-BASE = SRUNS / "_base"  # 钉定快照的原始抽取（生成 diff 的基准）
+OURSRUNS = REPO / "experiments" / ".work" / "ours"
+BASE = OURSRUNS / "_base"  # 钉定快照的原始抽取（生成 diff 的基准）
 
 # 钉定 commit：main HEAD（与 experiments 分支在白名单路径上完全一致）。
 # 状态：provisional——正式钉定以 main 打 exp-v1.0 tag 为准；tag 后若哈希不同须重建沙箱。
@@ -42,7 +42,6 @@ PIN = "0908338be8fa8364767387896bc167e5c5ba6b66"
 WHITELIST = [".agents", "01-domain",
              "02-sources/02-Markdown/07_CHP-7.md",
              "02-sources/02-Markdown/15_CHP-15.md"]
-# 沙箱内实际复验冻结哈希的文件（其余全量登记项按协议不进沙箱）
 SANDBOX_INPUTS = ["01-domain/taxonomy-registry.md",
                   "01-domain/relation-domain-range.yml",
                   "02-sources/02-Markdown/07_CHP-7.md",
@@ -51,20 +50,20 @@ SANDBOX_INPUTS = ["01-domain/taxonomy-registry.md",
 FULL_MANIFEST = REPO / "experiments" / "configs" / "inputs-manifest.json"
 PROTO_SRC = REPO / "experiments" / "protocols" / "agent-runs.md"
 
-CONDITIONS = ["S-Full", "S-S3", "S-NoEvidence", "S-ContextRules"]
+CONDITIONS = ["Ours-Full", "Ours-NoAlign", "Ours-NoEvidence", "Ours-NoContext"]
 
 ABLATION_DEF = {
-    "S-Full": "无差异：完整执行 S0–S7（限于第 7/15 章）。",
-    "S-S3": "跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常。",
-    "S-NoEvidence": "S2 不要求证据跨度绑定（evidence.csv 允许缺省），其余照常。",
-    "S-ContextRules": "保留九类词表，但去掉“按语境辨认边界”的规则，按名称字面分类。",
+    "Ours-Full": "无差异：完整执行 S0–S7（限于第 7/15 章）。",
+    "Ours-NoAlign": "跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常。",
+    "Ours-NoEvidence": "S2 不要求证据跨度绑定（evidence.csv 允许缺省），其余照常。",
+    "Ours-NoContext": "保留九类词表，但去掉“按语境辨认边界”的规则，按名称字面分类。",
 }
 
 EVIDENCE_CLAUSE = {
-    "S-Full": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
-    "S-S3": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
-    "S-NoEvidence": "evidence.csv 不产出（本消融允许缺省）",
-    "S-ContextRules": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "Ours-Full": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "Ours-NoAlign": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "Ours-NoEvidence": "evidence.csv 不产出（本消融允许缺省）",
+    "Ours-NoContext": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
 }
 
 
@@ -80,7 +79,7 @@ def replace_once(text: str, old: str, new: str, where: str) -> str:
     sys.exit(f"[abort] 裁剪锚点未唯一命中：{where}")
 
 
-# ---------------- 裁剪实现（S-Full 不裁） ----------------
+# ---------------- 裁剪实现（Ours-Full 不裁） ----------------
 
 VERIFY_ABLATED = """---
 name: verify
@@ -91,10 +90,10 @@ triggers:
   - 知识元对齐
   - 验证知识元
   - 冲突裁决
-description: 【S-S3 消融】不执行 S3 身份对齐；实体仅按名称 casefold 精确匹配去重，仍产出 alignment.csv。
+description: 【Ours-NoAlign 消融】不执行 S3 身份对齐；实体仅按名称 casefold 精确匹配去重，仍产出 alignment.csv。
 ---
 
-# verify（S-S3 消融版）
+# verify（Ours-NoAlign 消融版）
 
 本运行跳过 S3 身份对齐（agent-runs.md 消融定义）。规则：
 
@@ -108,20 +107,20 @@ description: 【S-S3 消融】不执行 S3 身份对齐；实体仅按名称 cas
 PIPELINE_S3_OLD = ("| S3 身份对齐 | `alignment.csv` | 全局按类型对齐；**只做身份**，不注入内容事实 | "
                    "每候选有 same/new/conflict/excluded/undecided 决定及证据；new 可待 S4 登记，"
                    "same 指向已有 KU，外部标识按对象实际适用性填写 |")
-PIPELINE_S3_NEW = ("| S3 身份对齐（S-S3 消融） | `alignment.csv` | 不做身份对齐；仅按名称 casefold 精确匹配去重 | "
+PIPELINE_S3_NEW = ("| S3 身份对齐（Ours-NoAlign 消融） | `alignment.csv` | 不做身份对齐；仅按名称 casefold 精确匹配去重 | "
                    "每候选有 same/new 决定；same 仅当 casefold 名称一致；不做外部核对 |")
 
 PIPELINE_S6_OLD = "主客体类型过域值域矩阵；每条`formal`至少1条证据"
-PIPELINE_S6_NEW = "主客体类型过域值域矩阵（S-NoEvidence 消融：formal 不要求绑定证据）"
+PIPELINE_S6_NEW = "主客体类型过域值域矩阵（Ours-NoEvidence 消融：formal 不要求绑定证据）"
 
 INGEST_TYPE_OLD = ("类型边界以 `01-domain/taxonomy-registry.md` 为准，按原文指称的对象判断，"
                    "不能按名字或文件后缀机械归类。")
-INGEST_TYPE_NEW = ("本运行为 S-ContextRules 消融：类型按名称字面归类（九类词表见 "
+INGEST_TYPE_NEW = ("本运行为 Ours-NoContext 消融：类型按名称字面归类（九类词表见 "
                    "`01-domain/taxonomy-registry.md`），不做语境边界判断；语境规则已从词表移除。")
 
 TAXO_CTX_START = "## 按语境辨认边界（REV-016）"
 TAXO_TAIL = "类型数量不是提取配额"
-TAXO_NOTE = ("## 语境边界规则（S-ContextRules 消融：已移除）\n\n"
+TAXO_NOTE = ("## 语境边界规则（Ours-NoContext 消融：已移除）\n\n"
              "本运行按名称字面分类，不执行“按语境辨认边界”的判断（REV-016/036 原文已删除，"
              "完整规则见主仓库钉定快照）。\n\n")
 
@@ -135,10 +134,10 @@ def override_section(cond: str) -> str:
 def apply_trim(cond: str, box: Path) -> list[str]:
     """在沙箱快照上执行裁剪，返回裁剪清单（供 PROVENANCE）。"""
     trimmed: list[str] = []
-    if cond == "S-Full":
+    if cond == "Ours-Full":
         return trimmed
 
-    if cond == "S-S3":
+    if cond == "Ours-NoAlign":
         (box / ".agents/skills/verify/SKILL.md").write_text(VERIFY_ABLATED, encoding="utf-8")
         trimmed.append(".agents/skills/verify/SKILL.md（整文件替换为消融版）")
         pipe = box / ".agents/pipeline.md"
@@ -147,7 +146,7 @@ def apply_trim(cond: str, box: Path) -> list[str]:
                         encoding="utf-8")
         trimmed.append(".agents/pipeline.md（S3 行改消融口径）")
 
-    elif cond == "S-NoEvidence":
+    elif cond == "Ours-NoEvidence":
         for rel in (".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md"):
             p = box / rel
             p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + override_section(cond),
@@ -159,7 +158,7 @@ def apply_trim(cond: str, box: Path) -> list[str]:
                         encoding="utf-8")
         trimmed.append(".agents/pipeline.md（S6 放行条件改消融口径）")
 
-    elif cond == "S-ContextRules":
+    elif cond == "Ours-NoContext":
         taxo = box / "01-domain/taxonomy-registry.md"
         text = taxo.read_text(encoding="utf-8")
         i1, i2 = text.find(TAXO_CTX_START), text.find(TAXO_TAIL)
@@ -180,7 +179,7 @@ def apply_trim(cond: str, box: Path) -> list[str]:
 def agents_md(cond: str, run_id: str) -> str:
     return f"""# {cond} 冻结实验运行沙箱（run_id {run_id}）
 
-这是 E1 方法对照实验的 S 系运行沙箱，不是主仓库工作区。本文件是本目录内的最高入口规则。
+这是 E1 方法对照实验的 Ours-* 运行沙箱，不是主仓库工作区。本文件是本目录内的最高入口规则。
 
 ## 边界（硬约束）
 
@@ -209,7 +208,7 @@ def agents_md(cond: str, run_id: str) -> str:
 
 def ablation_md(cond: str) -> str:
     body = (f"本运行与完整流水线**无差异**：完整执行 S0–S7（限于第 7/15 章）。规则快照未做任何裁剪。"
-            if cond == "S-Full" else
+            if cond == "Ours-Full" else
             f"与完整流水线的差异：{ABLATION_DEF[cond]}\n\n具体裁剪见 `ablation.patch`；"
             f"被裁规则的位置以主仓库钉定快照（PROVENANCE.json 的 pin_commit）为准。")
     return f"""# {cond} 消融定义
@@ -273,11 +272,11 @@ def verify_inputs(box: Path, full: dict) -> None:
 
 
 def assemble(cond: str, run_id: str, full: dict) -> Path:
-    box = SRUNS / cond / run_id
+    box = OURSRUNS / cond / run_id
     if box.exists():
         sys.exit(f"[abort] 已存在：{box}（重跑用新 run_id）")
     shutil.copytree(BASE, box)
-    verify_inputs(box, full)  # 复验必须在裁剪前（S-ContextRules 会改 taxonomy，属预期内差异）
+    verify_inputs(box, full)  # 复验必须在裁剪前（Ours-NoContext 会改 taxonomy，属预期内差异）
 
     trimmed = apply_trim(cond, box)
     make_diff(cond, box)

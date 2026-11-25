@@ -3,14 +3,14 @@
 （consumed by scoring.judge_calibration）。
 
 human_verdict 留空（score=None）——由用户前置裁决填 0/1 后喂
-scoring.judge_calibration（0c 真实用，本装置只产候选与校验 schema）。
+scoring.judge_calibration（Stage1-Dryrun 真实用，本装置只产候选与校验 schema）。
 适配器：
 - evidence_support ← merged-relations 一致且 verdict=accept 行：
   fact=f"{subj} {pred} {obj}"、span_text 默认 ""（真实题集生成时传 resolver 填）；
 - qualifier_preservation ← merged-statements qualifiers 非空行：
   answer=original_quote、qualifiers=split("；")；
 - multi_hop_correctness ← qa.jsonl qtype=multi 行：question/gold_answer/actual_output=
-  gold_answer（装置自评用；真题集 0c 时换系统答案）；
+  gold_answer（装置自评用；真题集 Stage1-Dryrun 时换系统答案）；
 - citation_validity ← merged-statements span 可解析行：answer=original_quote、
   citations=[{n:1, source_file, source_span}]（同文件内逐行）。
 配额缺省 evidence_support 20 / qualifier_preservation 10 / citation_validity 10 /

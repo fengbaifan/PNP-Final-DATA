@@ -109,7 +109,7 @@ def test_serialize_kb_facts_relations_and_statements(tmp_path):
     assert len(retrieval.VectorIndex.load(kb_out).items) == len(facts)
 
 
-def test_retrieve_c2_with_rerank_fallback():
+def test_retrieve_ranked_with_rerank_fallback():
     items = [{"text": t, "kind": "chunk", "source_file": "a.md",
               "source_span": "L1-1"} for t in ("alpha", "beta", "gamma")]
     idx = retrieval.VectorIndex(items).build(FakeEmbed())
@@ -119,8 +119,8 @@ def test_retrieve_c2_with_rerank_fallback():
             raise RuntimeError("service-unavailable")
 
     q, _ = FakeEmbed().embed(["beta"])
-    out = retrieval.retrieve_c2("beta", idx, FakeEmbed(), DeadRerank(),
-                                k_embed=3, k_final=1)
+    out = retrieval.retrieve_ranked("beta", idx, FakeEmbed(), DeadRerank(),
+                                    k_embed=3, k_final=1)
     assert out["items"][0]["item"]["text"] == "beta"
     assert out["rerank"] == "skipped(service-unavailable)"
 
@@ -128,8 +128,8 @@ def test_retrieve_c2_with_rerank_fallback():
         def rerank(self, query, docs):
             return [0.1, 0.9, 0.2]      # 把 embed 序第二位（alpha）置顶
 
-    out2 = retrieval.retrieve_c2("beta", idx, FakeEmbed(), OkRerank(),
-                                 k_embed=3, k_final=1)
+    out2 = retrieval.retrieve_ranked("beta", idx, FakeEmbed(), OkRerank(),
+                                     k_embed=3, k_final=1)
     assert out2["rerank"] == "used"
     # rerank 改写 embed 序：alpha（embed 相似度 0 但 rerank 分最高）置顶
     assert out2["items"][0]["item"]["text"] == "alpha"

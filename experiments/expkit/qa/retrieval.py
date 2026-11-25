@@ -1,14 +1,14 @@
-"""检索装置：确定性分块、向量索引、KB 事实序列化与 C2 检索链。
+"""检索装置：确定性分块、向量索引、KB 事实序列化与重排检索链。
 
 - 分块为行对齐滑动窗（行完整性优先：当前累计 < window 即纳入下一行，末行可溢出
   window；同参数重复调用结果确定；span 为闭区间 L1-4，与 spans.py 口径一致）；
 - VectorIndex 存 .npz（items JSON + float32 矩阵），供 .work 索引复用；
-- KB 事实序列化：formal 关系 + book 断言 → 带证据引用的文本行（C3 上下文原料）；
-- retrieve_c2：embed top-k_embed → rerank top-k_final；rerank 异常降级为 embed
+- KB 事实序列化：formal 关系 + book 断言 → 带证据引用的文本行（KB 条件上下文原料）；
+- retrieve_ranked：embed top-k_embed → rerank top-k_final；rerank 异常降级为 embed
   序并显式返回 skipped 原因（不静默）。
 
 CLI：python -m experiments.expkit.qa.retrieval --mode book|kb --inputs <dir> --out <npz>
-（0b 编排时对全书 markdown 与 exp-v1.0 tables 各建一次，见 RUNBOOK-0b 第 3 步）。
+（Stage1-Run 编排时对全书 markdown 与 exp-v1.0 tables 各建一次，见 RUNBOOK-Stage1-Run 第 3 步）。
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def ku_display(ku_names: dict, ku_id: str) -> str:
 
 
 def serialize_kb_facts(tables_dir: Path, ku_names: dict) -> list[dict]:
-    """formal 关系 + book 断言 → C3 事实行；证据引用统一 {source_file, source_span}。
+    """formal 关系 + book 断言 → KB 事实行；证据引用统一 {source_file, source_span}。
 
     断言的 segment_id 经 segments.jsonl 映射为 L 行号区间；映射缺失的断言跳过
     并计数（调用方写进产物 meta）。
@@ -120,9 +120,9 @@ def serialize_kb_facts(tables_dir: Path, ku_names: dict) -> list[dict]:
     return facts
 
 
-def retrieve_c2(query: str, index: VectorIndex, embed_client, rerank_client,
-                k_embed: int = 20, k_final: int = 5) -> dict:
-    """C2 检索链：embed top-k_embed → rerank top-k_final（降级显式披露）。"""
+def retrieve_ranked(query: str, index: VectorIndex, embed_client, rerank_client,
+                    k_embed: int = 20, k_final: int = 5) -> dict:
+    """向量检索 + 重排链：embed top-k_embed → rerank top-k_final（降级显式披露）。"""
     qvecs, _ = embed_client.embed([query])
     hits = index.search(qvecs[0], k=k_embed)
     try:
@@ -137,7 +137,7 @@ def retrieve_c2(query: str, index: VectorIndex, embed_client, rerank_client,
 
 def build_book_index(md_files: list[tuple[str, str]], out_path: Path,
                      embed_client, **chunk_kw) -> VectorIndex:
-    """[(仓库相对路径, 文本), ...] → 分块 → 索引 → 存 .npz（C2 全量索引入口）。"""
+    """[(仓库相对路径, 文本), ...] → 分块 → 索引 → 存 .npz（BookRAG 全量索引入口）。"""
     items = []
     for rel, text in md_files:
         items.extend(chunk_records(rel, text, **chunk_kw))
@@ -147,7 +147,7 @@ def build_book_index(md_files: list[tuple[str, str]], out_path: Path,
 
 
 def build_kb_index(tables_dir: Path, out_path: Path, embed_client) -> VectorIndex:
-    """tables 目录 → 事实序列化（内部读 ku-manifest 取名）→ 索引 → 存 .npz（C3）。"""
+    """tables 目录 → 事实序列化（内部读 ku-manifest 取名）→ 索引 → 存 .npz（KB）。"""
     tp = Path(tables_dir)
     names = {r["ku_id"]: (r["canonical_name"], r["name_en"])
              for r in inputs.read_csv_rows(tp / "ku-manifest.csv")}
@@ -160,7 +160,7 @@ def main() -> None:
     import argparse
 
     from experiments.expkit.runtime import embed as embed_mod, llm as llm_mod
-    ap = argparse.ArgumentParser(description="构建 C2/C3 检索索引（.npz，.work 下）")
+    ap = argparse.ArgumentParser(description="构建 BookRAG/KB 检索索引（.npz，.work 下）")
     ap.add_argument("--mode", choices=["book", "kb"], required=True)
     ap.add_argument("--inputs", required=True,
                     help="book=markdown 目录；kb=04-knowledge/tables 目录")

@@ -18,7 +18,7 @@ def render_e3(judge_summary: dict, rule_summary: dict | None = None) -> str:
     skipped: {metric: n}}}）；rule_summary 键与 qa_rule.score_rows 真实产出对齐
     （{COND: {qtype: {rate, n, ...}}}）。
     """
-    lines = ["# E3 草表（0c 验证用，数字不进论文）", "",
+    lines = ["# E3 草表（Stage1-Dryrun 验证用，数字不进论文）", "",
              "| 条件 | 指标 | mean/rate | n |", "|---|---|---|---|"]
     for cond in sorted(set(judge_summary) | set(rule_summary or {})):
         for metric, v in sorted((judge_summary.get(cond) or {}).items()):

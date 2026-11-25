@@ -198,7 +198,7 @@ def _seg_group_canon(mentions_rows: list[dict]) -> dict[tuple[str, str], str]:
 
 
 def _build_cluster_draft(union_mentions: list[dict]) -> list[dict]:
-    """将窗口内各段局部组预聚类为跨段候选实体簇 G0001…（供 1a 人工快速确认）。"""
+    """将窗口内各段局部组预聚类为跨段候选实体簇 G0001…（供 Stage2-Gold 人工快速确认）。"""
     # 先聚合每个段内局部组 (segment_id, side_group_key)
     local_groups: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for m in union_mentions:

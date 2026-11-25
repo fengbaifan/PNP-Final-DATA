@@ -1,6 +1,6 @@
-"""C5/C6 框架检索上下文适配器（只取检索上下文，不取框架作答）。
+"""GraphRAG / LightRAG 框架检索上下文适配器（只取检索上下文，不取框架作答）。
 
-接口假设核实记录（2026-11-06 对照已装版本逐项实测，计划假设两处不符已按实测调整）：
+接口假设核实记录（对照已装版本逐项实测）：
 
 lightrag-hku 1.5.7：
 - 计划假设的 QueryParam(only_prompt=True) **不存在**；真实字段为
@@ -11,21 +11,21 @@ lightrag-hku 1.5.7：
 - LightRAG.query 为同步方法（iscoroutinefunction=False）；
   initialize_storages() 仍是 async（构造时 asyncio.run）。
 - mix 模式检索前的关键词抽取**会调用 llm_model_func**（only_need_context
-  不豁免），故 llm 绑定为真实角色 b3_index（LightRAG 条件随 B3 批密钥；
+  不豁免），故 llm 绑定为真实角色 lightrag_index（随 LightRAG 批密钥；
   框架原生行为，非占位）。
 - QueryParam 默认 enable_rerank=True 但本实例未绑 rerank_model_func，
-  显式 enable_rerank=False（确定性；如需框架原生重排在 0b 前补绑定）。
+  显式 enable_rerank=False（确定性；如需框架原生重排在 Stage1-Run 前补绑定）。
 
 graphrag 3.3.0：
 - LocalSearch 无 build_context；公开入口为 context builder
   LocalSearchMixedContext.build_context(query) → ContextBuilderResult，
   上下文文本在 .context_chunks（str 或 list[str]）。
 - build_context 内部调 map_query_to_entities：纯"查询 embed + 实体描述向量
-  检索"（无 LLM），因此 C5 上下文提取零 LLM 成本。
-- B2 索引产物（产物边界=finalize_graph）entities.parquet **无描述嵌入列**、
+  检索"（无 LLM），因此 GraphRAG 上下文提取零 LLM 成本。
+- GraphRAG 索引产物（产物边界=finalize_graph）entities.parquet **无描述嵌入列**、
   无 lancedb 目录 → 实体向量库在装配时用 embed_unified 对实体描述现建
   （本机 bge-m3，免计费）；社区报告缺失 → reports=[]，实体/关系/文本单元
-  上下文照常构建（与 B2 计分口径一致，smoke.md 修复记录）。
+  上下文照常构建（与 GraphRAG 计分口径一致，smoke.md 修复记录）。
 - builder 以 entity.id 键实体字典（self.entities = {entity.id: entity}），
   故向量库文档 id 必须用 entity.id（embedding_vectorstore_key 默认 ID）。
 """
@@ -37,7 +37,7 @@ from functools import partial
 from pathlib import Path
 
 from experiments.expkit.runtime import envload
-# ---------------------------------------------------------------- C6 lightrag
+# ---------------------------------------------------------------- LightRAG
 
 def make_lightrag_context(workdir, rag=None):
     """返回 callable(query) -> 检索上下文文本；异常照抛（不静默降级）。"""
@@ -64,7 +64,7 @@ def _build_lightrag(workdir: Path):
     from experiments.expkit.runtime import llm as llm_mod
     envload.load_local_env()
     models = llm_mod.load_models("experiments/configs/models.json")
-    chat = models["roles"]["b3_index"]      # 关键词抽取用（mix 模式必需，随 B3 批密钥）
+    chat = models["roles"]["lightrag_index"]  # 关键词抽取用（mix 模式必需，随 LightRAG 批密钥）
     emb = models["roles"]["embed_unified"]
 
     async def llm_func(prompt, system_prompt=None, history_messages=None, **kw):
@@ -80,7 +80,7 @@ def _build_lightrag(workdir: Path):
                                     api_key=os.environ[emb["api_key_env"]])
         return int(v.shape[1])
 
-    dim = int(asyncio.run(_probe_dim()))   # 同 B3：维度探针实测，不臆造
+    dim = int(asyncio.run(_probe_dim()))   # 同 LightRAG：维度探针实测，不臆造
     rag = LightRAG(
         working_dir=str(workdir),
         llm_model_func=llm_func,
@@ -91,11 +91,11 @@ def _build_lightrag(workdir: Path):
                          base_url=emb["base_url"],
                          api_key=os.environ[emb["api_key_env"]])),
         max_graph_nodes=100000)
-    asyncio.run(rag.initialize_storages())   # 1.5.7 SDK 必需（同 B3 docstring 第 3 点）
+    asyncio.run(rag.initialize_storages())   # 1.5.7 SDK 必需（同 LightRAG docstring 第 3 点）
     return rag
 
 
-# ---------------------------------------------------------------- C5 graphrag
+# ---------------------------------------------------------------- GraphRAG graphrag
 
 _GRAPHRAG_CACHE: dict[str, object] = {}
 
@@ -147,7 +147,7 @@ def _build_graphrag(output_dir: Path):
     entities = read_indexer_entities(e_df, c_df, community_level=2)
     relationships = read_indexer_relationships(r_df)
     text_units = read_indexer_text_units(t_df)
-    # B2 产物边界=finalize_graph：社区报告缺失 → 空列表（如实，非错误）
+    # GraphRAG 产物边界=finalize_graph：社区报告缺失 → 空列表（如实，非错误）
     reports: list = []
 
     class _EmbedVectorStore(VectorStore):

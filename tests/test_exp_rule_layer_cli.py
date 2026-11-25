@@ -13,7 +13,7 @@ def _write(p: Path, header, rows):
         w.writeheader(); w.writerows(rows)
 
 
-def _write_run(run: Path, cost_system: str = "S-Full", source_span: str = "L1") -> None:
+def _write_run(run: Path, cost_system: str = "Ours-Full", source_span: str = "L1") -> None:
     _write(run / "entities.csv", ["entity_id", "name", "type"],
            [{"entity_id": "s1", "name": "Guercino", "type": "person"},
             {"entity_id": "s2", "name": "Altarpiece", "type": "work"}])
@@ -61,24 +61,24 @@ def _run_cli(tmp_path: Path, gold: Path, sources: Path | None = None):
 
 
 def test_rule_layer_end_to_end(tmp_path):
-    _write_run(tmp_path / "runs" / "S-Full" / "r1")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, out = _run_cli(tmp_path, gold)
     assert r.returncode == 0, r.stderr
     data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
-    block = data["S-Full"]["r1"]
+    block = data["Ours-Full"]["r1"]
     assert block["entity"]["tp"] == 2          # 两端点都有映射与类型
     assert block["relation"]["strict"]["tp"] == 1
     assert block["cost"]["usd"] == 0.01
     assert "qualification" not in block          # gold 无限定列：不写貌似真实的占位值
     assert "evidence_localization" not in block  # 未传 --sources：span_resolver=None（桩），不写
     md = (out / "summary.md").read_text(encoding="utf-8")
-    assert "S-Full" in md and "| metric" in md
+    assert "Ours-Full" in md and "| metric" in md
 
 
 def test_rule_layer_sources_localizes_evidence(tmp_path):
-    _write_run(tmp_path / "runs" / "S-Full" / "r1")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     sources = tmp_path / "sources"
@@ -86,13 +86,13 @@ def test_rule_layer_sources_localizes_evidence(tmp_path):
     r, out = _run_cli(tmp_path, gold, sources=sources)
     assert r.returncode == 0, r.stderr
     data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
-    loc = data["S-Full"]["r1"]["evidence_localization"]
+    loc = data["Ours-Full"]["r1"]["evidence_localization"]
     assert loc["localized"] == 1 and loc["total"] == 1  # 真实解析器：a.md L1 可解析
     assert loc["rate"] == 1.0
 
 
 def test_rule_layer_sources_unresolvable_span_rate_zero(tmp_path):
-    _write_run(tmp_path / "runs" / "S-Full" / "r1", source_span="无行号")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1", source_span="无行号")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     sources = tmp_path / "sources"
@@ -100,13 +100,13 @@ def test_rule_layer_sources_unresolvable_span_rate_zero(tmp_path):
     r, out = _run_cli(tmp_path, gold, sources=sources)
     assert r.returncode == 0, r.stderr
     data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
-    loc = data["S-Full"]["r1"]["evidence_localization"]
+    loc = data["Ours-Full"]["r1"]["evidence_localization"]
     assert loc["localized"] == 0 and loc["total"] == 1
     assert loc["rate"] == 0.0  # 真实解析器下跨度不可解析的合法 0（键仍输出）
 
 
 def test_rule_layer_sources_dir_must_exist(tmp_path):
-    _write_run(tmp_path / "runs" / "S-Full" / "r1")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, _ = _run_cli(tmp_path, gold, sources=tmp_path / "no-such-dir")
@@ -115,19 +115,19 @@ def test_rule_layer_sources_dir_must_exist(tmp_path):
 
 
 def test_rule_layer_keeps_every_run(tmp_path):
-    _write_run(tmp_path / "runs" / "S-Full" / "r1")
-    _write_run(tmp_path / "runs" / "S-Full" / "r2")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r2")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, out = _run_cli(tmp_path, gold)
     assert r.returncode == 0, r.stderr
     data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
-    assert data["S-Full"]["r1"]["entity"]["tp"] == 2
-    assert data["S-Full"]["r2"]["entity"]["tp"] == 2   # 钉住不做 last-run-wins
+    assert data["Ours-Full"]["r1"]["entity"]["tp"] == 2
+    assert data["Ours-Full"]["r2"]["entity"]["tp"] == 2   # 钉住不做 last-run-wins
 
 
 def test_rule_layer_cost_system_mismatch_rejected(tmp_path):
-    _write_run(tmp_path / "runs" / "S-Full" / "r1", cost_system="WRONG")
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1", cost_system="WRONG")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, _ = _run_cli(tmp_path, gold)
@@ -136,7 +136,7 @@ def test_rule_layer_cost_system_mismatch_rejected(tmp_path):
 
 
 def test_rule_layer_missing_entities_rejected(tmp_path):
-    run = tmp_path / "runs" / "S-Full" / "r1"
+    run = tmp_path / "runs" / "Ours-Full" / "r1"
     _write_run(run)
     (run / "entities.csv").unlink()
     gold = tmp_path / "gold" / "fixture"
@@ -151,7 +151,7 @@ def test_rule_layer_missing_entities_rejected(tmp_path):
 def _mk_unit_run(tmp_path, entities, relations):
     """单元式 run 目录（不走 CLI 子进程）：gold dict 形状参照 rule_layer.main
     组装——{"entities": {id: row}, "relations": [...], "matches": [...]}。"""
-    run = tmp_path / "runs" / "S-Full" / "r1"
+    run = tmp_path / "runs" / "Ours-Full" / "r1"
     _write(run / "entities.csv", ["entity_id", "name", "type"],
            [{"entity_id": eid, "name": name, "type": typ}
             for eid, name, typ in entities])
@@ -160,7 +160,7 @@ def _mk_unit_run(tmp_path, entities, relations):
            [{"relation_id": rid, "subject_id": s, "object_id": o, "predicate": p,
              "direction": "->", "origin": "book"} for rid, s, o, p in relations])
     (run / "cost.jsonl").write_text(json.dumps(
-        {"system": "S-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1,
+        {"system": "Ours-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1,
          "calls": 1, "usd": 0.01, "seconds": 1}) + "\n", encoding="utf-8")
     return run
 

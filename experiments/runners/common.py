@@ -13,25 +13,25 @@ from pathlib import Path
 
 from experiments.expkit.runtime import envload
 from experiments.expkit.freeze import inputs
-# E1 目标词表（spec §5.1/§5.2 公平性控制，2026-11-20）：B2/B3 框架索引
-# 注入与 B1 同源的九类纯标签（01-domain/taxonomy-registry.md 的 type 键），
+# E1 目标词表（spec §5.1/§5.2 公平性控制，2026-11-20）：GraphRAG/LightRAG 框架索引
+# 注入与 Twostage 同源的九类纯标签（01-domain/taxonomy-registry.md 的 type 键），
 # 直接替换框架默认词表（graphrag 3.3.0 默认 organization/person/geo/event、
 # lightrag-hku 1.5.7 内置 11 类指导文本）。只传标签不传释义——九类的语境
-# 边界规则（REV-016/036 等）是 S 系的处理变量，不进框架基线。B2 经
-# settings.yaml 的 extract_graph.entity_types 注入（b2_graphrag.
-# _write_settings），B3 经 addon_params["entity_types_guidance"] 注入
-# （b3_lightrag，文本由 entity_types_guidance() 生成）。
+# 边界规则（REV-016/036 等）是 Ours-*的处理变量，不进框架基线。GraphRAG 经
+# settings.yaml 的 extract_graph.entity_types 注入（graphrag_runner.
+# _write_settings），LightRAG 经 addon_params["entity_types_guidance"] 注入
+# （lightrag_runner，文本由 entity_types_guidance() 生成）。
 # 2026-11-20 起单一来源上移 expkit/entity_types.py（金标草稿预标注
 # extract_windows 同词表注入+校验，见该模块 docstring），此处再导出。
 from experiments.expkit.entity_types import ENTITY_TYPE_LABELS  # noqa: F401
 
 
 def entity_types_guidance() -> str:
-    """B3 注入用九类标签指导文本（lightrag addon_params 单一非空字符串）。
+    """LightRAG 注入用九类标签指导文本（lightrag addon_params 单一非空字符串）。
 
     框架句式照内置默认指导的原生框架句（"Classify each entity using one
     of the following types. If no type fits, use `Other`."），只替换词表为
-    ENTITY_TYPE_LABELS 纯标签清单——与 B2 注入同一来源，不带释义。
+    ENTITY_TYPE_LABELS 纯标签清单——与 GraphRAG 注入同一来源，不带释义。
     lightrag-hku 1.5.7 语义：传入即整体替换内置默认，不叠加
     （prompt.py resolve_entity_extraction_prompt_profile：addon_params
     优先于 prompt 文件与内置默认，填入抽取 prompt 唯一槽位
@@ -44,11 +44,11 @@ def entity_types_guidance() -> str:
 
 def check_models(models_cfg: dict, roles: tuple[str, ...],
                  system: str) -> dict[str, dict]:
-    """框架索引前的模型配置守卫（B2/B3 共用），返回 {role: 角色配置}。
+    """框架索引前的模型配置守卫（GraphRAG/LightRAG 共用），返回 {role: 角色配置}。
 
     进入检查前先 load_local_env 物化 experiments/configs/.env（其次仓库根
-    .env）到进程环境（setdefault，已设真实变量优先）：B2 的 graphrag 子进程
-    经继承的环境变量拿到 ${ENV} 替换源，B3 直读 os.environ 同样覆盖。
+    .env）到进程环境（setdefault，已设真实变量优先）：GraphRAG 的 graphrag 子进程
+    经继承的环境变量拿到 ${ENV} 替换源，LightRAG 直读 os.environ 同样覆盖。
 
     - 任一角色的 model 仍为 FILL_FREEZE 占位 → ValueError（占位模型不得
       进真实索引，模型冻结后方可）；
@@ -76,7 +76,7 @@ def load_chapter_text(chapter: int) -> str:
 def verify_inputs_manifest() -> None:
     """CLI 入口预检：冻结 manifest 与当前输入文件一致才放行真实运行。
 
-    S 系协议第 1 条强制 verify_manifest，B0–B3 CLI 对齐同一口径（终审 Issue 6）；不一致即 SystemExit——输入漂移必须显式处置（核明改动
+    Ours-*协议第 1 条强制 verify_manifest，四基线 CLI 对齐同一口径（终审 Issue 6）；不一致即 SystemExit——输入漂移必须显式处置（核明改动
     后重跑 cli_freeze 冻结新版），不得静默带过。
     """
     manifest = json.loads((inputs.REPO_ROOT / "experiments" / "configs"
@@ -92,7 +92,7 @@ def json_object_snippet(text: str) -> dict | None:
     """从围栏/混杂文本提取首个平衡 { ... } 段并解析；无法解析返回 None。
 
     与 jsonio.extract_json_array 的方括号版同逻辑的对象版（自 b0/b1
-    收敛至此，B2/B3 复用同一实现）；同样不感知字符串内的花括号。
+    收敛至此，GraphRAG/LightRAG 复用同一实现）；同样不感知字符串内的花括号。
     """
     s = text.strip()
     if s.startswith("```"):                                  # 剥代码围栏
@@ -118,8 +118,8 @@ def json_object_snippet(text: str) -> dict | None:
 def parse_object(text: str, system: str, context: str = "") -> dict:
     """解析阶段输出为对象：主路径 json.loads 纯对象，失败退平衡花括号段提取。
 
-    system/context 参数化错误前缀（如 ("B0")、("B1", "第2块实体")），文案形如
-    "B1 第2块实体输出无法解析为 JSON 对象：…"。
+    system/context 参数化错误前缀（如 ("Oneshot")、("Twostage", "第2块实体")），文案形如
+    "Twostage 第2块实体输出无法解析为 JSON 对象：…"。
     """
     s = text.strip()
     try:

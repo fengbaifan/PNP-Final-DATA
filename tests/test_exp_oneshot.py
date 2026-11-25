@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from experiments.runners import b0_naive
+from experiments.runners import oneshot
 
 
 class FakeClient:
@@ -23,64 +23,65 @@ def _out(entities, relations):
     return json.dumps({"entities": entities, "relations": relations}, ensure_ascii=False)
 
 
-def test_b0_run_writes_layout(tmp_path):
+def test_oneshot_run_writes_layout(tmp_path):
     fc = FakeClient(_out(
         [{"name": "Guercino", "type": "person"}, {"name": "Altarpiece", "type": "work"}],
         [{"subject": "Guercino", "object": "Altarpiece", "predicate": "created_by",
           "qualifiers": {"time": "1665"}}]))
-    run_dir = b0_naive.run(chapter_text="CH7 TEXT", client=fc,
-                           out_root=tmp_path, run_id="r1")
+    run_dir = oneshot.run(chapter_text="CH7 TEXT", client=fc,
+                          out_root=tmp_path, run_id="r1")
+    assert run_dir == tmp_path / "Oneshot" / "r1"
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert len(ents) == 2 and ents[0]["type"] == "person"
     rels = list(csv.DictReader(open(run_dir / "relations.csv", encoding="utf-8-sig")))
-    assert rels[0]["subject_id"] == ents[0]["entity_id"]      # 名称→id 映射
+    assert rels[0]["subject_id"] == ents[0]["entity_id"]
     assert rels[0]["origin"] == "book"
     quals = list(csv.DictReader(open(run_dir / "qualifiers.csv", encoding="utf-8-sig")))
     assert quals[0]["qual_value"] == "1665"
-    assert not (run_dir / "evidence.csv").exists()             # B0 无证据绑定
+    assert not (run_dir / "evidence.csv").exists()
     cost = [json.loads(x) for x in (run_dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert cost[0]["system"] == "B0" and cost[0]["stage"] == "oneshot"
+    assert cost[0]["system"] == "Oneshot" and cost[0]["stage"] == "oneshot"
     assert "{CHAPTER_TEXT}" not in fc.prompts[0] and "CH7 TEXT" in fc.prompts[0]
 
 
-def test_b0_fenced_object_output(tmp_path):
+def test_oneshot_fenced_object_output(tmp_path):
     fc = FakeClient("```json\n" + _out([{"name": "X", "type": "term"}], []) + "\n```")
-    run_dir = b0_naive.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
+    run_dir = oneshot.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert len(ents) == 1
 
 
-def test_b0_duplicate_names_get_unique_ids(tmp_path):
+def test_oneshot_duplicate_names_get_unique_ids(tmp_path):
     fc = FakeClient(_out(
         [{"name": "Venice", "type": "place"}, {"name": "Venice", "type": "institution"}],
         []))
-    run_dir = b0_naive.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
+    run_dir = oneshot.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert {e["entity_id"] for e in ents} == {"venice", "venice-2"}
 
 
-def test_b0_empty_result_raises_after_retry(tmp_path):
-    fc = FakeClient(_out([], []))          # 退化输出（空首围栏同类风险）
+def test_oneshot_empty_result_raises_after_retry(tmp_path):
+    fc = FakeClient(_out([], []))
     with pytest.raises(ValueError, match="空结果"):
-        b0_naive.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
-    assert len(fc.prompts) == 2            # 重试一次后仍空才 raise
+        oneshot.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
+    assert len(fc.prompts) == 2
 
 
-def test_b0_invalid_output_raises(tmp_path):
+def test_oneshot_invalid_output_raises(tmp_path):
     fc = FakeClient("这不是 JSON")
     with pytest.raises(ValueError):
-        b0_naive.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
+        oneshot.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
 
 
-def test_b0_ghost_endpoint_declared_in_entities(tmp_path):
+def test_oneshot_ghost_endpoint_declared_in_entities(tmp_path):
     fc = FakeClient(_out(
         [{"name": "Guercino", "type": "person"}],
         [{"subject": "Guercino", "object": "Santa Lucia", "predicate": "depicts",
-          "qualifiers": {}}]))                               # object 名不在实体表
-    run_dir = b0_naive.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
+          "qualifiers": {}}]))
+    run_dir = oneshot.run(chapter_text="t", client=fc, out_root=tmp_path, run_id="r1")
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     rels = list(csv.DictReader(open(run_dir / "relations.csv", encoding="utf-8-sig")))
-    assert len(ents) == 2                                    # 声明 1 + 幽灵 1（N+1）
+    assert len(ents) == 2
     ghost = ents[1]
     assert ghost["entity_id"] == "santa-lucia" and ghost["type"] == ""
-    assert rels[0]["object_id"] == ghost["entity_id"]        # 端点解析到幽灵 id
+    assert rels[0]["object_id"] == ghost["entity_id"]

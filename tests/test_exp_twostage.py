@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from experiments.runners import b1_twostage
+from experiments.runners import twostage
 
 
 class SeqClient:
@@ -39,7 +39,7 @@ def _rel(pairs):
 def test_b1_two_stage_dedup_and_vocab(tmp_path):
     fc = SeqClient([_ent(["A", "B"]), _rel([("A", "B")]),
                     _ent(["B", "C"]), _rel([("C", "B")])])
-    run_dir = b1_twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
+    run_dir = twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
                               out_root=tmp_path, run_id="r1",
                               predicates=["created_by", "cites"])
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
@@ -58,7 +58,7 @@ def test_b1_reproduction_chunk_still_calls_relations(tmp_path):
     # 累计实体表是两阶段流水线常规做法，复现块的关系调用不得被跳过。
     fc = SeqClient([_ent(["A", "B"]), _rel([("A", "B")]),
                     _ent(["A", "B"]), _rel([("B", "A")])])
-    run_dir = b1_twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
+    run_dir = twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
                               out_root=tmp_path, run_id="r1",
                               predicates=["created_by"])
     assert len(fc.prompts) == 4                          # 复现块后仍有关系调用
@@ -70,7 +70,7 @@ def test_b1_reproduction_chunk_still_calls_relations(tmp_path):
 
 def test_b1_unknown_endpoint_creates_ghost(tmp_path):
     fc = SeqClient([_ent(["A"]), _rel([("A", "GHOSTNAME")])])
-    run_dir = b1_twostage.run(chapter_text="t", chunk_chars=10, client=fc,
+    run_dir = twostage.run(chapter_text="t", chunk_chars=10, client=fc,
                               out_root=tmp_path, run_id="r1", predicates=["created_by"])
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert {e["entity_id"] for e in ents} == {"a", "ghostname"}
@@ -81,7 +81,7 @@ def test_b1_duplicate_relation_rows_deduped(tmp_path):
     # predicate, direction) 完全一致去重，保留首见。
     fc = SeqClient([_ent(["A", "B"]), _rel([("A", "B")]),
                     _ent(["A", "B"]), _rel([("A", "B")])])
-    run_dir = b1_twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
+    run_dir = twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
                               out_root=tmp_path, run_id="r1",
                               predicates=["created_by"])
     assert len(fc.prompts) == 4                          # 两块关系调用都发生
@@ -94,7 +94,7 @@ def test_b1_ghost_excluded_from_entity_table(tmp_path):
     # {ENTITIES} 累计表（防止提示让模型照抄笔误名），但仍写入 entities.csv。
     fc = SeqClient([_ent(["A"]), _rel([("A", "GHOSTNAME")]),
                     _ent(["B"]), _rel([("A", "B")])])
-    run_dir = b1_twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
+    run_dir = twostage.run(chapter_text="x" * 10, chunk_chars=5, client=fc,
                               out_root=tmp_path, run_id="r1",
                               predicates=["created_by"])
     rel2 = fc.prompts[3]                                 # 第2块的关系提示
@@ -109,7 +109,7 @@ def test_b1_qualifiers_not_object_raises(tmp_path):
                                      "predicate": "created_by", "qualifiers": []}]})
     fc = SeqClient([_ent(["A"]), bad])
     with pytest.raises(ValueError, match="qualifiers"):
-        b1_twostage.run(chapter_text="t", chunk_chars=10, client=fc,
+        twostage.run(chapter_text="t", chunk_chars=10, client=fc,
                         out_root=tmp_path, run_id="r1", predicates=["created_by"])
 
 
@@ -122,12 +122,12 @@ def test_b1_cost_and_raw_flushed_incrementally_before_crash(tmp_path):
                                      "predicate": "created_by", "qualifiers": []}]})
     fc = SeqClient([_ent(["A"]), bad])
     with pytest.raises(ValueError, match="qualifiers"):
-        b1_twostage.run(chapter_text="t", chunk_chars=10, client=fc,
+        twostage.run(chapter_text="t", chunk_chars=10, client=fc,
                         out_root=tmp_path, run_id="r1", predicates=["created_by"])
     cost = [json.loads(x) for x in
-            (tmp_path / "B1" / "r1" / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
+            (tmp_path / "Twostage" / "r1" / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [c["stage"] for c in cost] == ["entities", "relations"]  # 崩溃前的调用都在
-    raw = sorted(p.name for p in (tmp_path / "B1" / "r1" / "raw").glob("*.txt"))
+    raw = sorted(p.name for p in (tmp_path / "Twostage" / "r1" / "raw").glob("*.txt"))
     assert raw == ["chunk001-entities.txt", "chunk001-relations.txt"]
 
 
@@ -136,7 +136,7 @@ def test_b1_offlist_predicate_kept(tmp_path):
     fc = SeqClient([_ent(["A", "B"]),
                     json.dumps({"relations": [{"subject": "A", "object": "B",
                                                "predicate": "painted_for", "qualifiers": {}}]})])
-    run_dir = b1_twostage.run(chapter_text="t", chunk_chars=10, client=fc,
+    run_dir = twostage.run(chapter_text="t", chunk_chars=10, client=fc,
                               out_root=tmp_path, run_id="r2", predicates=["cites"])
     rels = list(csv.DictReader(open(run_dir / "relations.csv", encoding="utf-8-sig")))
     assert rels[0]["predicate"] == "painted_for"            # 表外谓词照录

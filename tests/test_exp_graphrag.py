@@ -5,17 +5,19 @@ from pathlib import Path
 
 import pytest
 
-from experiments.runners import b2_graphrag
+from experiments.runners import graphrag_runner
 
 
 def test_adapt_artifacts_to_runs_layout():
     entities = [{"id": "e1", "name": "Guercino", "type": " Painter"},
-                {"id": "e2", "name": "Altarpiece", "type": ""}]
+                {"id": "e2", "name": "Altarpiece", "type": ""},
+                {"id": "e3", "name": "Rome", "type": "PLACE"}]
     edges = [{"id": "r1", "source": "e1", "target": "e2",
               "predicate": "painted for", "weight": 3.0}]
-    ents, rels = b2_graphrag.adapt(entities, edges)
-    assert ents[0] == {"entity_id": "e1", "name": "Guercino", "type": ""}
+    ents, rels = graphrag_runner.adapt(entities, edges)
+    assert ents[0] == {"entity_id": "e1", "name": "Guercino", "type": "painter"}
     assert ents[1] == {"entity_id": "e2", "name": "Altarpiece", "type": ""}
+    assert ents[2] == {"entity_id": "e3", "name": "Rome", "type": "place"}
     assert rels[0]["relation_id"] == "r1" and rels[0]["subject_id"] == "e1"
     assert rels[0]["predicate"] == "painted for" and rels[0]["direction"] == "->"
     assert rels[0]["origin"] == "framework"
@@ -24,25 +26,25 @@ def test_adapt_artifacts_to_runs_layout():
 def test_adapt_duplicate_entity_id_raises():
     # 框架产物 id 重复（数据损坏信号）——如实报错而非静默丢行/覆盖。
     with pytest.raises(ValueError, match="e1"):
-        b2_graphrag.adapt([{"id": "e1", "name": "A"}, {"id": "e1", "name": "B"}], [])
+        graphrag_runner.adapt([{"id": "e1", "name": "A"}, {"id": "e1", "name": "B"}], [])
 
 
 def test_run_with_mocked_index_writes_b2_layout(tmp_path, monkeypatch):
     # 框架层真实调用留待 Task 14 冒烟：这里 mock _build_index 返回框架形
     # 产物，验证 run() 的 adapt → runs 布局写盘与如实用量口径。
-    entities = [{"id": "g1", "name": "Guercino", "type": "person"},
+    entities = [{"id": "g1", "name": "Guercino", "type": "PERSON"},
                 {"id": "g2", "name": "Cento", "type": "place"}]
     edges = [{"id": "r1", "source": "g1", "target": "g2",
               "predicate": "born in", "weight": 2.0}]
     monkeypatch.setattr(
-        b2_graphrag, "_build_index",
+        graphrag_runner, "_build_index",
         lambda text, workdir, models_cfg: (entities, edges, None))
-    run_dir = b2_graphrag.run(chapter_text="CH7 TEXT", out_root=tmp_path,
+    run_dir = graphrag_runner.run(chapter_text="CH7 TEXT", out_root=tmp_path,
                               run_id="r1", workdir=tmp_path / "work")
-    assert run_dir == tmp_path / "B2" / "r1"
+    assert run_dir == tmp_path / "GraphRAG" / "r1"
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert [e["entity_id"] for e in ents] == ["g1", "g2"]
-    assert all(e["type"] == "" for e in ents)              # B2 免类型口径
+    assert [e["type"] for e in ents] == ["person", "place"]
     rels = list(csv.DictReader(open(run_dir / "relations.csv", encoding="utf-8-sig")))
     assert rels[0] == {"relation_id": "r1", "subject_id": "g1", "object_id": "g2",
                        "predicate": "born in", "direction": "->",
@@ -51,13 +53,13 @@ def test_run_with_mocked_index_writes_b2_layout(tmp_path, monkeypatch):
     assert not (run_dir / "evidence.csv").exists()         # 证据指标 N/A（spec §5.1）
     cost = [json.loads(x) for x in
             (run_dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(cost) == 1 and cost[0]["system"] == "B2"
+    assert len(cost) == 1 and cost[0]["system"] == "GraphRAG"
     assert cost[0]["tokens_in"] == 0 and cost[0]["usd"] == 0.0
     assert cost[0]["note"] == "framework-reported-unavailable"  # 拿不到时如实记 0
 
 
 _CFG = {"roles": {
-    "b2_index": {"provider": "deepseek",
+    "graphrag_index": {"provider": "deepseek",
                  "base_url": "https://api.deepseek.com/v1",
                  "api_key_env": "GRAPHRAG_DEEPSEEK_API_KEY", "model": "deepseek-chat",
                  "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}},
@@ -73,11 +75,11 @@ def test_write_settings_wires_models_cfg(tmp_path, monkeypatch):
     # metrics.writer=file（自报用量 jsonl）。
     monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
-    b2_graphrag._write_settings(tmp_path, _CFG)
+    graphrag_runner._write_settings(tmp_path, _CFG)
     text = (tmp_path / "settings.yaml").read_text(encoding="utf-8")
     assert "default_completion_model:" in text          # 默认 id（接线 extract_graph 等）
     assert "default_embedding_model:" in text           # 默认 id（接线 embed_text）
-    assert "model: deepseek-chat" in text               # b2_index 角色
+    assert "model: deepseek-chat" in text               # graphrag_index 角色
     assert "model: embedding-3" in text                 # embed_unified 角色
     assert "api_key: ${GRAPHRAG_DEEPSEEK_API_KEY}" in text   # 密钥只经环境变量
     assert "api_key: ${GLM_API_KEY}" in text
@@ -97,19 +99,20 @@ def test_write_settings_wires_models_cfg(tmp_path, monkeypatch):
 def test_write_settings_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")
-    bad = {"roles": {"b2_index": _CFG["roles"]["b2_index"],
+    bad = {"roles": {"graphrag_index": _CFG["roles"]["graphrag_index"],
                      "embed_unified": dict(_CFG["roles"]["embed_unified"],
                                            model="FILL_FREEZE")}}
     with pytest.raises(ValueError, match="FILL_FREEZE"):   # 占位模型不得进真实索引
-        b2_graphrag._write_settings(tmp_path, bad)
+        graphrag_runner._write_settings(tmp_path, bad)
     monkeypatch.delenv("GLM_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GLM_API_KEY"):   # 缺密钥环境变量预检
-        b2_graphrag._write_settings(tmp_path, _CFG)
+        graphrag_runner._write_settings(tmp_path, _CFG)
 
 
 # —— 社区报告链失败的受控容忍（产物边界=finalize_graph，smoke.md 修复记录）——
 
-_ENT_ROWS = [{"id": "g1", "title": "Guercino"}, {"id": "g2", "title": "Cento"}]
+_ENT_ROWS = [{"id": "g1", "title": "Guercino", "type": "PERSON"},
+             {"id": "g2", "title": "Cento", "type": "PLACE"}]
 _REL_ROWS = [{"id": "r1", "source": "Guercino", "target": "Cento",
               "description": "worked in"}]
 
@@ -206,9 +209,9 @@ def test_build_index_tolerates_community_reports_failure(tmp_path, monkeypatch):
     _fake_index_run(monkeypatch, returncode=1,
                     engine_log=_community_failure_log(),
                     parquet_rows=(_ENT_ROWS, _REL_ROWS))
-    entities, edges, notes = b2_graphrag._build_index("CH7", work, _CFG)
-    assert [(e["id"], e["name"]) for e in entities] == \
-        [("g1", "Guercino"), ("g2", "Cento")]
+    entities, edges, notes = graphrag_runner._build_index("CH7", work, _CFG)
+    assert [(e["id"], e["name"], e["type"]) for e in entities] == \
+        [("g1", "Guercino", "person"), ("g2", "Cento", "place")]
     assert edges[0]["source"] == "g1" and edges[0]["target"] == "g2"
     assert edges[0]["predicate"] == "worked in"
     assert notes is not None and "community-reports failure" in notes
@@ -235,7 +238,7 @@ def test_build_index_raises_on_unattributable_error(tmp_path, monkeypatch):
     _fake_index_run(monkeypatch, returncode=1, engine_log=log,
                     parquet_rows=(_ENT_ROWS, _REL_ROWS))
     with pytest.raises(RuntimeError, match="INDEX STDERR TAIL"):
-        b2_graphrag._build_index("CH7", tmp_path / "work", _CFG)
+        graphrag_runner._build_index("CH7", tmp_path / "work", _CFG)
 
 
 def test_build_index_raises_when_parquet_missing(tmp_path, monkeypatch):
@@ -245,7 +248,7 @@ def test_build_index_raises_when_parquet_missing(tmp_path, monkeypatch):
     _fake_index_run(monkeypatch, returncode=1,
                     engine_log=_community_failure_log(), parquet_rows=None)
     with pytest.raises(RuntimeError, match="INDEX STDERR TAIL"):
-        b2_graphrag._build_index("CH7", tmp_path / "work", _CFG)
+        graphrag_runner._build_index("CH7", tmp_path / "work", _CFG)
 
 
 def test_build_index_raises_on_untied_request_level_error(tmp_path, monkeypatch):
@@ -275,7 +278,7 @@ def test_build_index_raises_on_untied_request_level_error(tmp_path, monkeypatch)
     _fake_index_run(monkeypatch, returncode=1, engine_log=log,
                     parquet_rows=(_ENT_ROWS, _REL_ROWS))
     with pytest.raises(RuntimeError, match="INDEX STDERR TAIL"):
-        b2_graphrag._build_index("CH7", tmp_path / "work", _CFG)
+        graphrag_runner._build_index("CH7", tmp_path / "work", _CFG)
 
 
 def test_build_index_success_path_returns_without_notes(tmp_path, monkeypatch):
@@ -286,7 +289,7 @@ def test_build_index_success_path_returns_without_notes(tmp_path, monkeypatch):
     _fake_index_run(monkeypatch, returncode=0,
                     engine_log="2026-11-06 00:16:01.0000 - INFO - all good\n",
                     parquet_rows=(_ENT_ROWS, _REL_ROWS))
-    entities, edges, notes = b2_graphrag._build_index("CH7", work, _CFG)
+    entities, edges, notes = graphrag_runner._build_index("CH7", work, _CFG)
     assert len(entities) == 2 and notes is None
     assert "TOLERATED:" not in (work / "index.log").read_text(encoding="utf-8")
 
@@ -303,7 +306,7 @@ def test_run_merges_tolerance_note_into_cost_line(tmp_path, monkeypatch):
                         "id": "openai/deepseek-chat",
                         "metrics": {"prompt_tokens": 100, "completion_tokens": 50,
                                     "successful_response_count": 8}}) + "\n")
-    run_dir = b2_graphrag.run(chapter_text="CH7", out_root=tmp_path,
+    run_dir = graphrag_runner.run(chapter_text="CH7", out_root=tmp_path,
                               run_id="tol", workdir=tmp_path / "work")
     cost = [json.loads(x) for x in
             (run_dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -311,3 +314,57 @@ def test_run_merges_tolerance_note_into_cost_line(tmp_path, monkeypatch):
                                "community-reports failure (8 errors attributed)")
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8-sig")))
     assert len(ents) == 2                       # 容忍路径照样写出 runs 布局产物
+    assert [e["type"] for e in ents] == ["person", "place"]
+
+
+def test_reproject_workdir_backfills_types_and_writes_sidecars(tmp_path):
+    import pandas as pd
+
+    workdir = tmp_path / "work"
+    out = workdir / "output"
+    out.mkdir(parents=True)
+    pd.DataFrame([
+        {"id": "e1", "title": "SALVATOR ROSA", "type": "PERSON",
+         "description": "Neapolitan painter", "text_unit_ids": ["tu1", "tu2"]},
+        {"id": "e2", "title": "ROME", "type": "PLACE",
+         "description": "Papal capital", "text_unit_ids": ["tu1"]},
+    ]).to_parquet(out / "entities.parquet")
+    pd.DataFrame([
+        {"id": "r1", "source": "SALVATOR ROSA", "target": "ROME",
+         "description": "complained about patrons in", "text_unit_ids": ["tu1"]},
+    ]).to_parquet(out / "relationships.parquet")
+    pd.DataFrame([
+        {"id": "tu1", "text": "Salvator Rosa in Rome"},
+        {"id": "tu2", "text": "Later letters"},
+    ]).to_parquet(out / "text_units.parquet")
+
+    run_dir = tmp_path / "GraphRAG" / "r1-20261121"
+    run_dir.mkdir(parents=True)
+    # 模拟此前被硬编码置空 type 的冻结 entities.csv
+    (run_dir / "entities.csv").write_text(
+        "entity_id,name,type\ne1,SALVATOR ROSA,\ne2,ROME,\n", encoding="utf-8"
+    )
+    orig_rels = "relation_id,subject_id,object_id,predicate,direction,origin\nr1,e1,e2,complained,->,framework\n"
+    orig_cost = '{"system": "GraphRAG", "run_id": "r1-20261121", "stage": "index-llm"}\n'
+    (run_dir / "relations.csv").write_text(orig_rels, encoding="utf-8")
+    (run_dir / "cost.jsonl").write_text(orig_cost, encoding="utf-8")
+
+    summary = graphrag_runner.reproject_workdir(workdir, run_dir)
+    assert summary == {
+        "reprojected": True,
+        "entities": 2,
+        "types_backfilled": 2,
+        "relations": 1,
+        "source_units": 2,
+    }
+    ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8")))
+    assert ents == [
+        {"entity_id": "e1", "name": "SALVATOR ROSA", "type": "person"},
+        {"entity_id": "e2", "name": "ROME", "type": "place"},
+    ]
+    # relations.csv 与 cost.jsonl 一字不改
+    assert (run_dir / "relations.csv").read_text(encoding="utf-8") == orig_rels
+    assert (run_dir / "cost.jsonl").read_text(encoding="utf-8") == orig_cost
+    rmeta = list(csv.DictReader(open(run_dir / "relation_meta.csv", encoding="utf-8")))
+    assert rmeta[0]["undirected"] == "true"
+    assert rmeta[0]["source_units"] == "tu1"

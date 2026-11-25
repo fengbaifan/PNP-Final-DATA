@@ -1,11 +1,11 @@
-"""审计抽样表行 → 评分答案键格式适配（喂 scoring 的 gold/v1.0 或 0c 空跑的
+"""审计抽样表行 → 评分答案键格式适配（喂 scoring 的 gold/adjudicated 或 Stage1-Dryrun 空跑的
 草稿适配版）：列改名 + 方向合成（接线备注②）。
 
 方向合成依据 configs/predicates.json 的 domain/range（predicates.decide_direction）；
 ambiguous/unknown/unconstrained 不静默定向，原样输出交匹配协议裁决。
 
 裁决修正通道（I1）：corrected_type（entities）/ corrected_direction（relations，合法值
-'->'/'<-'）是 Phase 1a 审定者对 823 条 ambiguous 方向与实体类型纠错的输入通道——
+'->'/'<-'）是 Stage2-Gold 审定者对 823 条 ambiguous 方向与实体类型纠错的输入通道——
 非空即覆盖派生值（direction_source 记 'human'），非法方向值 raise；两列在
 configs/layers.json 的 adjudication_fields 中空列起步、审定时填。
 

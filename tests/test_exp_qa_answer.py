@@ -43,56 +43,56 @@ def csv_rows(p):
         return list(csv.DictReader(fh))
 
 
-def test_c1_closed_book_no_context(tmp_path):
+def test_closed_book_no_context(tmp_path):
     fc = FakeChat()
-    deps = qa_answer.Deps(client=fc, answer_role="answer_open")
-    run = qa_answer.run(QA, "C1", deps, tmp_path, run_id="r1")
+    deps = qa_answer.Deps(client=fc, answer_role="answer_closed")
+    run = qa_answer.run(QA, "ClosedBook", deps, tmp_path, run_id="r1")
     assert "{CONTEXT_BLOCK}" not in fc.prompts[0]
     assert "闭卷" in fc.prompts[0]
     rows = list(csv_rows(run / "answers.csv"))
-    assert rows[0]["answer"] == "答案 [1]" and rows[0]["condition"] == "C1"
+    assert rows[0]["answer"] == "答案 [1]" and rows[0]["condition"] == "ClosedBook"
     ctx = [json.loads(x) for x in (run / "contexts.jsonl").read_text(encoding="utf-8").splitlines()]
     assert ctx[0]["items"] == []
 
 
-def test_c2_context_and_contexts_persisted(tmp_path):
+def test_book_rag_context_and_contexts_persisted(tmp_path):
     fc = FakeChat()
     r = FakeRetriever([CHUNK])
     deps = qa_answer.Deps(client=fc, answer_role="answer_open",
                           book_retriever=r)
-    run = qa_answer.run(QA, "C2", deps, tmp_path, run_id="r1")
+    run = qa_answer.run(QA, "BookRAG", deps, tmp_path, run_id="r1")
     assert "[1]" in fc.prompts[0] and "原文块" in fc.prompts[0]
     ctx = [json.loads(x) for x in (run / "contexts.jsonl").read_text(encoding="utf-8").splitlines()]
     assert ctx[0]["items"][0]["source_span"] == "L3-4"
     assert ctx[0]["meta"]["rerank"] == "used"
     meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
-    assert meta["condition"] == "C2" and meta["answer_role"] == "answer_open"
+    assert meta["condition"] == "BookRAG" and meta["answer_role"] == "answer_open"
 
 
-def test_c3_kb_facts_with_evidence(tmp_path):
+def test_kb_facts_with_evidence(tmp_path):
     fc = FakeChat()
     deps = qa_answer.Deps(client=fc, answer_role="answer_open",
                           kb_retriever=FakeRetriever([FACT]))
-    run = qa_answer.run(QA, "C3", deps, tmp_path, run_id="r1")
+    run = qa_answer.run(QA, "KB", deps, tmp_path, run_id="r1")
     assert "created_by" in fc.prompts[0]
 
 
-def test_c4_merges_book_and_kb(tmp_path):
+def test_book_plus_kb_merges_book_and_kb(tmp_path):
     fc = FakeChat()
     deps = qa_answer.Deps(client=fc, answer_role="answer_open",
                           book_retriever=FakeRetriever([CHUNK]),
                           kb_retriever=FakeRetriever([FACT]))
-    qa_answer.run(QA, "C4", deps, tmp_path, run_id="r1")
+    qa_answer.run(QA, "BookPlusKB", deps, tmp_path, run_id="r1")
     assert "原文块" in fc.prompts[0] and "created_by" in fc.prompts[0]
 
 
-def test_c5_c6_use_framework_context(tmp_path):
+def test_graphrag_lightrag_use_framework_context(tmp_path):
     fc = FakeChat()
     called = []
     deps = qa_answer.Deps(
         client=fc, answer_role="answer_open",
         framework_context=lambda q: called.append(q) or "框架检索上下文文本")
-    for cond in ("C5", "C6"):
+    for cond in ("GraphRAG", "LightRAG"):
         qa_answer.run(QA, cond, deps, tmp_path, run_id="r1")
     assert called == ["谁创作了祭坛画？"] * 2
     assert "框架检索上下文文本" in fc.prompts[1]
@@ -100,6 +100,6 @@ def test_c5_c6_use_framework_context(tmp_path):
 
 def test_unknown_condition_rejected(tmp_path):
     with __import__("pytest").raises(ValueError, match="条件"):
-        qa_answer.run(QA, "C7", qa_answer.Deps(client=FakeChat(),
-                                               answer_role="x"),
+        qa_answer.run(QA, "InvalidCond", qa_answer.Deps(client=FakeChat(),
+                                                        answer_role="x"),
                       tmp_path, run_id="r1")

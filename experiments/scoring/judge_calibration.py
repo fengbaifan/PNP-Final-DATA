@@ -1,7 +1,7 @@
-"""裁判校准装置：人机吻合率（0b 门槛，0c 前复测通过）。
+"""裁判校准装置：人机吻合率（Stage1-Run 门槛，Stage1-Dryrun 前复测通过）。
 
 校准题集格式（本 docstring 与 tests/fixtures/calibration-set-example.jsonl
-双重记录；真题集约 50 条在 0c 由合成阶段双模型一致项前置裁决产生）：
+双重记录；真题集约 50 条在 Stage1-Dryrun 由合成阶段双模型一致项前置裁决产生）：
 
     每行一个 JSON 对象：
     {"item_id": "…",
@@ -35,7 +35,7 @@ def calibrate(items: list[dict], judge, judge_name: str, threshold: float,
     """逐条 run_metric 与 human_verdict 比对（0/1 裁决），落报告并返回汇总。
 
     score 为 None 的条目（指标不适用）不计入分母，逐条表中如实标注。
-    未达标 guidance 指向 rubric/裁判模型修正，复测后再进 0c。
+    未达标 guidance 指向 rubric/裁判模型修正，复测后再进 Stage1-Dryrun。
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -67,7 +67,7 @@ def calibrate(items: list[dict], judge, judge_name: str, threshold: float,
         "by_metric_type": {k: {"n": v["n"], "agreement": v["agree"] / v["n"]}
                            for k, v in by_type.items()},
         "guidance": "" if passed else (
-            "建议改 rubric 或更换裁判模型（spec §7.3），复测通过后再进 0c"),
+            "建议改 rubric 或更换裁判模型（spec §7.3），复测通过后再进 Stage1-Dryrun"),
     }
     (out / "agreement.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -91,7 +91,7 @@ def main() -> None:
 
     from experiments.scoring.judge_layer import JudgeRuntime
 
-    ap = argparse.ArgumentParser(description="裁判校准（人机吻合率，0b 门槛）")
+    ap = argparse.ArgumentParser(description="裁判校准（人机吻合率，Stage1-Run 门槛）")
     ap.add_argument("--set", required=True, dest="set_path",
                     help="校准题集 jsonl（expkit.synth.calibration_set 生成）")
     ap.add_argument("--judges", default="judge_a,judge_b")
