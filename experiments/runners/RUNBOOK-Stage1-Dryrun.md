@@ -6,10 +6,20 @@
 
 歧义项只记「待人工」日志，统一延迟至 `Stage2-Gold` / `Stage2-Eval` 一次处理，不重复消耗人工触点。
 
-## 1 草稿适配（`goldadapt` 产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
+## 1 草稿适配与实体对齐（产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
 
 - `synth-draft` 分母 = 双模型**一致项**（`diff` 步 `merged-*` 中 `disagree_fields` 为空的行）；分歧项排除并披露 `disagreement_rate`。适配产物落 `experiments/data/drafting/adapted-synth-draft/`——不得写入 `experiments/data/gold/`。
-- 端点匹配机器半边：`matches` 草稿 `confirmed` 预置 `true` + 「待人工」日志（`Stage2-Gold` / `Stage2-Eval` 复核）；匹配歧义不预置、进队列。
+- **端点对齐（按 `system` + `run_id` 轮次隔离生成 `entity_matches.csv`）**：
+  - 离线零 API 成本空跑（Tier 1 跨度/唯一名称精确锁定预置 `confirmed=true`，Tier 2 低置信候选与多配对落败项不预置、进入 `entity_matches_ambiguity.csv`）：
+
+    ```bash
+    python -m experiments.expkit.match.cli_match --runs experiments/data/runs \
+        --gold experiments/data/drafting/adapted-synth-draft \
+        --windows experiments/data/drafting/windows \
+        --no-llm --auto-confirm
+    ```
+
+  - 若启用 `match_assist` 角色执行 Tier 3 带语境 LLM 消歧，去掉 `--no-llm`（可选加 `--embed` 接入本机 `bge-m3`）；`Stage2-Eval` 正式评分时不传 `--auto-confirm`，由人工对歧义项确认后再运行规则层。
 
 ## 2 规则层（E1 构建质量，确定性重算）
 

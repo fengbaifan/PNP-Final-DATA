@@ -219,3 +219,87 @@ def test_match_entities_funnel_tier1_span_anchor():
     assert len(pairs) == 1
     assert pairs[0]["gold_id"] == "g1" and pairs[0]["sys_id"] == "s1"
     assert pairs[0]["tier"] == "tier1_span"
+
+
+def test_write_match_draft_auto_confirm_and_scoped(tmp_path):
+    pairs = [
+        {"gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confidence": 0.98, "reason": "tier1", "tier": "tier1_exact"},
+        {"gold_id": "g2", "sys_id": "s2", "match_type": "partial", "confidence": 0.65, "reason": "tier2", "tier": "tier2_block"},
+    ]
+    rows, n_queue = matching.write_match_draft(
+        pairs, tmp_path / "em.csv", tmp_path / "amb.csv",
+        threshold=0.8, auto_confirm=True, system="Oneshot", run_id="r1",
+    )
+    assert n_queue == 1
+    by_gid = {r["gold_id"]: r for r in rows}
+    assert by_gid["g1"]["confirmed"] == "true"
+    assert by_gid["g1"]["system"] == "Oneshot" and by_gid["g1"]["run_id"] == "r1"
+    assert by_gid["g2"]["confirmed"] == ""   # 低置信歧义项不预置 true
+
+
+def test_funnel_reads_schema_v3_gold_columns():
+    gold = {
+        "g_farsetti": {
+            "canonical_name": "His contemporaries",
+            "type": "person",
+            "aliases_in_window": "Filippo Farsetti; Farsetti",
+        },
+        "g_acad": {
+            "canonical_name": "Academy",
+            "type": "institution",
+            "aliases_in_window": "Academy",
+        },
+    }
+    sys_entities = {
+        "s1": {"name": "Filippo Farsetti", "type": "person"},
+        "s2": {"name": "THE ACADEMY", "type": "institution"},
+    }
+    pairs = matching.match_entities_funnel(gold, sys_entities, client=None)
+    by_gid = {p["gold_id"]: p for p in pairs}
+    assert by_gid["g_farsetti"]["sys_id"] == "s1"
+    assert by_gid["g_farsetti"]["tier"] == "tier1_exact"
+    assert by_gid["g_acad"]["sys_id"] == "s2"
+    assert by_gid["g_acad"]["tier"] == "tier1_exact"
+
+
+def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
+    from experiments.expkit.match import cli_match
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "entities.csv").write_text(
+        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
+        "g1,Guercino,person,Guercino,s1\n"
+        "g2,Salvator Rosa,person,Salvator Rosa,s1\n",
+        encoding="utf-8-sig",
+    )
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
+
+    # 两轮使用完全相同的 sys_id="ent-1"，但在 r1 指向 Guercino、在 r2 指向 Salvator Rosa
+    r1 = tmp_path / "runs" / "Oneshot" / "r1"
+    r2 = tmp_path / "runs" / "Oneshot" / "r2"
+    e4 = tmp_path / "runs" / "E4" / "repeat" / "r1"
+    r1.mkdir(parents=True)
+    r2.mkdir(parents=True)
+    e4.mkdir(parents=True)
+    (r1 / "entities.csv").write_text("entity_id,name,type\nent-1,Guercino,person\n", encoding="utf-8-sig")
+    (r1 / "relations.csv").write_text("relation_id,subject_id,object_id,predicate,direction,origin\n", encoding="utf-8-sig")
+    (r2 / "entities.csv").write_text("entity_id,name,type\nent-1,Salvator Rosa,person\n", encoding="utf-8-sig")
+    (r2 / "relations.csv").write_text("relation_id,subject_id,object_id,predicate,direction,origin\n", encoding="utf-8-sig")
+    (e4 / "mentions.csv").write_text("name\nX\n", encoding="utf-8-sig")
+
+    cli_match.main([
+        "--runs", str(tmp_path / "runs"),
+        "--gold", str(gold),
+        "--no-llm",
+        "--auto-confirm",
+    ])
+    rows = list(csv.DictReader(open(gold / "entity_matches.csv", encoding="utf-8-sig")))
+    assert len(rows) == 2
+    by_run = {(r["system"], r["run_id"]): r for r in rows}
+    assert by_run[("Oneshot", "r1")]["gold_id"] == "g1"
+    assert by_run[("Oneshot", "r1")]["confirmed"] == "true"
+    assert by_run[("Oneshot", "r2")]["gold_id"] == "g2"
+    assert by_run[("Oneshot", "r2")]["confirmed"] == "true"
+    meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
+    assert set(meta["runs"]["Oneshot"].keys()) == {"r1", "r2"}

@@ -179,3 +179,107 @@ def test_grounded_refine(tmp_path):
     res = rule_layer.score_run(run, _unit_gold("units/real"), grounded_texts=texts)
     assert res["hallucinated_endpoints"]["rate"] == 0.0
     assert res["hallucinated_endpoints_refined"]["rate"] == 1.0
+
+
+def test_rule_layer_missing_entity_matches_rejected(tmp_path):
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    gold = tmp_path / "gold" / "fixture"
+    _write_gold(gold)
+    (gold / "entity_matches.csv").unlink()
+    r, _ = _run_cli(tmp_path, gold)
+    assert r.returncode != 0
+    assert "entity_matches.csv" in r.stderr
+
+
+def test_rule_layer_unconfirmed_matches_rejected(tmp_path):
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    gold = tmp_path / "gold" / "fixture"
+    _write_gold(gold)
+    _write(
+        gold / "entity_matches.csv",
+        ["gold_id", "sys_id", "match_type", "confirmed"],
+        [{"gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": ""}],
+    )
+    r, _ = _run_cli(tmp_path, gold)
+    assert r.returncode != 0
+    assert "confirmed" in r.stderr
+
+
+def test_rule_layer_predicates_and_json_string_qualifiers(tmp_path):
+    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    gold = tmp_path / "gold" / "fixture"
+    _write(gold / "entities.csv", ["gold_id", "type"],
+           [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
+    _write(
+        gold / "relations.csv",
+        ["id", "subj", "obj", "pred", "dir", "qualifiers"],
+        [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->",
+          "qualifiers": json.dumps({"time": "1665"})}],
+    )
+    _write(
+        gold / "entity_matches.csv",
+        ["system", "run_id", "gold_id", "sys_id", "match_type", "confirmed"],
+        [
+            {"system": "Ours-Full", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "Ours-Full", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+        ],
+    )
+    pred_json = tmp_path / "predicates.json"
+    pred_json.write_text(json.dumps({
+        "version": 12,
+        "domain_range": {
+            "created_by": {"domain": ["work"], "range": ["person"], "symmetric": False},
+            "friend_of": {"domain": ["person"], "range": ["person"], "symmetric": True},
+        },
+        "compat_groups": {"creation": ["created_by", "authored_by"]},
+    }), encoding="utf-8")
+
+    out = tmp_path / "scores" / "pred"
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    cmd = [
+        sys.executable, "-m", "experiments.scoring.rule_layer",
+        "--runs", str(tmp_path / "runs"),
+        "--gold", str(gold),
+        "--out", str(out),
+        "--predicates", str(pred_json),
+    ]
+    r = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
+    assert r.returncode == 0, r.stderr
+    data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
+    blk = data["Ours-Full"]["r1"]
+    assert blk["relation"]["strict"]["tp"] == 1
+    assert blk["qualification"]["overall"] == 1.0
+    assert blk["qualification"]["scope_dim"] == 1.0
+
+
+def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
+    # r1 与 r2 拥有完全相同的实体 ID 集合 {s1, s2}，但 r2 仅确认 s2->g2（s1 为误报）
+    _write_run(tmp_path / "runs" / "Oneshot" / "r1", cost_system="Oneshot")
+    _write_run(tmp_path / "runs" / "Oneshot" / "r2", cost_system="Oneshot")
+    gold = tmp_path / "gold" / "scoped"
+    _write(gold / "entities.csv", ["gold_id", "type"],
+           [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
+    _write(gold / "relations.csv", ["id", "subj", "obj", "pred", "dir"],
+           [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->"}])
+    _write(
+        gold / "entity_matches.csv",
+        ["system", "run_id", "gold_id", "sys_id", "match_type", "confirmed"],
+        [
+            {"system": "Oneshot", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "Oneshot", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+            {"system": "Oneshot", "run_id": "r2", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+        ],
+    )
+    r, out = _run_cli(tmp_path, gold)
+    assert r.returncode == 0, r.stderr
+    data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
+    assert data["Oneshot"]["r1"]["entity"]["tp"] == 2
+    assert data["Oneshot"]["r2"]["entity"]["tp"] == 1
+    assert data["Oneshot"]["r2"]["entity"]["fp"] == 1
+    assert data["Oneshot"]["r2"]["relation"]["strict"]["tp"] == 0
+
+    # 新增未对齐的 r3 时必须显式报错，不能静默算 0
+    _write_run(tmp_path / "runs" / "Oneshot" / "r3", cost_system="Oneshot")
+    r_bad, _ = _run_cli(tmp_path, gold)
+    assert r_bad.returncode != 0
+    assert "Oneshot/r3" in r_bad.stderr

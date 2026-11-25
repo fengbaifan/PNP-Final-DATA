@@ -97,3 +97,29 @@ def test_load_roundtrip_feeds_decide_direction(tmp_path):
     table = predicates.load(out)
     assert table["created_by"] == (["work"], ["person"])
     assert predicates.decide_direction("works/w", "persons/g", "created_by", table) == "->"
+
+
+def test_compat_and_symmetric_accept_path_and_dict(tmp_path):
+    import json
+    yml = """
+version: 12
+domain_range:
+  created_by: {domain: [work], range: [person], symmetric: false, gloss_zh: "创作"}
+  friend_of: {domain: [person], range: [person], symmetric: true, gloss_zh: "朋友"}
+  located_at: {domain: [work], range: [place], symmetric: false}
+  installed_at: {domain: [work], range: [place], symmetric: false}
+compat_groups:
+  spatial: [located_at, installed_at]
+"""
+    src = tmp_path / "rr12.yml"
+    src.write_text(yml, encoding="utf-8")
+    out = tmp_path / "predicates.json"
+    predicates.generate(src, out)
+
+    raw = predicates.load_raw(out)
+    assert isinstance(raw, dict) and json.loads(out.read_text(encoding="utf-8"))["version"] == 12
+    assert predicates.symmetric_predicates(out) == {"friend_of"}
+    assert predicates.symmetric_predicates(raw) == {"friend_of"}
+    assert predicates.compat_classes(out) == {frozenset({"located_at", "installed_at"})}
+    assert predicates.compat_classes(raw) == {frozenset({"located_at", "installed_at"})}
+    assert "created_by" in predicates.prompt_glossary_lines(raw)

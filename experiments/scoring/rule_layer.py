@@ -41,6 +41,74 @@ def _sys_qualifiers(run_dir: Path) -> dict[str, dict]:
     return sys_q
 
 
+def _parse_gold_qualifiers(row: dict) -> dict[str, str]:
+    """解析金标关系行中的限定字典：兼容内存 dict、CSV JSON 字符串及 Schema v3 独立限定列。"""
+    raw = row.get("qualifiers")
+    if isinstance(raw, dict):
+        return {str(k): str(v) for k, v in raw.items() if str(v).strip()}
+    if isinstance(raw, str):
+        txt = raw.strip()
+        if txt:
+            parsed = json.loads(txt)
+            if not isinstance(parsed, dict):
+                raise ValueError(f"关系 {row.get('id')!r} 的 qualifiers 列须为 JSON 对象：{raw!r}")
+            if parsed:
+                return {str(k): str(v) for k, v in parsed.items() if str(v).strip()}
+    out: dict[str, str] = {}
+    pol = str(row.get("polarity") or "").strip()
+    if pol and pol != "affirmed":
+        out["polarity"] = pol
+    mod = str(row.get("modality") or "").strip()
+    if mod and mod not in ("stated", "factual"):
+        out["modality"] = mod
+    for k in ("attribution", "time", "role", "scope"):
+        val = str(row.get(k) or "").strip()
+        if val:
+            out[k] = val
+    return out
+
+
+def _select_run_matches(
+    all_matches: list[dict],
+    sys_name: str,
+    run_id: str,
+    entities: dict,
+    gold_entities: dict,
+    matched_runs: set[tuple[str, str]] | None = None,
+) -> list[dict]:
+    """按 (system, run_id) 隔离筛选已确认实体配对；向后兼容无系统/轮次列的单轮测试夹具。"""
+    has_scoped = any(
+        str(m.get("system") or "").strip() or str(m.get("run_id") or "").strip()
+        for m in all_matches
+    ) or bool(matched_runs)
+    if has_scoped:
+        run_rows = [
+            m for m in all_matches
+            if str(m.get("system") or "").strip() == sys_name
+            and str(m.get("run_id") or "").strip() == run_id
+        ]
+        if (
+            not run_rows
+            and entities
+            and gold_entities
+            and (matched_runs is None or (sys_name, run_id) not in matched_runs)
+        ):
+            raise ValueError(
+                f"entity_matches.csv 缺少运行轮次 {sys_name}/{run_id} 的对齐记录；"
+                f"请先运行 python -m experiments.expkit.match.cli_match 生成匹配表"
+            )
+        candidates = run_rows
+    else:
+        candidates = all_matches
+
+    return [
+        m for m in candidates
+        if str(m.get("confirmed") or "").strip().lower() == "true"
+        and m.get("gold_id") in gold_entities
+        and m.get("sys_id") in entities
+    ]
+
+
 def score_run(
     run_dir: Path,
     gold: dict,
@@ -63,8 +131,14 @@ def score_run(
         relations = raw_relations
         rel_meta = {r["relation_id"]: r for r in _read_csv(run_dir / "relation_meta.csv")}
         membership = None
-    matches = [m for m in gold["matches"] if m.get("confirmed") == "true"
-               and m["sys_id"] in entities]
+    matches = _select_run_matches(
+        gold["matches"],
+        sys_name=run_dir.parent.name,
+        run_id=run_dir.name,
+        entities=entities,
+        gold_entities=gold["entities"],
+        matched_runs=gold.get("matched_runs"),
+    )
     result: dict = {}
     if membership is not None:
         result["window_scope"] = {
@@ -81,7 +155,10 @@ def score_run(
                  for r in gold["relations"]]
     sys_rels = [{"id": r["relation_id"], "subj": r["subject_id"], "obj": r["object_id"],
                  "pred": r["predicate"], "dir": r.get("direction", "->"),
-                 "undirected": str(rel_meta.get(r["relation_id"], {}).get("undirected", "")).lower() == "true"}
+                 "undirected": (
+                     str(r.get("undirected", "")).lower() == "true"
+                     or str(rel_meta.get(r["relation_id"], {}).get("undirected", "")).lower() == "true"
+                 )}
                 for r in relations]
     result["relation"] = metrics.score_relations(
         gold_rels, sys_rels, g2s,
@@ -89,7 +166,7 @@ def score_run(
         symmetric_preds=symmetric_preds,
     )
     sys_q = _sys_qualifiers(run_dir)   # 无论 gold 是否接限定都校验输入合法性
-    gold_q = {r["id"]: r.get("qualifiers") or {} for r in gold["relations"]}
+    gold_q = {r["id"]: _parse_gold_qualifiers(r) for r in gold["relations"]}
     if any(gold_q.values()):   # 答案键限定接线落地后才输出限定正确率
         result["qualification"] = metrics.qualification_accuracy(
             _qualifier_pairs(gold["relations"], gold_q, relations, g2s, sys_q))
@@ -176,10 +253,34 @@ def main() -> None:
         compat_cls = pred_mod.compat_classes(raw_p)
         sym_preds = pred_mod.symmetric_predicates(raw_p)
     gold_dir = Path(args.gold)
+    if not gold_dir.is_dir():
+        ap.error(f"--gold 目录不存在：{args.gold}")
+    gold_entities = {r["gold_id"]: r for r in _read_required_csv(gold_dir / "entities.csv")}
+    gold_relations = _read_required_csv(gold_dir / "relations.csv")
+    gold_matches = _read_required_csv(gold_dir / "entity_matches.csv")
+    if gold_matches and not any(
+        str(m.get("confirmed") or "").strip().lower() == "true" for m in gold_matches
+    ):
+        raise ValueError(
+            f"entity_matches.csv 含 {len(gold_matches)} 条候选但 confirmed=='true' 为 0 条："
+            f"请先完成人工确认，或在 Stage1-Dryrun 空跑时使用 --auto-confirm（{gold_dir / 'entity_matches.csv'}）"
+        )
+    matched_runs: set[tuple[str, str]] | None = None
+    meta_path = gold_dir / "entity_matches_meta.json"
+    if meta_path.exists():
+        meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
+        if isinstance(meta_obj.get("runs"), dict):
+            matched_runs = {
+                (sys_n, rid)
+                for sys_n, rmap in meta_obj["runs"].items()
+                if isinstance(rmap, dict)
+                for rid in rmap
+            }
     gold = {
-        "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "entities.csv")},
-        "relations": _read_csv(gold_dir / "relations.csv"),
-        "matches": _read_csv(gold_dir / "entity_matches.csv"),
+        "entities": gold_entities,
+        "relations": gold_relations,
+        "matches": gold_matches,
+        "matched_runs": matched_runs,
         # None 即桩（单一事实源）：传 --sources 时接真实解析器，定位率才输出
         "span_resolver": spans.make_resolver(Path(args.sources)) if args.sources else None,
     }
@@ -188,7 +289,11 @@ def main() -> None:
         (out / name).unlink(missing_ok=True)
     results = {}
     for system_dir in sorted(Path(args.runs).iterdir()):
-        if not system_dir.is_dir():
+        if (
+            not system_dir.is_dir()
+            or system_dir.name.startswith("_")
+            or system_dir.name in ("E4", "qa")
+        ):
             continue
         for run_dir in sorted(system_dir.iterdir()):
             if not run_dir.is_dir() or run_dir.name.startswith("_"):

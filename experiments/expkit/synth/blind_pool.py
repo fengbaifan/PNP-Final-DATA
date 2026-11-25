@@ -54,23 +54,37 @@ def build_blind_pool(
     gold_rels = inputs.read_csv_rows(gold_dir / "relations.csv") if (gold_dir / "relations.csv").exists() else []
     gold_matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv") if (gold_dir / "entity_matches.csv").exists() else []
 
-    g2s_confirmed: dict[str, set[str]] = {}
-    for m in gold_matches:
-        if m.get("confirmed") == "true":
-            g2s_confirmed.setdefault(m["gold_id"], set()).add(m["sys_id"])
-
-    covered_sys_pairs: set[tuple[str, str]] = set()
-    for gr in gold_rels:
-        for s_sid in g2s_confirmed.get(gr["subj"], ()):
-            for o_sid in g2s_confirmed.get(gr["obj"], ()):
-                covered_sys_pairs.add((s_sid, o_sid))
-                covered_sys_pairs.add((o_sid, s_sid))
+    has_scoped_matches = any(
+        str(m.get("system") or "").strip() or str(m.get("run_id") or "").strip()
+        for m in gold_matches
+    )
 
     rng = random.Random(seed)
     pooled_by_sig: dict[tuple[str, str, str], dict] = {}
 
     for sys_name, rdir in sorted(runs_dirs.items()):
         rpath = Path(rdir)
+        run_id = rpath.name
+        g2s_confirmed: dict[str, set[str]] = {}
+        for m in gold_matches:
+            if str(m.get("confirmed") or "").strip().lower() != "true":
+                continue
+            if has_scoped_matches:
+                m_sys = str(m.get("system") or "").strip()
+                m_rid = str(m.get("run_id") or "").strip()
+                if m_sys and m_sys != sys_name:
+                    continue
+                if m_rid and m_rid != run_id:
+                    continue
+            g2s_confirmed.setdefault(m["gold_id"], set()).add(m["sys_id"])
+
+        covered_sys_pairs: set[tuple[str, str]] = set()
+        for gr in gold_rels:
+            for s_sid in g2s_confirmed.get(gr["subj"], ()):
+                for o_sid in g2s_confirmed.get(gr["obj"], ()):
+                    covered_sys_pairs.add((s_sid, o_sid))
+                    covered_sys_pairs.add((o_sid, s_sid))
+
         if windows_dir is not None:
             proj = window_scope.project_run_to_window(rpath, windows_dir, write_membership=False)
             ents = proj["entities"]
@@ -188,8 +202,21 @@ def apply_blind_pool(
     g_rels = inputs.read_csv_rows(out_dir / "relations.csv") if (out_dir / "relations.csv").exists() else []
     g_matches = inputs.read_csv_rows(out_dir / "entity_matches.csv") if (out_dir / "entity_matches.csv").exists() else []
 
-    name_to_gid = {_norm(r.get("name", "")): r["gold_id"] for r in g_ents if r.get("name")}
-    existing_match_pairs = {(m["gold_id"], m["sys_id"]) for m in g_matches}
+    name_to_gid = {
+        _norm(r.get("name") or r.get("canonical_name") or ""): r["gold_id"]
+        for r in g_ents
+        if (r.get("name") or r.get("canonical_name"))
+    }
+    scoped_matches = bool(g_matches and ("system" in g_matches[0] or "run_id" in g_matches[0]))
+    existing_match_pairs = {
+        (
+            str(m.get("system") or ""),
+            str(m.get("run_id") or ""),
+            m["gold_id"],
+            m["sys_id"],
+        ) if scoped_matches else ("", "", m["gold_id"], m["sys_id"])
+        for m in g_matches
+    }
 
     sheet_rows = inputs.read_csv_rows(Path(sheet_csv))
     secret = json.loads(Path(secret_json).read_text(encoding="utf-8"))["items"]
@@ -203,13 +230,15 @@ def apply_blind_pool(
         if k in name_to_gid:
             return name_to_gid[k]
         new_gid = f"G_POOL_{len(g_ents) + 1:04d}"
-        row = {"gold_id": new_gid, "name": name, "type": etype or "other"}
+        row = {"gold_id": new_gid, "name": name, "canonical_name": name, "type": etype or "other"}
         if g_ents:
             full_row = {col: "" for col in g_ents[0].keys()}
-            full_row.update({col: val for col, val in row.items() if col in full_row or col in ("gold_id", "name", "type")})
+            for col, val in row.items():
+                if col in full_row:
+                    full_row[col] = val
             g_ents.append(full_row)
         else:
-            g_ents.append(row)
+            g_ents.append({"gold_id": new_gid, "name": name, "type": etype or "other"})
         name_to_gid[k] = new_gid
         return new_gid
 
@@ -232,17 +261,30 @@ def apply_blind_pool(
                 g_rels.append(rel_base)
             for contrib in sec.get("contributors", ()):
                 sys_name = contrib["system"]
+                run_id = Path(contrib.get("run_dir", "")).name
                 rescued_by_system[sys_name] = rescued_by_system.get(sys_name, 0) + 1
                 for gid, sid in ((s_gid, contrib["subject_id"]), (o_gid, contrib["object_id"])):
-                    if (gid, sid) not in existing_match_pairs:
-                        existing_match_pairs.add((gid, sid))
-                        g_matches.append({
+                    mkey = (sys_name, run_id, gid, sid) if scoped_matches else ("", "", gid, sid)
+                    if mkey not in existing_match_pairs:
+                        existing_match_pairs.add(mkey)
+                        new_m = {
                             "gold_id": gid,
                             "sys_id": sid,
                             "match_type": "exact",
                             "confirmed": "true",
                             "reason": f"blind_pool:{pid}",
-                        })
+                        }
+                        if scoped_matches:
+                            full_m = {col: "" for col in g_matches[0].keys()}
+                            full_m.update({
+                                **new_m,
+                                "system": sys_name,
+                                "run_id": run_id,
+                                **({"tier": "blind_pool"} if "tier" in full_m else {}),
+                            })
+                            g_matches.append(full_m)
+                        else:
+                            g_matches.append(new_m)
         elif verdict == "reject":
             rejected += 1
 

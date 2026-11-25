@@ -34,9 +34,13 @@ _MAX_ENTITIES = 200
 _MATCH_TYPES = ("exact", "partial")
 
 
+def _entity_name(row: dict, fallback: str = "") -> str:
+    return str(row.get("name") or row.get("canonical_name") or fallback)
+
+
 def _entity_lines(entities: dict) -> str:
     """实体清单渲染为提示行：`id | 名称 (类型)`，保持传入顺序。"""
-    return "\n".join(f'{eid} | {e.get("name", "")} ({e.get("type", "")})'
+    return "\n".join(f'{eid} | {_entity_name(e)} ({e.get("type", "")})'
                      for eid, e in entities.items())
 
 
@@ -130,18 +134,22 @@ def propose_matches(gold: dict, sys_entities: dict, client, run_id: str,
     return pairs
 
 
-def write_match_draft(pairs: list[dict], out_csv, ambiguity_csv,
-                      threshold: float = 0.8) -> tuple[list[dict], int]:
-    """候选配对落人工确认草稿：返回（主表行, 歧义队列条数）。
+def adjudicate_match_pairs(
+    pairs: list[dict],
+    threshold: float = 0.8,
+    *,
+    auto_confirm: bool = False,
+    system: str = "",
+    run_id: str = "",
+) -> tuple[list[dict], list[dict]]:
+    """对单轮候选配对执行一对一竞争裁决与歧义分流，返回 (主表行, 歧义队列行)。
 
-    主表（gold_id/sys_id/match_type/confirmed/reason）只写多配对裁决后的
-    保留对，confirmed 全空——确认全部留给人工（spec §5.3 第二步）；人工
-    在 confirmed 列填小写 true 后可直接作为 entity_matches.csv 使用
-    （其他值会被评分层过滤）。歧义队列（gold_id/sys_id/match_type/
-    confidence/reason/reason_code）收两类：multi_match = 任一侧多配对的
-    落败对（该侧最优保留、并列取首见；金标侧先裁、系统侧在后，先出局者
-    不再参与另一侧竞争）；low_confidence = 存留对中 confidence < threshold
-    者（仍留主表，附队列供优先复核）。
+    - 多配对裁决：任一侧多配对时该侧 confidence 最高者保留（并列取首见），落败对
+      记 multi_match 入歧义队列；金标侧先裁、系统侧在后（先出局者不再参与另一侧竞争）。
+    - confirmed 口径：默认 auto_confirm=False（Stage2 正式审定：主表 confirmed 全空留人工）；
+      auto_confirm=True（Stage1-Dryrun 空跑 / 确定性锚点预置）：非歧义保留对
+      （confidence >= threshold）预置 confirmed='true'，低置信保留对（confidence < threshold）
+      保持 confirmed='' 并同步进入歧义队列（low_confidence）。
     """
     pool: list[dict] = []
     for p in pairs:
@@ -164,10 +172,27 @@ def write_match_draft(pairs: list[dict], out_csv, ambiguity_csv,
                 best = max(idxs, key=lambda i: pool[i]["confidence"])
                 losers.update(i for i in idxs if i != best)
 
-    rows = [{"gold_id": p["gold_id"], "sys_id": p["sys_id"],
-             "match_type": p["match_type"], "confirmed": "",
-             "reason": p["reason"]}
-            for i, p in enumerate(pool) if i not in losers]
+    scoped = bool(system or run_id)
+    rows: list[dict] = []
+    for i, p in enumerate(pool):
+        if i in losers:
+            continue
+        is_confirmed = "true" if (auto_confirm and p["confidence"] >= threshold) else ""
+        row: dict = {}
+        if scoped:
+            row["system"] = system
+            row["run_id"] = run_id
+        row.update({
+            "gold_id": p["gold_id"],
+            "sys_id": p["sys_id"],
+            "match_type": p["match_type"],
+        })
+        if scoped:
+            row["tier"] = str(p.get("tier") or "")
+        row["confirmed"] = is_confirmed
+        row["reason"] = p["reason"]
+        rows.append(row)
+
     queue: list[dict] = []
     for i, p in enumerate(pool):
         if i in losers:
@@ -176,18 +201,64 @@ def write_match_draft(pairs: list[dict], out_csv, ambiguity_csv,
             code = "low_confidence"
         else:
             continue
-        queue.append({"gold_id": p["gold_id"], "sys_id": p["sys_id"],
-                      "match_type": p["match_type"],
-                      "confidence": p["confidence"], "reason": p["reason"],
-                      "reason_code": code})
+        qrow: dict = {}
+        if scoped:
+            qrow["system"] = system
+            qrow["run_id"] = run_id
+        qrow.update({
+            "gold_id": p["gold_id"],
+            "sys_id": p["sys_id"],
+            "match_type": p["match_type"],
+        })
+        if scoped:
+            qrow["tier"] = str(p.get("tier") or "")
+        qrow.update({
+            "confidence": p["confidence"],
+            "reason": p["reason"],
+            "reason_code": code,
+        })
+        queue.append(qrow)
+
+    return rows, queue
+
+
+def write_match_draft(
+    pairs: list[dict],
+    out_csv,
+    ambiguity_csv,
+    threshold: float = 0.8,
+    *,
+    auto_confirm: bool = False,
+    system: str = "",
+    run_id: str = "",
+) -> tuple[list[dict], int]:
+    """候选配对落人工确认草稿：返回（主表行, 歧义队列条数）。
+
+    默认（auto_confirm=False, system='', run_id=''）输出五列主表且 confirmed 全空，
+    供人工审填；传入 system/run_id 时输出带轮次隔离列的多轮对齐表；传入
+    auto_confirm=True 时对非歧义高置信保留对（>= threshold）预置 confirmed='true'，
+    歧义项不预置并写入 ambiguity_csv。
+    """
+    rows, queue = adjudicate_match_pairs(
+        pairs, threshold=threshold, auto_confirm=auto_confirm,
+        system=system, run_id=run_id,
+    )
+    scoped = bool(system or run_id)
+    main_header = (
+        ["system", "run_id", "gold_id", "sys_id", "match_type", "tier", "confirmed", "reason"]
+        if scoped
+        else ["gold_id", "sys_id", "match_type", "confirmed", "reason"]
+    )
+    amb_header = (
+        ["system", "run_id", "gold_id", "sys_id", "match_type", "tier",
+         "confidence", "reason", "reason_code"]
+        if scoped
+        else ["gold_id", "sys_id", "match_type", "confidence", "reason", "reason_code"]
+    )
 
     # utf-8-sig：两份 CSV 均供人工在 Excel 中审填（中文内容防乱码）
-    for path, header, out_rows in ((out_csv, ["gold_id", "sys_id", "match_type",
-                                              "confirmed", "reason"], rows),
-                                   (ambiguity_csv,
-                                    ["gold_id", "sys_id", "match_type",
-                                     "confidence", "reason", "reason_code"],
-                                    queue)):
+    for path, header, out_rows in ((out_csv, main_header, rows),
+                                   (ambiguity_csv, amb_header, queue)):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
@@ -256,11 +327,23 @@ def _collect_surfaces(
         str(meta_row.get("name_en", "")),
         str(meta_row.get("name_zh", "")),
     ]
-    for src in (base_row.get("aliases", ""), meta_row.get("aliases", "")):
+    for src in (
+        base_row.get("aliases", ""),
+        base_row.get("aliases_in_window", ""),
+        meta_row.get("aliases", ""),
+    ):
         raw.extend(x.strip() for x in str(src or "").replace("|", ";").split(";") if x.strip())
     for m in mentions or ():
-        raw.append(str(m.get("surface", "")))
-    out = {_norm_surface(x) for x in raw if _norm_surface(x)}
+        raw.append(str(m.get("surface") or m.get("surface_form") or m.get("mention_text") or ""))
+    out: set[str] = set()
+    for x in raw:
+        ns = _norm_surface(x)
+        if not ns:
+            continue
+        out.add(ns)
+        for art in ("the ", "a ", "an "):
+            if ns.startswith(art) and len(ns) - len(art) >= 3:
+                out.add(ns[len(art):])
     return out
 
 
@@ -276,7 +359,13 @@ def _context_summary(
 ) -> str:
     parts: list[str] = []
     meta_row = meta_row or {}
-    aliases = [x.strip() for x in str(meta_row.get("aliases") or base_row.get("aliases") or "").split(";") if x.strip()]
+    raw_aliases = (
+        meta_row.get("aliases")
+        or base_row.get("aliases")
+        or base_row.get("aliases_in_window")
+        or ""
+    )
+    aliases = [x.strip() for x in str(raw_aliases).split(";") if x.strip()]
     if aliases:
         parts.append("别名:" + "/".join(aliases[:4]))
     desc = str(meta_row.get("description") or base_row.get("description") or "").strip()
@@ -459,9 +548,9 @@ def match_entities_funnel(
     g_vecs: dict[str, list[float]] = {}
     s_vecs: dict[str, list[float]] = {}
     if embed_fn is not None:
-        g_texts = [f"{gold[gid].get('name', '')} ({gold[gid].get('type', '')})" for gid in rem_g]
+        g_texts = [f"{_entity_name(gold[gid])} ({gold[gid].get('type', '')})" for gid in rem_g]
         s_texts = [
-            f"{sys_entities[sid].get('name', '')} {entity_meta.get(sid, {}).get('description', '')}".strip()
+            f"{_entity_name(sys_entities[sid])} {entity_meta.get(sid, {}).get('description', '')}".strip()
             for sid in rem_s
         ]
         for gid, vec in zip(rem_g, embed_fn(g_texts)):
@@ -514,12 +603,12 @@ def match_entities_funnel(
 
     # ---- Tier 3: 注入上下文的 LLM 分批消歧 ----
     tmpl = (Path(prompt_path) if prompt_path is not None else _PROMPT_PATH).read_text(encoding="utf-8")
-    g_names = {gid: str(r.get("name", gid)) for gid, r in gold.items()}
-    s_names = {sid: str(r.get("name", sid)) for sid, r in sys_entities.items()}
+    g_names = {gid: _entity_name(r, gid) for gid, r in gold.items()}
+    s_names = {sid: _entity_name(r, sid) for sid, r in sys_entities.items()}
 
     def _fmt_gold(gid: str) -> str:
         ctx = _context_summary(gid, gold[gid], None, gold_relations, g_names, "subj", "obj", "pred")
-        base = f"{gid} | {gold[gid].get('name', '')} ({gold[gid].get('type', '')})"
+        base = f"{gid} | {_entity_name(gold[gid])} ({gold[gid].get('type', '')})"
         return f"{base} [上下文: {ctx}]" if ctx else base
 
     def _fmt_sys(sid: str) -> str:
@@ -527,7 +616,7 @@ def match_entities_funnel(
             sid, sys_entities[sid], entity_meta.get(sid), sys_relations,
             s_names, "subject_id", "object_id", "predicate"
         )
-        base = f"{sid} | {sys_entities[sid].get('name', '')} ({sys_entities[sid].get('type', '')})"
+        base = f"{sid} | {_entity_name(sys_entities[sid])} ({sys_entities[sid].get('type', '')})"
         return f"{base} [上下文: {ctx}]" if ctx else base
 
     active_g = list(blocked.keys())

@@ -41,9 +41,15 @@ def load_raw(json_path: Path) -> dict:
     return json.loads(Path(json_path).read_text(encoding="utf-8-sig"))
 
 
-def symmetric_predicates(json_path: Path) -> set[str]:
-    """返回声明为 symmetric=true 的谓词集合。"""
-    data = load_raw(json_path)
+def _ensure_raw(source: Path | str | dict) -> dict:
+    if isinstance(source, dict):
+        return source
+    return load_raw(Path(source))
+
+
+def symmetric_predicates(source: Path | str | dict) -> set[str]:
+    """返回声明为 symmetric=true 的谓词集合（支持传入路径或 load_raw 字典）。"""
+    data = _ensure_raw(source)
     return {
         pred
         for pred, spec in (data.get("domain_range") or {}).items()
@@ -51,16 +57,16 @@ def symmetric_predicates(json_path: Path) -> set[str]:
     }
 
 
-def compat_classes(json_path: Path) -> set[frozenset[str]]:
-    """返回宽松关系评测使用的相容谓词簇集合。"""
-    data = load_raw(json_path)
+def compat_classes(source: Path | str | dict) -> set[frozenset[str]]:
+    """返回宽松关系评测使用的相容谓词簇集合（支持传入路径或 load_raw 字典）。"""
+    data = _ensure_raw(source)
     groups = data.get("compat_groups") or {}
     return {frozenset(items) for items in groups.values() if len(items) >= 2}
 
 
-def prompt_glossary_lines(json_path: Path, lang: str = "zh") -> str:
+def prompt_glossary_lines(source: Path | str | dict, lang: str = "zh") -> str:
     """生成带 (domain -> range) 签名与一句话判别定义的提示词谓词清单（GoLLIE 范式）。"""
-    data = load_raw(json_path)
+    data = _ensure_raw(source)
     dr = data.get("domain_range") or {}
     lines: list[str] = []
     gloss_key = "gloss_zh" if lang == "zh" else "gloss_en"

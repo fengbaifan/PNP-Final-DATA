@@ -115,6 +115,9 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 
 ```bash
 python -m experiments.expkit.freeze.cli_freeze            # 冻结输入 manifest（真实运行前一次）
+python -m experiments.expkit.match.cli_match --runs experiments/data/runs \
+    --gold experiments/data/gold/<adjudicated|pooled> \
+    --windows experiments/data/drafting/windows           # E1 第一步：按 (system, run_id) 三级漏斗实体对齐（空跑加 --no-llm --auto-confirm）
 python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --gold experiments/data/gold/<adjudicated|pooled> \
     --out experiments/data/output/scores/<adjudicated|pooled>/e1 \
@@ -138,7 +141,7 @@ python -m experiments.runners.lightrag_runner --chapter 7 --run-id r1 [--workdir
 - `GraphRAG` / `LightRAG` 的 `--workdir` 缺省 `experiments/.work/{graphrag,lightrag}/<run_id>`（gitignored，框架索引大产物不入库）。
 - `GraphRAG` 受控容忍口径：DeepSeek 端点不支持 `json_schema` `response_format`，社区报告链失败且 `finalize_graph` 产物完整时按产物边界继续并在 `cost.jsonl` `note` 与 `index.log` 双披露（详见 `runners/smoke.md`）。
 - **`GraphRAG` / `LightRAG` 实体类型词表对齐**：两框架索引注入与 `Twostage` 同源的九类纯标签（`runners/common.py` 的 `ENTITY_TYPE_LABELS`），直接替换框架默认词表；只传标签不传边界规则（规则属 `Ours-*` 处理变量）。导出侧 `GraphRAG`（将框架大写 `type` 归一小写）与 `LightRAG` 均如实透传实体类型，评分侧同报严格（类型一致）与免类型（Relaxed）双口径实体 F1。
-- LLM 辅助匹配（`expkit/match/matching.py`）无 CLI，按 `protocols/agent-runs.md` 协议驱动。
+- 三级漏斗实体对齐 CLI：`python -m experiments.expkit.match.cli_match`（支持 `--no-llm` 离线零成本锚定或 `match_assist` 角色 Tier 3 消歧，产物按 `(system, run_id)` 隔离写入 `<gold>/entity_matches.csv` 与 `entity_matches_ambiguity.csv`）。
 - **`Ours-*`（`Ours-Full` 与三消融）无 CLI——被评系统就是 S0–S7 语义流水线本身**：
   执行环境用 `prepare_ours` 生成自包含沙箱（白名单只含两章冻结原文与规则快照，裁剪 diff 与取材 commit 随沙箱留痕，详见 `protocols/agent-runs.md`）：
 
