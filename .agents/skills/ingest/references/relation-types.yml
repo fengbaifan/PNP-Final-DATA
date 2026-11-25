@@ -1,168 +1,176 @@
 version: 12
 authority: controlled-relation-vocabulary
 types:
+  - active_at
+  - acquired_by
+  - addressed_to
+  - advised
+  - appealed_to
+  - appointed_by
   - associated_institution
   - associated_person
   - associated_work
-  - acquired_by
-  - acquirer_of
-  - advised
-  - advised_by
-  - appealed_to
-  - addressed_to
-  - addressee_of
-  - appointed_by
-  - appointer_of
-  - author_of
   - authored_by
   - borrowed_by
-  - borrower_of
-  - lent_by
-  - lender_of
   - challenged_by
-  - challenges_claim
-  - cited_by
+  - child_of
   - cites
-  - commentary_by
-  - commentator_on
-  - commissioned_by
-  - commissioner_of
-  - compiled_by
-  - compiler_of
   - collaborated_with
+  - commentary_by
+  - commissioned_by
   - compared_with
-  - near
-  - corresponded_with
-  - contains
+  - compiled_by
   - contributed_by
-  - contributor_to
+  - corresponded_with
   - created_by
-  - creator_of
+  - dedicated_by
+  - dedicated_to
+  - derived_from
   - designed_by
   - designed_for_audience
   - directed_by
-  - director_of
-  - designer_of
-  - child_of
-  - derived_from
-  - dedicated_by
-  - dedicated_to
-  - dedicator_of
-  - dedication_recipient_of
   - disambiguates
   - disputed_with
+  - educated_at
+  - employed_by
+  - entrusted_to_build
+  - erected_by
   - exemplified_by
-  - has_subject
+  - fosters
+  - friend_of
+  - granted_privilege_to
+  - handled_by
   - has_participant
   - has_performance
-  - handled_by
-  - handler_of
+  - has_subject
   - held_by
   - held_office
-  - holder_of
-  - host_of
-  - hosted_by
-  - honoured_by
   - honourer_of
+  - hosted_by
+  - housed_at
   - illustrated_by
-  - illustrator_of
   - includes_unit
-  - influenced
   - influenced_by
   - inspired_by
-  - inspiration_for
   - installed_at
-  - installation_site_of
-  - instantiates
+  - intended_for
+  - intended_gift_to
   - introduced_by
-  - introducer_of
   - issued_by
-  - issuer_of
   - kin_of
+  - lent_by
   - located_at
-  - location_of
+  - located_in
   - manifested_at
   - member_of
-  - modeled_by
-  - model_for
   - merged_into
+  - model_for
   - name_authority_for
-  - office_held_by
+  - near
   - occurred_at
   - operated_by
-  - operates
+  - operationalized_by
   - owned_by
-  - owner_of
-  - parent_of
-  - performance_of
-  - participated_in
-  - patron_of
+  - part_of
   - patronized_by
   - pendant_of
-  - privilege_granted_by
-  - granted_privilege_to
-  - operationalized_by
-  - operationalizes
-  - part_of
   - popularized_by
-  - popularizer_of
-  - predecessor_of
-  - procedure_used_by
   - published_by
-  - publisher_of
   - quoted_in
   - religiously_dedicated_to
-  - religious_dedication_of
-  - travelled_from
-  - departure_place_of
-  - travelled_to
-  - travel_destination_of
-  - employed_by
-  - educated_at
-  - education_of
-  - employer_of
-  - entrusted_to_build
-  - entrusted_with_building_of
-  - erected_by
-  - erector_of
   - renamed_from
   - replaces
   - same_as
-  - scene_of
-  - sender_of
   - sent_by
-  - sold_by
-  - seller_of
-  - source_of
-  - site_of_manifestation
-  - subject_of
-  - successor_of
   - sibling_of
+  - sold_by
   - spouse_of
+  - successor_of
   - supplied_by
-  - supplier_of
   - supported_by
-  - supports_claim
   - testified_about
-  - testimony_subject_of
-  - text_author_of
   - text_authored_by
-  - teacher_of
   - trained_by
-  - friend_of
-  - found_appealing
-  - fostered_by
-  - fosters
-  - intended_for
-  - intended_audience_of
-  - intended_gift_to
-  - intended_recipient_of
-  - intended_site_of
   - translation_of
+  - travelled_from
+  - travelled_to
   - uses_procedure
   - variant_of
-  - visualized_in
   - visualizes
+inverse_display_only:
+  - acquirer_of
+  - activity_site_of
+  - addressee_of
+  - advised_by
+  - appointer_of
+  - author_of
+  - borrower_of
+  - challenges_claim
+  - cited_by
+  - commentator_on
+  - commissioner_of
+  - compiler_of
+  - contains
+  - contributor_to
+  - creator_of
+  - custodian_of
+  - dedication_recipient_of
+  - dedicator_of
+  - departure_place_of
+  - designer_of
+  - director_of
+  - education_of
+  - employer_of
+  - entrusted_with_building_of
+  - erector_of
+  - fostered_by
+  - found_appealing
+  - handler_of
+  - has_variant
+  - holder_of
+  - honoured_by
+  - host_of
+  - illustrator_of
+  - influenced
+  - inspiration_for
+  - installation_site_of
+  - instantiates
+  - intended_audience_of
+  - intended_recipient_of
+  - intended_site_of
+  - introducer_of
+  - issuer_of
+  - lender_of
+  - location_of
+  - modeled_by
+  - office_held_by
+  - operationalizes
+  - operates
+  - owner_of
+  - parent_of
+  - participated_in
+  - patron_of
+  - performance_of
+  - popularizer_of
+  - predecessor_of
+  - privilege_granted_by
+  - procedure_used_by
+  - publisher_of
+  - religious_dedication_of
+  - scene_of
+  - seller_of
+  - sender_of
+  - site_of_manifestation
+  - source_of
+  - spatial_parent_of
+  - subject_of
+  - supplier_of
+  - supports_claim
+  - teacher_of
+  - testimony_subject_of
+  - text_author_of
+  - travel_destination_of
+  - visualized_in
 legacy_generic_types:
   - involves_person
   - relates_to_event
@@ -171,153 +179,158 @@ legacy_generic_types:
   - relates_to_work
   - related_to
 inverse:
-  pendant_of: pendant_of
-  advised: advised_by
-  advised_by: advised
-  appealed_to: found_appealing
-  found_appealing: appealed_to
-  fosters: fostered_by
-  fostered_by: fosters
+  active_at: activity_site_of
   acquired_by: acquirer_of
-  acquirer_of: acquired_by
   addressed_to: addressee_of
-  addressee_of: addressed_to
+  advised: advised_by
+  appealed_to: found_appealing
   appointed_by: appointer_of
-  appointer_of: appointed_by
-  author_of: authored_by
   authored_by: author_of
   borrowed_by: borrower_of
-  borrower_of: borrowed_by
-  lent_by: lender_of
-  lender_of: lent_by
   challenged_by: challenges_claim
-  challenges_claim: challenged_by
-  cited_by: cites
-  cites: cited_by
-  commentary_by: commentator_on
-  commentator_on: commentary_by
-  commissioned_by: commissioner_of
-  commissioner_of: commissioned_by
-  compiled_by: compiler_of
-  compiler_of: compiled_by
-  collaborated_with: collaborated_with
-  corresponded_with: corresponded_with
-  contains: member_of
-  contributed_by: contributor_to
-  contributor_to: contributed_by
-  created_by: creator_of
-  creator_of: created_by
-  designed_by: designer_of
-  designed_for_audience: intended_audience_of
-  intended_audience_of: designed_for_audience
-  directed_by: director_of
-  director_of: directed_by
-  designer_of: designed_by
   child_of: parent_of
-  derived_from: source_of
+  cites: cited_by
+  collaborated_with: collaborated_with
+  commentary_by: commentator_on
+  commissioned_by: commissioner_of
+  compared_with: compared_with
+  compiled_by: compiler_of
+  contributed_by: contributor_to
+  corresponded_with: corresponded_with
+  created_by: creator_of
   dedicated_by: dedicator_of
   dedicated_to: dedication_recipient_of
-  dedicator_of: dedicated_by
-  dedication_recipient_of: dedicated_to
-  religiously_dedicated_to: religious_dedication_of
-  religious_dedication_of: religiously_dedicated_to
-  travelled_from: departure_place_of
-  departure_place_of: travelled_from
-  travelled_to: travel_destination_of
-  travel_destination_of: travelled_to
+  derived_from: source_of
+  designed_by: designer_of
+  designed_for_audience: intended_audience_of
+  directed_by: director_of
   disputed_with: disputed_with
+  educated_at: education_of
+  employed_by: employer_of
+  entrusted_to_build: entrusted_with_building_of
+  erected_by: erector_of
   exemplified_by: instantiates
-  has_subject: subject_of
-  has_participant: participated_in
+  fosters: fostered_by
+  friend_of: friend_of
+  granted_privilege_to: privilege_granted_by
   handled_by: handler_of
-  handler_of: handled_by
-  held_by: holder_of
-  holder_of: held_by
-  held_office: office_held_by
-  office_held_by: held_office
-  host_of: hosted_by
-  hosted_by: host_of
-  honoured_by: honourer_of
-  honourer_of: honoured_by
-  illustrated_by: illustrator_of
-  illustrator_of: illustrated_by
-  includes_unit: member_of
-  influenced: influenced_by
-  influenced_by: influenced
+  has_participant: participated_in
   has_performance: performance_of
-  performance_of: has_performance
+  has_subject: subject_of
+  held_by: holder_of
+  held_office: office_held_by
+  honourer_of: honoured_by
+  hosted_by: host_of
+  housed_at: custodian_of
+  illustrated_by: illustrator_of
+  includes_unit: contains
+  influenced_by: influenced
   inspired_by: inspiration_for
-  inspiration_for: inspired_by
   installed_at: installation_site_of
-  installation_site_of: installed_at
   intended_for: intended_site_of
-  intended_site_of: intended_for
   intended_gift_to: intended_recipient_of
-  intended_recipient_of: intended_gift_to
-  instantiates: exemplified_by
   introduced_by: introducer_of
-  introducer_of: introduced_by
   issued_by: issuer_of
-  issuer_of: issued_by
   kin_of: kin_of
+  lent_by: lender_of
   located_at: location_of
-  location_of: located_at
+  located_in: spatial_parent_of
   manifested_at: site_of_manifestation
-  site_of_manifestation: manifested_at
   member_of: contains
-  modeled_by: model_for
   model_for: modeled_by
+  near: near
   occurred_at: scene_of
   operated_by: operates
-  operates: operated_by
+  operationalized_by: operationalizes
   owned_by: owner_of
+  part_of: contains
+  patronized_by: patron_of
+  pendant_of: pendant_of
+  popularized_by: popularizer_of
+  published_by: publisher_of
+  religiously_dedicated_to: religious_dedication_of
+  same_as: same_as
+  sent_by: sender_of
+  sibling_of: sibling_of
+  sold_by: seller_of
+  spouse_of: spouse_of
+  successor_of: predecessor_of
+  supplied_by: supplier_of
+  supported_by: supports_claim
+  testified_about: testimony_subject_of
+  text_authored_by: text_author_of
+  trained_by: teacher_of
+  travelled_from: departure_place_of
+  travelled_to: travel_destination_of
+  uses_procedure: procedure_used_by
+  variant_of: has_variant
+  visualizes: visualized_in
+inverse_flip_migration:
+  acquirer_of: acquired_by
+  addressee_of: addressed_to
+  advised_by: advised
+  appointer_of: appointed_by
+  author_of: authored_by
+  borrower_of: borrowed_by
+  challenges_claim: challenged_by
+  cited_by: cites
+  commentator_on: commentary_by
+  commissioner_of: commissioned_by
+  compiler_of: compiled_by
+  contributor_to: contributed_by
+  creator_of: created_by
+  dedication_recipient_of: dedicated_to
+  dedicator_of: dedicated_by
+  departure_place_of: travelled_from
+  designer_of: designed_by
+  director_of: directed_by
+  education_of: educated_at
+  employer_of: employed_by
+  entrusted_with_building_of: entrusted_to_build
+  erector_of: erected_by
+  fostered_by: fosters
+  found_appealing: appealed_to
+  handler_of: handled_by
+  holder_of: held_by
+  honoured_by: honourer_of
+  host_of: hosted_by
+  illustrator_of: illustrated_by
+  influenced: influenced_by
+  inspiration_for: inspired_by
+  installation_site_of: installed_at
+  instantiates: exemplified_by
+  intended_audience_of: designed_for_audience
+  intended_recipient_of: intended_gift_to
+  intended_site_of: intended_for
+  introducer_of: introduced_by
+  issuer_of: issued_by
+  lender_of: lent_by
+  location_of: located_at
+  modeled_by: model_for
+  office_held_by: held_office
+  operationalizes: operationalized_by
+  operates: operated_by
   owner_of: owned_by
   parent_of: child_of
   participated_in: has_participant
   patron_of: patronized_by
-  patronized_by: patron_of
-  privilege_granted_by: granted_privilege_to
-  granted_privilege_to: privilege_granted_by
-  operationalized_by: operationalizes
-  operationalizes: operationalized_by
-  part_of: contains
-  popularized_by: popularizer_of
+  performance_of: has_performance
   popularizer_of: popularized_by
   predecessor_of: successor_of
+  privilege_granted_by: granted_privilege_to
   procedure_used_by: uses_procedure
-  published_by: publisher_of
   publisher_of: published_by
-  employed_by: employer_of
-  employer_of: employed_by
-  educated_at: education_of
-  education_of: educated_at
-  entrusted_to_build: entrusted_with_building_of
-  entrusted_with_building_of: entrusted_to_build
-  erected_by: erector_of
-  erector_of: erected_by
-  compared_with: compared_with
-  near: near
+  religious_dedication_of: religiously_dedicated_to
   scene_of: occurred_at
-  sent_by: sender_of
-  sender_of: sent_by
-  sold_by: seller_of
   seller_of: sold_by
+  sender_of: sent_by
+  site_of_manifestation: manifested_at
   source_of: derived_from
   subject_of: has_subject
-  successor_of: predecessor_of
-  sibling_of: sibling_of
-  spouse_of: spouse_of
-  supplied_by: supplier_of
   supplier_of: supplied_by
-  supported_by: supports_claim
   supports_claim: supported_by
-  testified_about: testimony_subject_of
+  teacher_of: trained_by
   testimony_subject_of: testified_about
   text_author_of: text_authored_by
-  text_authored_by: text_author_of
-  teacher_of: trained_by
-  trained_by: teacher_of
-  friend_of: friend_of
-  uses_procedure: procedure_used_by
+  travel_destination_of: travelled_to
   visualized_in: visualizes
-  visualizes: visualized_in

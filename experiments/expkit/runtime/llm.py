@@ -59,13 +59,22 @@ class ChatClient:
             raise LLMError(f"缺环境变量 {self.api_key_env}")
 
     def chat(self, messages: list[dict], temperature: float = 0.0,
-             max_tokens: int | None = None) -> tuple[str, dict]:
-        payload = {"model": self.model, "messages": messages,
-                   "temperature": temperature}
+             max_tokens: int | None = None,
+             json_schema: dict | None = None) -> tuple[str, dict]:
+        payload: dict = {"model": self.model, "messages": messages,
+                         "temperature": temperature}
         if max_tokens:
             payload["max_tokens"] = max_tokens
         if self.thinking:
             payload["thinking"] = {"type": self.thinking}
+        json_mode = self.cfg.get("json_mode")
+        if json_schema is not None and json_mode == "json_schema":
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "extraction_output", "strict": True, "schema": json_schema},
+            }
+        elif json_schema is not None and json_mode == "json_object":
+            payload["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {self.api_key}",
                    "Content-Type": "application/json"}
         url = f"{self.base_url}/chat/completions"
@@ -108,14 +117,19 @@ def load_models(path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def client_for_role(models: dict, role: str, **kw) -> ChatClient:
-    """按角色构造客户端：provider=="claude-cli" 换装 runtime.claude_cli.
-    ClaudeCliClient（同接口的 claude -p 无头通道，draft_b 方法异构侧），
-    其余走 ChatClient。"""
+def client_for_role(models: dict, role: str, **kw):
+    """按角色构造客户端：
+    - provider=="claude-cli" 换装 runtime.claude_cli.ClaudeCliClient（claude -p 无头通道）
+    - provider=="agy-cli"    换装 runtime.agy_cli.AgyCliClient（agy -p 无头通道）
+    - 其余走 OpenAI 兼容 ChatClient。"""
     if role not in models["roles"]:
         raise KeyError(f"models.json 无角色 {role}")
     cfg = models["roles"][role]
-    if cfg.get("provider") == "claude-cli":
+    provider = cfg.get("provider")
+    if provider == "claude-cli":
         from experiments.expkit.runtime.claude_cli import ClaudeCliClient
         return ClaudeCliClient(cfg, **kw)
+    if provider == "agy-cli":
+        from experiments.expkit.runtime.agy_cli import AgyCliClient
+        return AgyCliClient(cfg, **kw)
     return ChatClient(cfg, **kw)

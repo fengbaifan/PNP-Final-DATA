@@ -18,25 +18,29 @@
 1. 切换 `experiments/configs/models.json`。这张表的 roles 是全装置**唯一的
    模型切换点**——代码只认角色名（judge_a、b0_main……），没有硬编码模型名，
    换模型只改这张表。需改为终评目标矩阵：
-   - judge_a / judge_b（双裁判）：**异源**，即两家不同厂商的模型（避免同源
-     偏好）；裁判目标含 GPT；
+   - judge_a / judge_b（双裁判，2026-11-24 已定异源）：`judge_a` 走本机 `claude -p` 执行 `glm-5.4`；`judge_b` 走本机 Antigravity CLI（`agy -p`）执行 `gemini-4-hydrogen`；
    - draft_a（合成草稿·单发 API 侧）、e4_cross（稳定性跨模型复制）：异源；
-     draft_b（合成草稿·agent 侧）已按 2026-11-21 决定固定走本机 claude -p
-     通道（零工具无头，模型经本机 claude 用户配置钉 glm-5.3），不占 API 角色；
-   - answer_open / answer_closed（问答作答，开卷/闭卷）与 b0_main / b1_main /
-     b2_index / b3_index / match_assist（B0/B1 主对话模型、B2/B3 框架索引
-     chat、匹配辅助）：按终评矩阵定。
+     draft_b（合成草稿·agent 侧）固定走本机 `claude -p` 执行 `glm-5.3`；
+   - answer_open / answer_closed（问答作答，开卷/闭卷，2026-11-24 已定）：与 `draft_b` 一致走本机 `claude -p` 执行 `glm-5.3`；b0_main / b1_main / b2_index / b3_index / match_assist 按终评矩阵定。
    同步更新各角色 prices（单价）。文件顶部的 `fill_at_freeze` 清单列出换
    模型时必须逐项重冻结的字段（每个角色 3 条：模型名 + 输入/输出单价）。
    密钥按批隔离（2026-11-20 起）：B0–B3 四批各绑独立环境变量（依次
    `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` /
    `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），运行前在
    `experiments/configs/.env` 按批填值；换模型不动该绑定。
-2. 验 claude CLI 通道（draft_b 专用，2026-11-21 起）：`claude --version` 确认
-   在 PATH；再跑一次零工具无头试连（与 `expkit/runtime/claude_cli.py` 同一
-   flags）——`claude --bare -p --output-format json --tools "" \
-   --strict-mcp-config --no-session-persistence --model glm-5.3 \
-   "只输出 JSON: {\"ok\": true}"`，确认认证通、stdout 的 result/usage 字段在。
+2. 验 claude CLI 通道（draft_b 专用，2026-11-21 起；2026-11-22 定版）：
+   `claude --version` 确认在 PATH；再跑一次零工具无头试连（与
+   `expkit/runtime/claude_cli.py` 同一 flags，**须带 draft_b 角色的 cli_env
+   环境开关**——上限不抬会在大段截断，见 §2 2a 注）——
+   `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 claude --bare -p --output-format \
+   json --tools "" --strict-mcp-config --no-session-persistence \
+   --model glm-5.3 "只输出 JSON: {\"ok\": true}"`，
+   确认认证通、stdout 的 result/usage 字段在（`judge_a` 同理将 `--model` 换为 `glm-5.4` 试连一次）。
+2b. 验 Antigravity CLI 通道（`judge_b` 专用，2026-11-24 起）：
+   若本机尚未安装 `agy` CLI（仅安装桌面版 Antigravity App 时默认不含 CLI），先在 PowerShell 执行官方安装：
+   `irm https://antigravity.google/cli/install.ps1 | iex`，随后执行试连：
+   `agy --output-format json --model gemini-4-hydrogen -p "只输出 JSON: {\"ok\": true}"`，
+   确认 `status == "SUCCESS"` 且 `response`、`usage` 字段正常返回。
 3. 在 main 分支打 `exp-v1.0` 标签：把全书知识表（04-knowledge/tables/）
    钉成实验输入冻结基线，实验不再受后续构建进度影响。
 4. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算
@@ -65,9 +69,16 @@ python -m experiments.expkit.synth.cli_synth windows \
 #    自查：windows-ch7.csv 20 行、windows-ch15.csv 17 行，
 #    _meta.json 有 texts_sha256
 
-# 2a) 窗口穷尽抽取（金标推进，先跑）：逐段调模型，schema v2 两层（mentions +
-#    结构化 statements；独立 relations 层已取消）；draft_a / draft_b 各跑一遍
+# 2a) 窗口穷尽抽取（金标推进，先跑）：逐段调模型，Schema v3 两层（mentions +
+#    结构化 statements：引文优先 surface/quote + occurrence 确定性反算字符偏移，
+#    含 statement_kind 与 polarity/modality/attribution，pred 受控 v12 单向 59 表∪unmapped）；
+#    draft_a / draft_b 各跑一遍（draft_b 已由 salvage_draft_v2_to_v3 零成本抢救 99.15% mentions）
 #    （draft_b 经 claude -p 通道，计价 ¥/1M in/out=8/28，货币口径同全表 CNY）
+#    2026-11-22 定版口径：draft_b thinking 保留（用户裁决，agent 方式需要；
+#    MAX_THINKING_TOKENS=0 经代理层无效）——单段生成 10–25 分钟（思考
+#    6–12 万 tokens），超时 2400s 与输出上限 128000 已入 models.json 角色
+#    cli_env/cli_timeout_s；全量 37 段预算量级 ¥50–70、数小时级时长，
+#    断点续跑随时可停可续
 python -m experiments.expkit.synth.cli_synth extract \
     --windows experiments/data/drafting/windows --chapters 7,15 \
     --out experiments/data/drafting/drafts --concurrency 8

@@ -77,3 +77,32 @@ def test_score_relations_no_more_duplicate_guard_raise():
     gold = [{"id": "a", "subj": "g", "obj": "h", "pred": "cites", "dir": "->"},
             {"id": "b", "subj": "g", "obj": "h", "pred": "cites", "dir": "<-"}]
     metrics.score_relations(gold, [], {})  # 同端点对异方向不 raise（旧守卫会炸）
+
+
+def test_symmetric_predicates_and_undirected_framework_edges():
+    g2s = {"g-a": "s-a", "g-b": "s-b"}
+    # 1) 对称谓词（cooperated_with）：端点反转在严格级和宽松级均计 TP
+    gold_sym = [{"id": "gr1", "subj": "g-a", "obj": "g-b", "pred": "cooperated_with", "dir": "->"}]
+    sys_sym = [{"id": "sr1", "subj": "s-b", "obj": "s-a", "pred": "cooperated_with", "dir": "->"}]
+    res_sym = metrics.score_relations(gold_sym, sys_sym, g2s, symmetric_preds={"cooperated_with"})
+    assert res_sym["strict"]["tp"] == 1
+    assert res_sym["lenient"]["tp"] == 1
+
+    # 2) 框架无向边（undirected=True，如 GraphRAG/LightRAG 字典序端点）：严格级考核方向不计 TP，宽松级免除方向惩罚计 TP
+    gold_dir = [{"id": "gr2", "subj": "g-b", "obj": "g-a", "pred": "commissioned_by", "dir": "->"}]
+    sys_undir = [{"id": "sr2", "subj": "s-a", "obj": "s-b", "pred": "commissioned_by", "dir": "->", "undirected": True}]
+    res_undir = metrics.score_relations(gold_dir, sys_undir, g2s)
+    assert res_undir["strict"]["tp"] == 0
+    assert res_undir["lenient"]["tp"] == 1
+
+
+def test_qualification_accuracy_scope_and_epistemic_dims():
+    matched = [
+        {
+            "gold_qual": {"time": "1621", "polarity": "negated", "modality": "uncertain"},
+            "sys_qual": {"time": "1621", "polarity": "negated", "modality": "factual"},
+        }
+    ]
+    acc = metrics.qualification_accuracy(matched)
+    assert acc["scope_dim"] == 1.0
+    assert acc["epistemic_dim"] == 0.5

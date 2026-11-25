@@ -37,7 +37,8 @@ class JudgeRuntime:
     def __init__(self, name: str, chat_client=None,
                  multihop_factory=None, faith_factory=None,
                  qualifier_metric=None, citation_metric=None,
-                 evidence_metric=None, evidence_resolver=None):
+                 evidence_metric=None, fact_retention_metric=None,
+                 evidence_resolver=None):
         self.name = name
         self.evidence_resolver = evidence_resolver
         self.cost_sink: list[dict] = []
@@ -48,6 +49,7 @@ class JudgeRuntime:
                                                  cost_sink=self.cost_sink)
         if self.judge_llm is not None:
             from experiments.scoring import judge_metrics as jm
+            from experiments.scoring import fact_retention as fr
             if qualifier_metric is None:
                 qualifier_metric = jm.QualifierPreservationMetric(self.judge_llm)
             if evidence_metric is None:
@@ -55,6 +57,8 @@ class JudgeRuntime:
             if citation_metric is None:
                 citation_metric = jm.CitationValidityMetric(
                     self.judge_llm, evidence_resolver)
+            if fact_retention_metric is None:
+                fact_retention_metric = fr.FactRetentionMetric(self.judge_llm)
             if multihop_factory is None:
                 multihop_factory = self._real_multihop_factory
             if faith_factory is None:
@@ -64,6 +68,7 @@ class JudgeRuntime:
         self.qualifier_metric = qualifier_metric
         self.citation_metric = citation_metric
         self.evidence_metric = evidence_metric
+        self.fact_retention_metric = fact_retention_metric
 
     def _real_multihop_factory(self):
         from deepeval.metrics import GEval
@@ -105,6 +110,9 @@ class JudgeRuntime:
         if metric_type == "qualifier_preservation":
             return self.qualifier_metric.measure(payload["answer"],
                                                  payload.get("qualifiers", []))
+        if metric_type == "fact_retention":
+            return self.fact_retention_metric.measure(
+                payload["statement"], payload.get("subgraph_context"))
         if metric_type == "multi_hop_correctness":
             from deepeval.test_case import LLMTestCase
             m = self.multihop_factory()

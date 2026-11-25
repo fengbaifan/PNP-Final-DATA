@@ -150,3 +150,72 @@ def test_propose_matches_drops_noise_and_counts():
     assert pairs == [{"gold_id": "g1", "sys_id": "s1", "match_type": "exact",
                       "confidence": 0.9, "reason": "ok"}]   # 重复 (g,s) 首见胜出
     assert dropped == [3]                                   # LLM 提议 4 条、3 条丢弃
+
+
+def test_match_entities_funnel_scales_above_1600_without_error():
+    """三级漏斗对齐：系统实体达 1,650 条时不再抛 200 上限异常，
+    Tier 1 直接锁定精确匹配，Tier 2 将剩余候选压缩为 Top-K 后送 Tier 3。"""
+    gold = {
+        "g1": {"name": "Guercino", "type": "person"},
+        "g2": {"name": "Cardinal Alessandro Ludovisi", "type": "person"},
+        "g3": {"name": "Saint Petronilla", "type": "work"},
+    }
+    sys_entities = {f"noise_{i}": {"name": f"Unrelated Figure {i}", "type": "person"} for i in range(1650)}
+    sys_entities["s_guercino"] = {"name": "Guercino", "type": "person"}
+    sys_entities["s_ludovisi"] = {"name": "Pope Gregory XV (Alessandro Ludovisi)", "type": ""}
+    sys_entities["s_petronilla"] = {"name": "Burial of St Petronilla", "type": "work"}
+
+    entity_meta = {
+        "s_ludovisi": {
+            "name_en": "Pope Gregory XV (Alessandro Ludovisi)",
+            "aliases": "Cardinal Ludovisi",
+            "description": "Bolognese pope who patronized Guercino",
+        },
+        "s_petronilla": {
+            "name_en": "Burial of St Petronilla",
+            "aliases": "",
+            "description": "Altarpiece painted by Guercino for St Peter's",
+        },
+    }
+    sys_relations = [
+        {"subject_id": "s_petronilla", "object_id": "s_guercino", "predicate": "created_by"},
+    ]
+
+    fc = FakeClient(json.dumps([
+        {"gold_id": "g2", "sys_id": "s_ludovisi", "match_type": "exact", "confidence": 0.96, "reason": "教皇本名即 Alessandro Ludovisi"},
+        {"gold_id": "g3", "sys_id": "s_petronilla", "match_type": "exact", "confidence": 0.94, "reason": "同一祭坛画"},
+    ]))
+    costs = []
+    pairs = matching.match_entities_funnel(
+        gold,
+        sys_entities,
+        client=fc,
+        run_id="r1",
+        entity_meta=entity_meta,
+        sys_relations=sys_relations,
+        top_k=5,
+        batch_size=20,
+        cost_rows_out=costs,
+    )
+    by_gold = {p["gold_id"]: p for p in pairs}
+    assert by_gold["g1"]["sys_id"] == "s_guercino"
+    assert by_gold["g1"]["tier"] == "tier1_exact"
+    assert by_gold["g2"]["sys_id"] == "s_ludovisi"
+    assert by_gold["g3"]["sys_id"] == "s_petronilla"
+    assert len(fc.prompts) == 1
+    assert "s_ludovisi" in fc.prompts[0]
+    assert "描述:Bolognese pope" in fc.prompts[0]
+    assert "noise_999" not in fc.prompts[0]
+
+
+def test_match_entities_funnel_tier1_span_anchor():
+    gold = {"g1": {"name": "Il Bamboccio", "type": "person"}}
+    sys_entities = {"s1": {"name": "Pieter van Laer", "type": "person"}}
+    gold_mentions = [{"gold_id": "g1", "segment_id": "chp-7:s1", "start_char": 10, "end_char": 22, "surface": "Il Bamboccio"}]
+    sys_mentions = [{"entity_id": "s1", "segment_id": "chp-7:s1", "start_char": 10, "end_char": 22, "surface": "Il Bamboccio"}]
+    pairs = matching.match_entities_funnel(
+        gold, sys_entities, client=None, gold_mentions=gold_mentions, sys_mentions=sys_mentions
+    )
+    assert len(pairs) == 1
+    assert pairs[0]["gold_id"] == "g1" and pairs[0]["sys_id"] == "s1"
+    assert pairs[0]["tier"] == "tier1_span"

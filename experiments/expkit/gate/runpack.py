@@ -31,6 +31,9 @@ REQUIRED_CSV = {
     "relations.csv": ("relation_id", "subject_id", "object_id"),
     "qualifiers.csv": ("relation_id", "qual_key"),
     "evidence.csv": ("item_id",),
+    "entity_meta.csv": ("entity_id",),
+    "relation_meta.csv": ("relation_id",),
+    "mentions.csv": ("mention_id", "entity_id", "segment_id", "surface_form"),
 }
 
 
@@ -115,6 +118,27 @@ def validate(run_dir: Path) -> dict[str, list[str]]:
             if iid not in relation_ids:
                 errors.append(f"evidence.csv 行 {iid}: item_id 引用"
                               f"不存在的 relation_id {iid}")
+
+    em_rows = _read_csv(run_dir / "entity_meta.csv", "entity_meta.csv", errors)
+    if em_rows and ent_rows is not None:
+        for row in em_rows:
+            eid = row.get("entity_id") or "?"
+            if eid not in entity_ids:
+                errors.append(f"entity_meta.csv 行 {eid}: 引用不存在的 entity_id {eid}")
+
+    rm_rows = _read_csv(run_dir / "relation_meta.csv", "relation_meta.csv", errors)
+    if rm_rows and rel_rows is not None:
+        for row in rm_rows:
+            rid = row.get("relation_id") or "?"
+            if rid not in relation_ids:
+                errors.append(f"relation_meta.csv 行 {rid}: 引用不存在的 relation_id {rid}")
+
+    m_rows = _read_csv(run_dir / "mentions.csv", "mentions.csv", errors)
+    if m_rows and ent_rows is not None:
+        for row in m_rows:
+            eid = row.get("entity_id") or "?"
+            if eid not in entity_ids:
+                errors.append(f"mentions.csv 行 {row.get('mention_id')}: 引用不存在的 entity_id {eid}")
 
     cost_path = run_dir / "cost.jsonl"
     if not cost_path.exists():

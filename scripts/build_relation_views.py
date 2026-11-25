@@ -36,6 +36,8 @@ EMPTY_RELATION_RE = re.compile(
 LABELS = {
     "acquired_by": "由其取得",
     "acquirer_of": "取得者",
+    "active_at": "驻留／活动于",
+    "activity_site_of": "驻留／活动人物",
     "addressed_to": "致函",
     "addressee_of": "为收信人",
     "advised": "向其建议",
@@ -93,6 +95,56 @@ LABELS = {
     "subject_of": "为其所涉对象",
     "honourer_of": "荣衔授予者",
     "honoured_by": "获其授予荣衔",
+    "hosted_by": "由其承办／接待",
+    "host_of": "承办／接待项目",
+    "housed_at": "收藏／保存于",
+    "custodian_of": "馆藏／保存对象",
+    "commentary_by": "获其评述",
+    "commentator_on": "评述对象",
+    "replaces": "取代／继替",
+    "successor_of": "后续承接自",
+    "predecessor_of": "后续承接项",
+    "visualizes": "图像化呈现",
+    "visualized_in": "图像化呈现于",
+    "located_in": "地理位于",
+    "spatial_parent_of": "下辖空间／机构",
+    "child_of": "父母为",
+    "parent_of": "子女为",
+    "sibling_of": "兄弟姐妹",
+    "cites": "引用文献",
+    "cited_by": "被引用文献",
+    "compiled_by": "编纂者",
+    "compiler_of": "所编文献",
+    "compared_with": "对比对象",
+    "dedicated_by": "题献发出者",
+    "dedicator_of": "发出题献作品",
+    "dedicated_to": "题献受献者",
+    "dedication_recipient_of": "获题献对象",
+    "designed_by": "设计者",
+    "designer_of": "所设计对象",
+    "directed_by": "主持督造者",
+    "director_of": "主持督造项目",
+    "erected_by": "建造／立碑者",
+    "erector_of": "所建对象",
+    "has_performance": "展演事件",
+    "performance_of": "展演作品",
+    "influenced_by": "受其影响",
+    "influenced": "影响对象",
+    "inspired_by": "启发事件",
+    "inspiration_for": "启发作品",
+    "intended_gift_to": "拟赠予",
+    "intended_recipient_of": "拟赠作品",
+    "introduced_by": "引荐人",
+    "introducer_of": "所引荐人物",
+    "published_by": "出版者",
+    "publisher_of": "出版文献",
+    "quoted_in": "转引于",
+    "sent_by": "寄送者",
+    "sender_of": "所寄送对象",
+    "sold_by": "出售者",
+    "seller_of": "所售作品",
+    "supported_by": "受其资助／支持",
+    "supports_claim": "所支持对象",
     "intended_site_of": "预定地点",
     "intended_for": "拟用于",
     "designed_for_audience": "预期受众",
@@ -185,6 +237,12 @@ def _evidence_text(source_key: str, relation: dict) -> str:
 
 def _context(source_key: str, relation: dict, source_title: str | None = None) -> str:
     parts = [str(relation.get("note") or "").strip().rstrip("。；;")]
+    if relation.get("polarity") == "negated":
+        parts.append("极性：来源明确否定")
+    if relation.get("modality") not in (None, "", "stated"):
+        parts.append(f"模态：{relation['modality']}")
+    if relation.get("attribution") not in (None, ""):
+        parts.append(f"转述归属：{relation['attribution']}")
     for key, label in (("time", "时间"), ("role", "角色"), ("scope", "范围")):
         if relation.get(key) not in (None, "", [], {}):
             parts.append(f"{label}：{relation[key]}")

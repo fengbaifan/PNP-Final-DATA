@@ -14,25 +14,39 @@ def test_models_cfg_schema():
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     roles = cfg["roles"]
     for role in ("b0_main", "b1_main", "b2_index", "b3_index", "match_assist",
-                 "embed_unified", "judge_a", "judge_b", "answer_open",
-                 "answer_closed", "rerank_unified"):
+                 "embed_unified", "rerank_unified"):
         entry = roles[role]
         assert entry["provider"] and entry["model"] and entry["base_url"]
         assert entry["api_key_env"]
+        assert set(entry["prices"]) == {"in_per_1m", "out_per_1m"}
+        assert entry["prices"]["in_per_1m"] >= 0 and entry["prices"]["out_per_1m"] >= 0
+    for role in ("judge_a", "judge_b", "answer_open", "answer_closed", "draft_b"):
+        entry = roles[role]
+        assert entry["provider"] in ("claude-cli", "agy-cli")
+        assert entry["cli"] and entry["model"]
+        assert "base_url" not in entry and "api_key_env" not in entry
         assert set(entry["prices"]) == {"in_per_1m", "out_per_1m"}
         assert entry["prices"]["in_per_1m"] >= 0 and entry["prices"]["out_per_1m"] >= 0
     assert cfg["fill_at_freeze"]
 
 
 def test_models_cfg_qa_judge_roles():
-    # 2026-11-06 用户决定：装置期一律 deepseek 占位，models.json roles 为唯一切换点
+    # 2026-11-24 用户决定：
+    # - answer_open / answer_closed 经 claude -p 执行 glm-5.3（同 draft_b）
+    # - judge_a 经 claude -p 执行 glm-5.4；judge_b 经 agy -p 执行 gemini-4-hydrogen（异源双裁判）
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     roles = cfg["roles"]
-    for role in ("judge_a", "judge_b", "answer_open", "answer_closed"):
+    for role in ("answer_open", "answer_closed"):
         entry = roles[role]
-        assert entry["provider"] and entry["model"] and entry["base_url"]
-        assert entry["api_key_env"]
+        assert entry["provider"] == "claude-cli" and entry["cli"] == "claude"
+        assert entry["model"] == "glm-5.3"
         assert set(entry["prices"]) == {"in_per_1m", "out_per_1m"}
+    assert roles["judge_a"]["provider"] == "claude-cli"
+    assert roles["judge_a"]["model"] == "glm-5.4"
+    assert roles["judge_b"]["provider"] == "agy-cli"
+    assert roles["judge_b"]["cli"] == "agy"
+    assert roles["judge_b"]["model"] == "gemini-4-hydrogen"
+    assert roles["judge_a"]["provider"] != roles["judge_b"]["provider"]
     rr = roles["rerank_unified"]
     assert rr["base_url"].startswith("http://localhost:")
     assert rr["prices"] == {"in_per_1m": 0.0, "out_per_1m": 0.0}
@@ -86,18 +100,18 @@ def test_fill_at_freeze_entries_frozen():
         "roles.embed_unified.model": "bge-m3",
         "roles.embed_unified.prices.in_per_1m": 0.0,
         "roles.embed_unified.prices.out_per_1m": 0.0,
-        "roles.judge_a.model": "deepseek-flash",
-        "roles.judge_a.prices.in_per_1m": 2.0,
-        "roles.judge_a.prices.out_per_1m": 8.0,
-        "roles.judge_b.model": "deepseek-flash",
-        "roles.judge_b.prices.in_per_1m": 2.0,
-        "roles.judge_b.prices.out_per_1m": 8.0,
-        "roles.answer_open.model": "deepseek-flash",
-        "roles.answer_open.prices.in_per_1m": 2.0,
-        "roles.answer_open.prices.out_per_1m": 8.0,
-        "roles.answer_closed.model": "deepseek-flash",
-        "roles.answer_closed.prices.in_per_1m": 2.0,
-        "roles.answer_closed.prices.out_per_1m": 8.0,
+        "roles.judge_a.model": "glm-5.4",
+        "roles.judge_a.prices.in_per_1m": 8.0,
+        "roles.judge_a.prices.out_per_1m": 28.0,
+        "roles.judge_b.model": "gemini-4-hydrogen",
+        "roles.judge_b.prices.in_per_1m": 10.8,
+        "roles.judge_b.prices.out_per_1m": 54.0,
+        "roles.answer_open.model": "glm-5.3",
+        "roles.answer_open.prices.in_per_1m": 8.0,
+        "roles.answer_open.prices.out_per_1m": 28.0,
+        "roles.answer_closed.model": "glm-5.3",
+        "roles.answer_closed.prices.in_per_1m": 8.0,
+        "roles.answer_closed.prices.out_per_1m": 28.0,
         "roles.draft_a.model": "deepseek-flash",
         "roles.draft_a.prices.in_per_1m": 2.0,
         "roles.draft_a.prices.out_per_1m": 8.0,

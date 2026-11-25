@@ -77,9 +77,7 @@ tag 后哈希不符须重建沙箱）。
    登记并冻结哈希的第 7/15 章文本与字段契约。执行前先调
    `experiments.expkit.freeze.inputs` 的 `verify_manifest` 复验；哈希不符
    立即停止，不得带病执行。
-2. **执行者与依据**：代理会话（Claude Code），模型与 `configs/models.json`
-   中 `b0_main` / `b1_main` 角色（基线 B0/B1 的主对话模型）同家族同型号；按
-   `.agents/skills/` 的冻结版本（指定 commit 的快照）完成语义工作。
+2. **执行者与依据**：代理会话（Claude Code），执行模型定为 `glm-5.3`（渠道与计价口径同 `configs/models.json` 的 `s_main` / `draft_b`，¥/1M in/out=8/28；2026-11-24 用户裁决，不再绑定 `b0_main`/`b1_main` 的 `deepseek-flash`）；按 `.agents/skills/` 的冻结版本（指定 commit 的快照）完成语义工作。
 3. **产物落盘**：写 `experiments/data/runs/<运行名>/<run_id>/`（目录名即
    S-Full / S-S3 / S-NoEvidence / S-ContextRules），文件布局与基线一致，
    逐文件规则见下节"产物细则"。沙箱执行时产物先写沙箱运行目录根，校验通过后
@@ -107,8 +105,10 @@ tag 后哈希不符须重建沙箱）。
 
 | 文件 | 必备性 | 内容与来源 |
 |---|---|---|
-| entities.csv | 必备 | 两章产出的 KU：name 用 KU 中文名，type 用九类单数形式，entity_id 用 KU 路径 |
-| relations.csv | 必备 | 只收 S6 裁决 formal 的关系；origin 列取流水线 relations.csv 的值（book/external）；direction 按谓词方向语义派生（与评分层答案键适配 `expkit/match/goldadapt.py` 用同一函数 `predicates.decide_direction`，口径一致），对称谓词由代理按原文语义定向并记录依据 |
-| qualifiers.csv | 非空才写 | 取 S6 formal 关系的 time/role/scope 三个限定列，有值才出行；S2 断言级限定不进（那是断言层产物，不是关系限定） |
-| evidence.csv | 除 S-NoEvidence 外应提供 | 每条 formal 关系对应 source_file/source_span（指向冻结输入的原文位置）；缺失时 validate 仅记 warning |
+| entities.csv | 必备 | 两章产出的 KU：**`name` 统一用 KU 英文规范名 `name_en`**（与英文原书、窗口金标及 B0–B3 保持同语种，若 `name_en` 为空才退 `canonical_name`），`type` 用九类单数形式，`entity_id` 用 KU 路径 |
+| entity_meta.csv | 强烈建议（S 系必供） | 列 `entity_id,name_en,name_zh,aliases,source_units,description`：`name_zh` 填中文规范名，`aliases` 分号拼接候选表别名与该章提及去重原形，`source_units` 填出现的 `segment_id` 分号列表 |
+| mentions.csv | 强烈建议（S 系必供） | 列 `mention_id,entity_id,segment_id,surface_form,start_char,end_char`：两章 S2 `mentions.csv` 经 S3/S4 映射到 `entity_id` 的记录，驱动 Tier 1 偏移锚点精确对齐 |
+| relations.csv | 必备 | 只收 S6 裁决 `formal` 的关系（谓词须属 v12 单向规范谓词表）；`origin` 列取 `book/external`；`direction` 对对称谓词记 `<->`、其余规范谓词记 `->` |
+| qualifiers.csv | 非空才写 | 取 S6 `formal` 关系的认识论限定（非默认项：`polarity=negated`、`modality≠stated`、`attribution` 非空）与范围限定（`time/role/scope` 非空），逐键一行 |
+| evidence.csv | 除 S-NoEvidence 外应提供 | 每条 `formal` 关系对应 `source_file/source_span`（指向冻结输入的原文位置）；缺失时 validate 仅记 warning |
 | cost.jsonl | 必备 | 见规程第 4 条 |

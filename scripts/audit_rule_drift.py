@@ -339,17 +339,23 @@ def check_relation_schema_contract(base: Path = BASE) -> list[dict]:
     try:
         data = yaml.safe_load(read_text(schema_path)) or {}
         raw_types = data.get("types") or []
+        raw_inv_display = data.get("inverse_display_only") or []
         raw_legacy = data.get("legacy_generic_types") or []
         inverse = data.get("inverse") or {}
         if not isinstance(raw_types, list) or len(raw_types) != len(set(raw_types)):
             raise ValueError("controlled types must be a unique list")
-        if not isinstance(raw_legacy, list) or set(raw_types) & set(raw_legacy):
+        if not isinstance(raw_inv_display, list) or len(raw_inv_display) != len(set(raw_inv_display)):
+            raise ValueError("inverse_display_only must be a unique list")
+        if set(raw_types) & set(raw_inv_display):
+            raise ValueError("controlled types and inverse_display_only must be disjoint")
+        if not isinstance(raw_legacy, list) or (set(raw_types) | set(raw_inv_display)) & set(raw_legacy):
             raise ValueError("legacy generic types must be a disjoint list")
         if not isinstance(inverse, dict):
             raise ValueError("inverse must be a mapping")
-        unknown = (set(inverse) | set(inverse.values())) - set(raw_types)
-        if unknown:
-            raise ValueError(f"inverse references unknown types: {sorted(unknown)}")
+        unknown_keys = set(inverse) - set(raw_types)
+        unknown_vals = set(inverse.values()) - (set(raw_types) | set(raw_inv_display))
+        if unknown_keys or unknown_vals:
+            raise ValueError(f"inverse references unknown types: {sorted(unknown_keys | unknown_vals)}")
     except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         return [{"issue": "relation_schema_invalid", "file": schema_path.relative_to(base).as_posix(), "detail": str(exc)}]
 

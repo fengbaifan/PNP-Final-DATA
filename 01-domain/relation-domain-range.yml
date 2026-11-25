@@ -1,128 +1,513 @@
-version: 11
-authority: relation-domain-range-v11
-status: draft-v11
+version: 12
+authority: relation-domain-range-v12
+status: active-v12
 note: |
-  本文件定义每个受控关系类型的合法 (domain, range)，供 S6 关系放行条件使用。
-  v1 为与既有 relation-index.yml 的 1227 条边做只读一致性校验后的修正版：
-  v4 新增 quoted_in（archive → archive），限于来源明确记载的转引关系；不表示被引原件已被独立查阅。
-  v5 新增 held_office（person → institution）及其反向 office_held_by，限于来源明确记载已经担任的职位。
-  v6 新增 appealed_to（work → person）／found_appealing（person → work），记录来源明确报告的作品审美吸引关系，不表示购买、接触或影响；新增 designed_for_audience（archive/work → term）及反向 intended_audience_of，记录来源明确陈述的出版物预期受众类别，不证明实际读者或接受。
-  v7 新增 fosters（institution → term）／fostered_by（term → institution），限于来源明确记载机构培育某种艺术倾向或实践；新增 site_of_manifestation（place → term）／manifested_at（term → place），记录来源明确指出概念或倾向呈现的场所，不表示作品实体的物理位置。
-  v8 将题献对象 dedicated_to 的域扩至 archive/work；另增宗教奉献关系 religiously_dedicated_to 与反向 religious_dedication_of，记录来源明确的场所或祭坛对宗教对象的奉献，不推定具体奉献仪式。
-  v9 新增 travelled_from／departure_place_of 与 travelled_to／travel_destination_of，分别记录人物有据移动的出发地和目的地；时间及同一行程关联须保留限定。
-  v10 新增对称关系 near（place ↔ place），仅表达来源明确称两地点相近，不推定距离、相邻或包含。
-  v11 将 has_subject 值域扩至 event，要求来源明确将事件或来源所述叙事作为作品等的题材；不据此确认该事件真实发生。
-  domain/range 覆盖当前实际用法，逐谓词直接存（不做 inverse 规范化）。
-  未列入 domain_range 且不在 deprecated 列表的类型，默认不约束（允许，待首次使用后补入）。
-  same_as 额外约束：两端必须同类型（由 S6 检查单独实现，不靠本表表达）。
-  校验结论：0 弃用类型在途、0 未知谓词、0 非法类型；修正 authored_by 一条反向边。
+  本文件定义每个单向规范存储关系类型（canonical predicate）的合法 (domain, range)、对称性与中英文判别定义（gloss），
+  供 S6 关系放行条件、金标抽取与基线评测统一使用。
+  v12 核心变更（2026-11-24）：
+  1. 单向规范化：移除全部与规范谓词互逆的冗余存储谓词（如 creator_of、designer_of、parent_of、patron_of、
+     site_of_manifestation、location_of 等），将其归入 relation-types.yml 的 inverse_display_only 仅供卡片反向投影；
+  2. 拆分过载空间谓词 located_at：新增 active_at（人物驻留/活动地）、located_in（地点/机构的地理层级落位）、
+     housed_at（文献/作品的馆藏或保存处），保留 installed_at（建筑空间安置），并将 located_at 收窄为未消歧的 work->place 空间超类；
+  3. 纳管存量未受限谓词 commentary_by、hosted_by、replaces、successor_of、visualizes，并补充全表 gloss_zh/gloss_en/symmetric。
+  same_as 额外约束：两端必须同类型（由 S6 检查单独实现）。
 
 # 九类实体（domain/range 取值）：person, family, institution, place, work, archive, term, procedure, event
 
-needs_split:
-  located_at: |
-    语义过载：一条谓词同时承担 person/institution/archive/work → place/institution 多种语境
-    （原定场所 / 书中馆藏 / 今日馆藏 / 物理位置）。拆分去向待定（见 stage-artifact-schema.md 的跟踪项）。
+compat_groups:
+  spatial_custody: [located_at, installed_at, housed_at, held_by, located_in]
+  patronage_commission: [commissioned_by, patronized_by, supported_by]
+  creation_design: [created_by, designed_by, directed_by, erected_by]
+  kinship: [child_of, sibling_of, spouse_of, kin_of]
+  authorship_compilation: [authored_by, compiled_by, contributed_by, issued_by]
 
 domain_range:
-  travelled_from: {domain: [person], range: [institution, place]}
-  departure_place_of: {domain: [institution, place], range: [person]}
-  travelled_to: {domain: [person], range: [institution, place]}
-  travel_destination_of: {domain: [institution, place], range: [person]}
-  acquired_by:      {domain: [work], range: [family, institution, person]}
-  addressed_to:     {domain: [archive], range: [person]}
-  advised:          {domain: [person], range: [person]}
-  advised_by:       {domain: [person], range: [person]}
-  appealed_to:      {domain: [work], range: [person]}
-  found_appealing:  {domain: [person], range: [work]}
-  fostered_by:      {domain: [term], range: [institution]}
-  fosters:          {domain: [institution], range: [term]}
-  appointed_by:     {domain: [person], range: [person]}
-  appointer_of:     {domain: [person], range: [person]}
-  authored_by:      {domain: [archive], range: [person]}
-  borrowed_by:      {domain: [archive, work], range: [institution, person]}
-  child_of:         {domain: [person], range: [person]}
-  cites:            {domain: [archive], range: [archive]}
-  collaborated_with: {domain: [person], range: [person]}
-  compared_with:   {domain: [place, work], range: [place, work]}
-  near:             {domain: [place], range: [place]}
-  commissioned_by:  {domain: [place, work], range: [family, institution, person]}
-  compiled_by:      {domain: [archive], range: [person]}
-  contributed_by:   {domain: [archive, work], range: [institution, person]}
-  corresponded_with: {domain: [person], range: [person]}
-  created_by:       {domain: [work], range: [person]}
-  creator_of:       {domain: [person], range: [work]}
-  designed_by:      {domain: [work], range: [person]}
-  designed_for_audience: {domain: [archive, work], range: [term]}
-  directed_by:      {domain: [work], range: [person]}
-  director_of:      {domain: [person], range: [work]}
-  designer_of:      {domain: [person], range: [work]}
-  dedicated_by:     {domain: [work], range: [person]}
-  dedicated_to:     {domain: [archive, work], range: [person]}
-  religiously_dedicated_to: {domain: [place, work], range: [event, term]}
-  religious_dedication_of: {domain: [event, term], range: [place, work]}
-  derived_from:     {domain: [archive, work], range: [archive, work]}
-  disputed_with:    {domain: [institution, person], range: [institution, person]}
-  educated_at:      {domain: [person], range: [institution]}
-  employed_by:      {domain: [person], range: [institution, person]}
-  entrusted_to_build: {domain: [place], range: [person]}
-  entrusted_with_building_of: {domain: [person], range: [place]}
-  erected_by:        {domain: [place, work], range: [person]}
-  erector_of:        {domain: [person], range: [place, work]}
-  exemplified_by:   {domain: [procedure], range: [event]}
-  friend_of:        {domain: [person], range: [person]}
-  granted_privilege_to: {domain: [person], range: [institution, person]}
-  handled_by:       {domain: [work], range: [institution]}
-  has_participant:  {domain: [event], range: [institution, person]}
-  has_performance:  {domain: [work], range: [event]}
-  has_subject:      {domain: [archive, event, work], range: [archive, event, family, institution, person, place, term, work]}
-  held_office:      {domain: [person], range: [institution]}
-  intended_gift_to: {domain: [work], range: [person]}
-  intended_recipient_of: {domain: [person], range: [work]}
-  sent_by:          {domain: [work], range: [person]}
-  sender_of:        {domain: [person], range: [work]}
-  sold_by:          {domain: [work], range: [person]}
-  seller_of:        {domain: [person], range: [work]}
-  held_by:          {domain: [work], range: [institution, person]}
-  honourer_of:      {domain: [person], range: [person]}
-  influenced:       {domain: [person, term, work], range: [person, work]}
-  influenced_by:    {domain: [person, work], range: [person, term, work]}
-  inspired_by:      {domain: [work], range: [event]}
-  inspiration_for:  {domain: [event], range: [work]}
-  installed_at:     {domain: [work], range: [place]}
-  intended_for:     {domain: [work], range: [institution, place]}
-  intended_audience_of: {domain: [term], range: [archive, work]}
-  intended_site_of: {domain: [place], range: [work]}
-  introduced_by:    {domain: [person], range: [person]}
-  issued_by:        {domain: [archive], range: [person]}
-  kin_of:           {domain: [person], range: [person]}
-  lent_by:          {domain: [work], range: [institution]}
-  located_at:       {domain: [archive, institution, person, place, work], range: [institution, place]}
-  location_of:      {domain: [place], range: [work]}
-  manifested_at:    {domain: [term], range: [place]}
-  member_of:        {domain: [person], range: [family, institution]}
-  model_for:        {domain: [work], range: [work]}
-  occurred_at:      {domain: [event], range: [place]}
-  office_held_by:   {domain: [institution], range: [person]}
-  owned_by:         {domain: [archive, place, work], range: [family, institution, person]}
-  parent_of:        {domain: [person], range: [person]}
-  part_of:          {domain: [archive, institution, place, work], range: [archive, institution, place, work]}
-  performance_of:   {domain: [event], range: [work]}
-  patron_of:        {domain: [person], range: [person]}
-  patronized_by:    {domain: [person, work], range: [family, person]}
-  pendant_of:       {domain: [work], range: [work]}
-  published_by:     {domain: [archive], range: [institution, person]}
-  quoted_in:        {domain: [archive], range: [archive]}
-  sibling_of:       {domain: [person], range: [person]}
-  site_of_manifestation: {domain: [place], range: [term]}
-  spouse_of:        {domain: [person], range: [person]}
-  supplied_by:      {domain: [work], range: [institution, person]}
-  supported_by:     {domain: [archive, institution, person], range: [institution, person]}
-  teacher_of:       {domain: [person], range: [person]}
-  testified_about:  {domain: [person], range: [person]}
-  trained_by:       {domain: [person], range: [person]}
-  uses_procedure:   {domain: [event, person], range: [procedure]}
-  variant_of:       {domain: [work], range: [work]}
+  acquired_by:
+    domain: [work]
+    range: [family, institution, person]
+    symmetric: false
+    gloss_zh: 作品通过购买、受赠或征集由某家族、机构或个人取得
+    gloss_en: Artwork acquired (purchased, received, or collected) by a family, institution, or person
+  active_at:
+    domain: [person]
+    range: [institution, place]
+    symmetric: false
+    gloss_zh: 人物在某城市、场所或机构长期驻留、执业或开展活动
+    gloss_en: Person resided, practiced, or was active at a place or institution
+  addressed_to:
+    domain: [archive]
+    range: [person]
+    symmetric: false
+    gloss_zh: 书信或文书致送的收信人
+    gloss_en: Letter or document addressed to a recipient person
+  advised:
+    domain: [person]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语人物在艺术、收藏或事务上向宾语人物提供建议或充当顾问
+    gloss_en: Subject person advised or acted as artistic/cultural adviser to object person
+  appealed_to:
+    domain: [work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 来源明确记载作品在审美上吸引某人物（不推定购买或拥有）
+    gloss_en: Artwork explicitly appealed aesthetically to a person
+  appointed_by:
+    domain: [person]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语人物由宾语人物任命职务或差遣
+    gloss_en: Subject person appointed to a post or role by object person
+  authored_by:
+    domain: [archive]
+    range: [person]
+    symmetric: false
+    gloss_zh: 文献、书信、手稿或学术著作由某人撰写
+    gloss_en: Document, letter, manuscript, or book authored by a person
+  borrowed_by:
+    domain: [archive, work]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 文献或作品由某机构或个人借入或借阅
+    gloss_en: Document or artwork borrowed or consulted on loan by an institution or person
+  child_of:
+    domain: [person]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语人物是宾语人物的子女（含合法收养）
+    gloss_en: Subject person is the child (including documented adoption) of object person
+  cites:
+    domain: [archive]
+    range: [archive]
+    symmetric: false
+    gloss_zh: 主语文献引用、征引或参考宾语文献
+    gloss_en: Subject archive/publication cites or references object archive/publication
+  collaborated_with:
+    domain: [person]
+    range: [person]
+    symmetric: true
+    gloss_zh: 两位人物在创作、出版或项目上合作
+    gloss_en: Two persons collaborated on an artistic, scholarly, or institutional undertaking
+  commentary_by:
+    domain: [archive, event, person, work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语对象由宾语人物评述、记载评论或作批评说明
+    gloss_en: Subject entity commented on or critically discussed by object person
+  commissioned_by:
+    domain: [place, work]
+    range: [family, institution, person]
+    symmetric: false
+    gloss_zh: 艺术作品或建筑空间由某家族、机构或个人正式委托创作/建造
+    gloss_en: Artwork or architectural space commissioned by a family, institution, or person
+  compared_with:
+    domain: [place, work]
+    range: [place, work]
+    symmetric: true
+    gloss_zh: 来源明确将两件作品或两处场所加以对比
+    gloss_en: Two works or places explicitly compared in the source
+  compiled_by:
+    domain: [archive]
+    range: [person]
+    symmetric: false
+    gloss_zh: 图录、名册、档案汇编或文集由某人编纂整理
+    gloss_en: Catalogue, inventory, or archival collection compiled by a person
+  contributed_by:
+    domain: [archive, work]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 多人作品或出版物中包含某机构或个人的局部贡献（如插图、铭文、章节）
+    gloss_en: Work or publication includes a partial contribution by an institution or person
+  corresponded_with:
+    domain: [person]
+    range: [person]
+    symmetric: true
+    gloss_zh: 两位人物保持书信往来
+    gloss_en: Two persons maintained correspondence with each other
+  created_by:
+    domain: [work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 绘画、雕塑、版画等视觉艺术作品由某艺术家创作
+    gloss_en: Visual artwork created (painted, sculpted, engraved) by an artist
+  dedicated_by:
+    domain: [work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 作品的题献行为由某人（如出版商、弟子或作者）署名发出
+    gloss_en: Dedication of a work made or signed by a person
+  dedicated_to:
+    domain: [archive, work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 文献或作品题献给某受献人物
+    gloss_en: Publication or artwork dedicated to an honouree person
+  derived_from:
+    domain: [archive, work]
+    range: [archive, place, work]
+    symmetric: false
+    gloss_zh: 主语作品或文献在图像、构件或文本上取材、摹写或拆取自宾语对象
+    gloss_en: Work or archive derived, copied, adapted, or spoliated from another work, place, or archive
+  designed_by:
+    domain: [work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 作品、建筑构件或图样由某人提供设计方案
+    gloss_en: Work or architectural element designed by a person
+  designed_for_audience:
+    domain: [archive, work]
+    range: [term]
+    symmetric: false
+    gloss_zh: 来源明确指出出版物或作品面向某类预期受众群体
+    gloss_en: Work or publication explicitly intended for a target audience category
+  directed_by:
+    domain: [work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 装饰工程或综合艺术项目由某人主持督造
+    gloss_en: Artistic programme or project directed or supervised by a person
+  disputed_with:
+    domain: [institution, person]
+    range: [institution, person]
+    symmetric: true
+    gloss_zh: 人物或机构之间发生法律诉讼、契约纠纷或公开论战
+    gloss_en: Persons or institutions engaged in a dispute, lawsuit, or controversy
+  educated_at:
+    domain: [person]
+    range: [institution]
+    symmetric: false
+    gloss_zh: 人物曾就读或受教于某学院、学校或教育机构
+    gloss_en: Person studied or was educated at an institution
+  employed_by:
+    domain: [person]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 人物受雇于某机构或个人并领薪任职
+    gloss_en: Person employed by or in the salaried service of an institution or person
+  entrusted_to_build:
+    domain: [place]
+    range: [person]
+    symmetric: false
+    gloss_zh: 建筑场所委托某建筑师或工匠负责建造（不推定完工）
+    gloss_en: Building or space entrusted to an architect/builder for construction
+  erected_by:
+    domain: [place, work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 建筑、纪念碑或构件由某人出资立起或实际兴建
+    gloss_en: Building, monument, or structure erected by a person
+  exemplified_by:
+    domain: [procedure]
+    range: [event]
+    symmetric: false
+    gloss_zh: 制度程序或惯例以某具体历史事件为实例
+    gloss_en: Institutional procedure or practice exemplified by a specific historical event
+  fosters:
+    domain: [institution]
+    range: [term]
+    symmetric: false
+    gloss_zh: 机构培育、扶持或推动某种艺术风格、观念或实践
+    gloss_en: Institution fostered or promoted an artistic trend, concept, or practice
+  friend_of:
+    domain: [person]
+    range: [person]
+    symmetric: true
+    gloss_zh: 来源明确称两人为朋友或私交密切
+    gloss_en: Two persons explicitly described as friends
+  granted_privilege_to:
+    domain: [person]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 统治者或权威人物向某机构或个人授予特权、豁免或专营权
+    gloss_en: Ruler or authority figure granted a privilege or license to an institution or person
+  handled_by:
+    domain: [work]
+    range: [institution]
+    symmetric: false
+    gloss_zh: 作品在艺术市场流转中由某拍卖行或画商机构经手交易
+    gloss_en: Artwork handled in trade or auction by a commercial institution
+  has_participant:
+    domain: [event]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 历史事件包含某参与人物或机构
+    gloss_en: Historical event involved an institution or person as participant
+  has_performance:
+    domain: [work]
+    range: [event]
+    symmetric: false
+    gloss_zh: 戏剧、音乐或庆典设计作品在某事件中上演或实施
+    gloss_en: Theatrical, musical, or ephemeral work performed or staged at an event
+  has_subject:
+    domain: [archive, event, work]
+    range: [archive, event, family, institution, person, place, term, work]
+    symmetric: false
+    gloss_zh: 作品、文献或庆典事件以某人物、概念、地点、事件或另一作品为描绘/论述主题
+    gloss_en: Work, archive, or event depicts or has as its subject matter the target entity
+  held_by:
+    domain: [work]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 作品在特定时点由某机构或个人实际持有或临时保管
+    gloss_en: Artwork held or kept in custody by an institution or person at a given point
+  held_office:
+    domain: [person]
+    range: [institution]
+    symmetric: false
+    gloss_zh: 人物在某机构担任正式官职或领导席位
+    gloss_en: Person held an official post or office in an institution
+  honourer_of:
+    domain: [person]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语人物向宾语人物授予爵位、骑士勋章或荣衔
+    gloss_en: Subject person conferred an honour, title, or knighthood upon object person
+  hosted_by:
+    domain: [event, institution, work]
+    range: [institution, person, place]
+    symmetric: false
+    gloss_zh: 展览、集会或机构活动由某机构、个人或场所承办接待
+    gloss_en: Event, exhibition, or body hosted by an institution, person, or venue
+  housed_at:
+    domain: [archive, work]
+    range: [family, institution, person, place]
+    symmetric: false
+    gloss_zh: 文献档案或可移动艺术品收藏、庋藏于某档案馆、博物馆、图书馆或宅邸藏室
+    gloss_en: Archive or movable artwork housed or preserved in a repository, museum, collection, or building
+  influenced_by:
+    domain: [person, work]
+    range: [person, term, work]
+    symmetric: false
+    gloss_zh: 艺术家或作品在风格、构图或观念上受到另一人物、流派概念或作品影响
+    gloss_en: Artist or work stylistically or conceptually influenced by another person, term, or work
+  inspired_by:
+    domain: [work]
+    range: [event]
+    symmetric: false
+    gloss_zh: 作品受某一具体历史事件触动或启发而创作
+    gloss_en: Artwork inspired by a specific historical event
+  installed_at:
+    domain: [work]
+    range: [place]
+    symmetric: false
+    gloss_zh: 祭坛画、壁画、雕塑或构件实际安置于某教堂、宫殿或具体室内空间
+    gloss_en: Artwork, fresco, or architectural piece physically installed at a building or room
+  intended_for:
+    domain: [work]
+    range: [institution, place]
+    symmetric: false
+    gloss_zh: 作品原定为某机构或建筑空间创作（不论最终是否实际安置）
+    gloss_en: Artwork originally intended for a specific institution or architectural site
+  intended_gift_to:
+    domain: [work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 作品原拟作为礼物赠予某人物（不论是否送达）
+    gloss_en: Artwork intended as a diplomatic or personal gift to a person
+  introduced_by:
+    domain: [person]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语人物经由宾语人物引荐进入赞助圈或结识委托方
+    gloss_en: Subject person introduced or recommended into a circle by object person
+  issued_by:
+    domain: [archive]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 诏令、契约、收据或官方文书由某机构或个人签发颁布
+    gloss_en: Decree, contract, receipt, or official document issued by an institution or person
+  kin_of:
+    domain: [person]
+    range: [person]
+    symmetric: true
+    gloss_zh: 两人具有来源确认但未细化至父母/配偶/手足的亲属关系（如叔侄、表亲）
+    gloss_en: Two persons related by kinship (e.g., uncle/nephew, cousins) where more specific kin predicate does not apply
+  lent_by:
+    domain: [archive, work]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 作品或文献由某机构或个人出借参展或供人使用
+    gloss_en: Artwork or archive lent out by an institution or person
+  located_at:
+    domain: [work]
+    range: [place]
+    symmetric: false
+    gloss_zh: 作品位于某地点或建筑（仅用于来源未区分建筑原位安置 installed_at 与藏品庋藏 housed_at 的情形）
+    gloss_en: Artwork located at a place when source leaves architectural installation vs collection custody unspecified
+  located_in:
+    domain: [institution, place]
+    range: [institution, place]
+    symmetric: false
+    gloss_zh: 建筑空间、街区、城市或机构所在地位于更大地理/行政空间之内
+    gloss_en: Building, site, city, or institutional seat geographically located within a larger place
+  manifested_at:
+    domain: [term]
+    range: [place]
+    symmetric: false
+    gloss_zh: 来源明确指出某种艺术倾向、趣味或概念集中呈现于某场所或城市
+    gloss_en: Artistic trend, taste, or concept explicitly manifested at a place
+  member_of:
+    domain: [person]
+    range: [family, institution]
+    symmetric: false
+    gloss_zh: 人物属于某家族成员，或具有某学院、修会、行会等机构的成员身份
+    gloss_en: Person is a member of a family or of an organization/academy/order
+  model_for:
+    domain: [work]
+    range: [work]
+    symmetric: false
+    gloss_zh: 主语草图、油画小样（bozzetto/modello）作为宾语成品的预备样稿
+    gloss_en: Preparatory sketch, bozzetto, or modello served as model for a finished work
+  near:
+    domain: [place]
+    range: [place]
+    symmetric: true
+    gloss_zh: 来源明确描述两处地点位置相近或毗邻
+    gloss_en: Two places explicitly described as near or adjacent to each other
+  occurred_at:
+    domain: [event]
+    range: [place]
+    symmetric: false
+    gloss_zh: 历史事件、庆典或展览发生于某地点或建筑空间
+    gloss_en: Event took place at a geographical location or building
+  owned_by:
+    domain: [archive, place, work]
+    range: [family, institution, person]
+    symmetric: false
+    gloss_zh: 作品、文献或宅邸地产在特定时期归某家族、机构或个人所有
+    gloss_en: Artwork, archive, or property owned by a family, institution, or person
+  part_of:
+    domain: [archive, family, institution, place, work]
+    range: [archive, family, institution, place, work]
+    symmetric: false
+    gloss_zh: 构件/组画属整体作品、房间属建筑、卷宗属全宗、支系属大家族或下属部门属上级机构
+    gloss_en: Entity is a structural component, sub-part, or branch of a larger entity
+  patronized_by:
+    domain: [institution, person, work]
+    range: [family, institution, person]
+    symmetric: false
+    gloss_zh: 艺术家、学者或艺术项目受到某保护人、家族或机构的庇护与赞助支持
+    gloss_en: Artist, scholar, or work patronized and protected by a patron person, family, or institution
+  pendant_of:
+    domain: [work]
+    range: [work]
+    symmetric: true
+    gloss_zh: 两件作品在构思或陈设上构成成对配画（pendant）
+    gloss_en: Two artworks conceived or hung as pendants (companion pieces) to each other
+  published_by:
+    domain: [archive]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 书籍、版画集或期刊由某出版商、书商或机构出版印行
+    gloss_en: Book, print series, or periodical published by a publisher or institution
+  quoted_in:
+    domain: [archive]
+    range: [archive]
+    symmetric: false
+    gloss_zh: 主语原件或早期文献的文字被宾语文献转引摘录
+    gloss_en: Primary text or earlier source quoted in a later publication or archive
+  religiously_dedicated_to:
+    domain: [place, work]
+    range: [event, person, term]
+    symmetric: false
+    gloss_zh: 教堂、礼拜堂或祭坛在宗教上奉献给某圣人、神学称谓或宗教事件
+    gloss_en: Church, chapel, or altar religiously dedicated to a saint, Marian title, or sacred event
+  replaces:
+    domain: [institution, person, place, work]
+    range: [institution, person, place, work]
+    symmetric: false
+    gloss_zh: 主语作品、祭坛或职位继替、取代原有的宾语对象
+    gloss_en: Subject work, structure, or officeholder replaced an earlier counterpart
+  same_as:
+    domain: [archive, event, family, institution, person, place, procedure, term, work]
+    range: [archive, event, family, institution, person, place, procedure, term, work]
+    symmetric: true
+    gloss_zh: 两个知识元确认指向同一现实对象（两端须同类型）
+    gloss_en: Equivalence link indicating two entries denote the exact same entity
+  sent_by:
+    domain: [archive, work]
+    range: [person]
+    symmetric: false
+    gloss_zh: 作品或文献由某人寄送或遣送外地
+    gloss_en: Artwork or document dispatched or sent by a person
+  sibling_of:
+    domain: [person]
+    range: [person]
+    symmetric: true
+    gloss_zh: 两人为兄弟姐妹关系
+    gloss_en: Two persons are siblings
+  sold_by:
+    domain: [work]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 作品由某原藏家、经纪人或机构售出
+    gloss_en: Artwork sold by a person or institution
+  spouse_of:
+    domain: [person]
+    range: [person]
+    symmetric: true
+    gloss_zh: 两人为夫妻配偶关系
+    gloss_en: Two persons are spouses
+  successor_of:
+    domain: [event, institution, person, work]
+    range: [event, institution, person, work]
+    symmetric: false
+    gloss_zh: 主语项目、职位或作品为宾语前序委托/前任的后续承接项
+    gloss_en: Subject commission, work, or officeholder succeeded an earlier one
+  supplied_by:
+    domain: [work]
+    range: [institution, person]
+    symmetric: false
+    gloss_zh: 作品或材料由某艺术经纪人、中间商或机构供货交付
+    gloss_en: Artwork or material supplied/brokered by an agent, dealer, or institution
+  supported_by:
+    domain: [archive, institution, person, work]
+    range: [family, institution, person]
+    symmetric: false
+    gloss_zh: 出版物、机构或个人获得某方的经费资助或制度支持
+    gloss_en: Publication, institution, person, or project financially or institutionally supported by an agent
+  testified_about:
+    domain: [person]
+    range: [event, person, work]
+    symmetric: false
+    gloss_zh: 主语人物就宾语人物、事件或作品提供证词或历史见证
+    gloss_en: Subject person gave testimony or witness account concerning a person, event, or work
+  trained_by:
+    domain: [person]
+    range: [person]
+    symmetric: false
+    gloss_zh: 主语人物师从宾语人物学艺或在其画坊受训
+    gloss_en: Subject person trained under or was a pupil of object master
+  travelled_from:
+    domain: [person]
+    range: [institution, place]
+    symmetric: false
+    gloss_zh: 人物某次有据行程的出发地
+    gloss_en: Documented place of departure for a person's journey
+  travelled_to:
+    domain: [person]
+    range: [institution, place]
+    symmetric: false
+    gloss_zh: 人物某次有据行程前往的目的地
+    gloss_en: Documented destination of a person's journey
+  uses_procedure:
+    domain: [event, institution, person]
+    range: [procedure]
+    symmetric: false
+    gloss_zh: 事件、机构或人物采用某种特定制度程序或行业惯例
+    gloss_en: Event, institution, or person employed a specific institutional procedure or convention
+  variant_of:
+    domain: [work]
+    range: [work]
+    symmetric: false
+    gloss_zh: 主语作品是宾语作品的异本、复制品、摹本或衍生版画版本
+    gloss_en: Subject artwork is a version, replica, copy, or reproductive print of object artwork
+  visualizes:
+    domain: [archive, work]
+    range: [archive, event, person, place, procedure, term, work]
+    symmetric: false
+    gloss_zh: 图画、版画或测绘图将某规划方案、事件或空间直观图像化呈现
+    gloss_en: Drawing, print, or artwork visually records or renders a plan, event, or entity
 
 deprecated_for_new_edges:
   - associated_institution

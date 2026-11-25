@@ -31,8 +31,15 @@ CSV_REQUIRED_COLUMNS = {
     "entity-candidates.csv": {"candidate_id", "canonical_name", "status", "candidate_origin"},
     "alignment.csv": {"alignment_id", "candidate_id", "decision", "process_ref"},
     "candidate-backlog.csv": {"backlog_id", "canonical_name", "status", "decision_note", "process_ref"},
-    "relations.csv": {"relation_id", "subject_ku_id", "object_ku_id", "predicate", "origin", "status", "source_file", "source_span"},
+    "relations.csv": {
+        "relation_id", "subject_ku_id", "object_ku_id", "predicate",
+        "polarity", "modality", "attribution",
+        "origin", "status", "source_file", "source_span",
+    },
 }
+STATEMENT_KINDS = {"relational", "attribute", "generalization"}
+RELATION_POLARITIES = {"affirmed", "negated"}
+RELATION_MODALITIES = {"stated", "uncertain", "attributed_claim", "hypothetical"}
 KU_TYPES = {"person", "family", "institution", "place", "work", "archive", "term", "procedure", "event"}
 ORIGINS = {"book", "external", "inferred"}
 RELATION_ORIGINS = ORIGINS | {"explicit"}
@@ -332,6 +339,8 @@ def audit_s2_artifacts(
                     errors.append(f"{statement_id}: origin must be 'book'")
                 if not isinstance(row.get("predicate"), str) or not row["predicate"].strip():
                     errors.append(f"{statement_id}: predicate is empty or not a string")
+                if "statement_kind" in row and row.get("statement_kind") not in STATEMENT_KINDS:
+                    errors.append(f"{statement_id}: invalid statement_kind {row.get('statement_kind')!r}")
                 source_file = row.get("source_file", "")
                 source_root = source_root or BASE
                 allowed_root = source_root if source_root != BASE else BASE / "02-sources"
@@ -587,6 +596,10 @@ def audit_tables(strict_stage: bool = False) -> dict:
             errors.append(f"{row.get('relation_id')}: unknown source_id {row['source_id']}")
         if row.get("origin") not in RELATION_ORIGINS:
             errors.append(f"{row.get('relation_id')}: invalid origin {row.get('origin')!r}")
+        if row.get("polarity") not in RELATION_POLARITIES:
+            errors.append(f"{row.get('relation_id')}: invalid polarity {row.get('polarity')!r}")
+        if row.get("modality") not in RELATION_MODALITIES:
+            errors.append(f"{row.get('relation_id')}: invalid modality {row.get('modality')!r}")
         if row.get("status") == "pending" and not (row.get("source_id") or row.get("source_file")):
             errors.append(f"{row.get('relation_id')}: pending relation lacks source locator")
         if row.get("status") == "pending" and not (row.get("note") or row.get("source_span")):
@@ -609,11 +622,13 @@ def audit_tables(strict_stage: bool = False) -> dict:
         target_type = unit_type.get(row.get("object_ku_id"), "")
         if source_type not in limits.get("domain", []) or target_type not in limits.get("range", []):
             errors.append(f"{row.get('relation_id')}: illegal {source_type} -{row.get('predicate')}-> {target_type}")
+        if predicate == "same_as" and source_type != target_type:
+            errors.append(f"{row.get('relation_id')}: same_as endpoints must have same type ({source_type} vs {target_type})")
     relation_keys = ["|".join(row.get(key, "").strip() for key in
-                               ("subject_ku_id", "predicate", "object_ku_id", "time", "role", "scope"))
+                               ("subject_ku_id", "predicate", "object_ku_id", "polarity", "time", "role", "scope", "attribution"))
                      for row in relation_rows]
     if duplicates(relation_keys):
-        errors.append("relations.csv has duplicate endpoints + predicate + time/role/scope natural key")
+        errors.append("relations.csv has duplicate endpoints + predicate + polarity + time/role/scope/attribution natural key")
     intervals: dict[str, list[tuple[int, int, str]]] = defaultdict(list)
     segment_texts: dict[str, str] = {}
     for row in segment_rows:
@@ -653,7 +668,11 @@ def audit_tables(strict_stage: bool = False) -> dict:
     missing_s2 = s2["missing"]
     coverage_by_segment = {row.get("segment_id", ""): row for row in s2["coverage_records"]}
     mention_segments = {row.get("segment_id") for row in read_csv(TABLES / "mentions.csv")} if (TABLES / "mentions.csv").exists() else set()
-    statement_segments = {row.get("segment_id") for row in read_jsonl(TABLES / "book-statements.jsonl")} if (TABLES / "book-statements.jsonl").exists() else set()
+    statement_rows_full = read_jsonl(TABLES / "book-statements.jsonl") if (TABLES / "book-statements.jsonl").exists() else []
+    for srow in statement_rows_full:
+        if srow.get("statement_kind") not in STATEMENT_KINDS:
+            errors.append(f"{srow.get('statement_id')}: missing or invalid statement_kind {srow.get('statement_kind')!r}")
+    statement_segments = {row.get("segment_id") for row in statement_rows_full}
     for row in s2["coverage_records"]:
         if (row.get("disposition") == "reviewed" and row.get("migration_status") == "complete"
                 and row.get("segment_id") not in mention_segments | statement_segments

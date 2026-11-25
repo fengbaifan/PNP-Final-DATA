@@ -41,12 +41,37 @@ def _sys_qualifiers(run_dir: Path) -> dict[str, dict]:
     return sys_q
 
 
-def score_run(run_dir: Path, gold: dict, grounded_texts: list[str] | None = None) -> dict:
-    entities = {r["entity_id"]: r for r in _read_required_csv(run_dir / "entities.csv")}
-    relations = _read_required_csv(run_dir / "relations.csv")
+def score_run(
+    run_dir: Path,
+    gold: dict,
+    grounded_texts: list[str] | None = None,
+    windows_dir: Path | None = None,
+    compat_classes: set[frozenset] | None = None,
+    symmetric_preds: set[str] | None = None,
+) -> dict:
+    raw_entities = {r["entity_id"]: r for r in _read_required_csv(run_dir / "entities.csv")}
+    raw_relations = _read_required_csv(run_dir / "relations.csv")
+    if windows_dir is not None:
+        from experiments.expkit.eval import window_scope
+        proj = window_scope.project_run_to_window(run_dir, windows_dir)
+        entities = proj["entities"]
+        relations = proj["relations"]
+        rel_meta = proj["relation_meta"]
+        membership = proj["membership"]
+    else:
+        entities = raw_entities
+        relations = raw_relations
+        rel_meta = {r["relation_id"]: r for r in _read_csv(run_dir / "relation_meta.csv")}
+        membership = None
     matches = [m for m in gold["matches"] if m.get("confirmed") == "true"
                and m["sys_id"] in entities]
     result: dict = {}
+    if membership is not None:
+        result["window_scope"] = {
+            k: membership[k]
+            for k in ("mode", "entities_total", "entities_in_window",
+                      "relations_total", "relations_in_window", "units_summary")
+        }
     result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
     result["entity_errors"] = metrics.classify_entity_errors(
         gold["entities"], entities, matches)
@@ -55,9 +80,14 @@ def score_run(run_dir: Path, gold: dict, grounded_texts: list[str] | None = None
                   "pred": r["pred"], "dir": r.get("dir", "->")}
                  for r in gold["relations"]]
     sys_rels = [{"id": r["relation_id"], "subj": r["subject_id"], "obj": r["object_id"],
-                 "pred": r["predicate"], "dir": r.get("direction", "->")}
+                 "pred": r["predicate"], "dir": r.get("direction", "->"),
+                 "undirected": str(rel_meta.get(r["relation_id"], {}).get("undirected", "")).lower() == "true"}
                 for r in relations]
-    result["relation"] = metrics.score_relations(gold_rels, sys_rels, g2s)
+    result["relation"] = metrics.score_relations(
+        gold_rels, sys_rels, g2s,
+        compat_classes=compat_classes,
+        symmetric_preds=symmetric_preds,
+    )
     sys_q = _sys_qualifiers(run_dir)   # 无论 gold 是否接限定都校验输入合法性
     gold_q = {r["id"]: r.get("qualifiers") or {} for r in gold["relations"]}
     if any(gold_q.values()):   # 答案键限定接线落地后才输出限定正确率
@@ -119,16 +149,32 @@ def main() -> None:
     ap.add_argument("--grounded-refine", action="store_true",
                     help="幻觉端点精化口径（悬置①）：端点须匹配金标或名称见于"
                          "第 7/15 章文本；raw 口径保留同报。需 --sources")
+    ap.add_argument("--windows", default=None,
+                    help="可选：37 段金标窗口目录（如 experiments/data/drafting/windows），启用窗口子图公平裁剪")
+    ap.add_argument("--predicates", default=None,
+                    help="可选：受控谓词配置（如 experiments/configs/predicates.json），启用相容类与对称谓词规则")
     args = ap.parse_args()
     # 错路径会静默产出 rate 0.0（make_resolver 对一切不可解析返回 None），必须显式拒绝
     if args.sources and not Path(args.sources).is_dir():
         ap.error(f"--sources 目录不存在：{args.sources}")
+    if args.windows and not Path(args.windows).is_dir():
+        ap.error(f"--windows 目录不存在：{args.windows}")
+    if args.predicates and not Path(args.predicates).is_file():
+        ap.error(f"--predicates 文件不存在：{args.predicates}")
     if args.grounded_refine and not args.sources:
         ap.error("--grounded-refine 需要 --sources（章文本 = 冻结章 md 全文）")
     grounded_texts = None
     if args.grounded_refine:
         grounded_texts = [inputs.chapter_markdown(ch).read_text(encoding="utf-8")
                           for ch in (7, 15)]
+    windows_dir = Path(args.windows) if args.windows else None
+    compat_cls = None
+    sym_preds = None
+    if args.predicates:
+        from experiments.expkit.match import predicates as pred_mod
+        raw_p = pred_mod.load_raw(args.predicates)
+        compat_cls = pred_mod.compat_classes(raw_p)
+        sym_preds = pred_mod.symmetric_predicates(raw_p)
     gold_dir = Path(args.gold)
     gold = {
         "entities": {r["gold_id"]: r for r in _read_csv(gold_dir / "entities.csv")},
@@ -145,11 +191,15 @@ def main() -> None:
         if not system_dir.is_dir():
             continue
         for run_dir in sorted(system_dir.iterdir()):
-            if not run_dir.is_dir():
+            if not run_dir.is_dir() or run_dir.name.startswith("_"):
                 continue
             # 按 run_id 分键：重复轮次各自保留，聚合口径由报告层决定（不做 last-run-wins）
             results.setdefault(system_dir.name, {})[run_dir.name] = score_run(
-                run_dir, gold, grounded_texts=grounded_texts)
+                run_dir, gold, grounded_texts=grounded_texts,
+                windows_dir=windows_dir,
+                compat_classes=compat_cls,
+                symmetric_preds=sym_preds,
+            )
     out.mkdir(parents=True, exist_ok=True)
     (out / "rule_layer.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")

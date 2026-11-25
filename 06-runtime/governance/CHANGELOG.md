@@ -1,5 +1,18 @@
 ﻿# 规则变更日志
 
+## 2026-11-24
+
+### 切换问答作答与异源双裁判 CLI 模型配置
+
+按用户指定更新 `experiments/configs/models.json` 与 `experiments/configs/judges.json`：`answer_closed`、`answer_open` 统一改为经本机 Claude Code CLI（`claude -p`，`ClaudeCliClient`）执行 `glm-5.3`；双裁判异源定为 `judge_a` 经 Claude Code CLI 执行 `glm-5.4`、`judge_b` 经本机 Antigravity CLI（`agy -p`，新增 `experiments/expkit/runtime/agy_cli.py::AgyCliClient`）执行 `gemini-4-hydrogen`。补充 `tests/test_exp_agy_cli.py` 并更新 `tests/test_exp_models_cfg.py` 与运行手册。
+
+### 升级 v12 单向规范关系词表、断言三类分流与双轨公平评测契约
+
+用户批准架构重构方案（`docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`）。主要变更如下：
+1. **v12 单向规范存储与展示反向分离**：`.agents/skills/ingest/references/relation-types.yml` 与 `01-domain/relation-domain-range.yml` 升级至 v12，存储态受控谓词收口为 59 个单向规范谓词（含 `domain`、`range`、`symmetric`、中英 `gloss` 及 `compat_groups`），39 个反向名称移入 `inverse_display_only` 仅供 `build_cards.py` 与关系视图双向渲染，消除存储层正反向双写歧义。
+2. **全书知识表确定性迁移与属性导出**：`04-knowledge/tables/relations.csv` 全量 2,641 行完成反向边规范翻转（92 条）、`located_at` 按端点类型无歧义分流至 `active_at`／`located_in`／`housed_at`（212 条，其余 155 条 `work -> place` 保留泛空间 `located_at`），并增补认识论字段 `polarity`、`modality`、`attribution`；`book-statements.jsonl` 全量 15,483 行显式标注 `statement_kind`（`relational` 11,599、`attribute` 1,923、`generalization` 1,961）；`scripts/export_dataset.py` 新增剥离 UI 布局元数据的 `entity-attributes.jsonl`。
+3. **金标 Schema v3 与双轨评测装置升级**：`experiments/` 落地原文引文确定性字符偏移接地、同段跨度配对并集审定与跨段实体聚类、B2/B3 离线溯源旁路重投影、37 段窗口子图确定性裁剪、可扩展三级漏斗实体对齐、双轨评分（结构化图质量 Track A + 原子事实保留率与认识论保真度 Track B）及运行后单盲池化补漏（`blind_pool.py`），并刷新输入冻结清单与 120 道下游问答集。
+
 ## 2026-10-28
 
 ### 允许有据的作品事件题材

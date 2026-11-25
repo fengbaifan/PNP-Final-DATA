@@ -19,8 +19,20 @@ def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
     p = tp / (tp + fp) if tp + fp else 0.0
     r = tp / (tp + fn) if tp + fn else 0.0
     f1 = 2 * p * r / (p + r) if p + r else 0.0
-    return {"tp": tp, "fp": fp, "fn": fn, "type_errors": type_errors,
-            "precision": p, "recall": r, "f1": f1}
+    r_tp = len(matches)
+    r_fp = max(0, len(sys_entities) - r_tp)
+    r_fn = max(0, len(gold) - r_tp)
+    r_p = r_tp / (r_tp + r_fp) if r_tp + r_fp else 0.0
+    r_r = r_tp / (r_tp + r_fn) if r_tp + r_fn else 0.0
+    r_f1 = 2 * r_p * r_r / (r_p + r_r) if r_p + r_r else 0.0
+    return {
+        "tp": tp, "fp": fp, "fn": fn, "type_errors": type_errors,
+        "precision": p, "recall": r, "f1": f1,
+        "relaxed": {
+            "tp": r_tp, "fp": r_fp, "fn": r_fn,
+            "precision": r_p, "recall": r_r, "f1": r_f1,
+        },
+    }
 
 
 def classify_entity_errors(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
@@ -46,17 +58,19 @@ def _compat(a: str, b: str, compat_classes: set[frozenset]) -> bool:
 
 
 def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
-                    compat_classes: set[frozenset] | None = None) -> dict:
+                    compat_classes: set[frozenset] | None = None,
+                    symmetric_preds: set[str] | None = None) -> dict:
     """严格级键=(端点对, 谓词)：金标侧按键去重（重复组合并、计数入
     gold_triple_merged 披露）；系统侧逐行消费未占键 → strict_tp，重复系统
     三元组不重复计 TP（余者落入 fp）。宽松级=端点对+方向+相容谓词，贪婪
-    一对一消费（每条金标至多配一次）。方向仍两级都不计 TP；dir 缺省按
-    "->" 处理。谓词错配在严格级计 fp+fn（与实体部分 type_errors 单列的口径
-    不同，论文两表并读时注意）。端点未映射的金标不参与配对、自动计入 fn。
-    金标分母 = 去重后映射键数 + 未映射行数（精确重复合并不重复计分母）。
-    （ANALYSIS-PLAN 悬置②，2026-11-06 落地）：旧的同端点对重复 raise
-    守卫移除。"""
+    一对一消费（每条金标至多配一次）。
+    v12 公平性增强（spec 2026-11-24 §3.4）：
+    - symmetric_preds 中的对称谓词在严格级与宽松级均按无向端点对匹配；
+    - sr.get("undirected") is True（如 GraphRAG/LightRAG 无向边）在宽松级免除方向惩罚，
+      允许 (subj, obj) 或 (obj, subj) 任一端点序与金标配对，严格级仍考核方向。
+    """
     compat_classes = compat_classes or set()
+    symmetric_preds = symmetric_preds or set()
 
     def _prf(tp: int, gold_n: int) -> dict:
         p = tp / len(sys_rels) if sys_rels else 0.0
@@ -65,15 +79,21 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
         return {"tp": tp, "fp": len(sys_rels) - tp, "fn": gold_n - tp,
                 "precision": p, "recall": r, "f1": f1}
 
+    def _canon_ep(s: str, o: str, pred: str) -> tuple[str, str]:
+        if pred in symmetric_preds and s > o:
+            return (o, s)
+        return (s, o)
+
     gold_by_key: dict[tuple, dict] = {}
     merged = 0
     unmapped_n = 0
     for gr in gold_rels:
-        key = (g2s.get(gr["subj"]), g2s.get(gr["obj"]))
-        if None in key:
+        s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
+        if s_m is None or o_m is None:
             unmapped_n += 1     # 端点未映射（正是召回要计量的部分）：不参与配对
             continue
-        strict_key = (*key, gr["pred"])
+        ep = _canon_ep(s_m, o_m, gr["pred"])
+        strict_key = (*ep, gr["pred"])
         if strict_key in gold_by_key:
             merged += 1         # 金标精确三元组重复：合并并披露，不重复计分母
             continue
@@ -83,19 +103,30 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
     strict_consumed: set[tuple] = set()
     strict_tp = 0
     for sr in sys_rels:
-        strict_key = (sr["subj"], sr["obj"], sr["pred"])
-        if strict_key in gold_by_key and strict_key not in strict_consumed \
-                and sr.get("dir", "->") == gold_by_key[strict_key].get("dir", "->"):
-            strict_tp += 1
-            strict_consumed.add(strict_key)
+        ep = _canon_ep(sr["subj"], sr["obj"], sr["pred"])
+        strict_key = (*ep, sr["pred"])
+        if strict_key in gold_by_key and strict_key not in strict_consumed:
+            is_sym = sr["pred"] in symmetric_preds
+            if is_sym or sr.get("dir", "->") == gold_by_key[strict_key].get("dir", "->"):
+                strict_tp += 1
+                strict_consumed.add(strict_key)
 
     lenient_used: set[str] = set()      # 已配金标 id（每条金标至多配一次）
     lenient_tp = 0
     for sr in sys_rels:
+        sr_undir = bool(sr.get("undirected")) or (sr["pred"] in symmetric_preds)
         for strict_key, gr in gold_by_key.items():
-            if strict_key[:2] != (sr["subj"], sr["obj"]) or gr["id"] in lenient_used:
+            if gr["id"] in lenient_used:
                 continue
-            if sr.get("dir", "->") != gr.get("dir", "->"):
+            g_ep = strict_key[:2]
+            gr_sym = gr["pred"] in symmetric_preds
+            if sr_undir or gr_sym:
+                ep_ok = g_ep in ((sr["subj"], sr["obj"]), (sr["obj"], sr["subj"]))
+                dir_ok = True
+            else:
+                ep_ok = g_ep == (sr["subj"], sr["obj"])
+                dir_ok = sr.get("dir", "->") == gr.get("dir", "->")
+            if not ep_ok or not dir_ok:
                 continue
             if sr["pred"] == gr["pred"] or _compat(sr["pred"], gr["pred"], compat_classes):
                 lenient_tp += 1
@@ -105,12 +136,14 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
             "gold_triple_merged": merged}
 
 
+_SCOPE_QUAL_KEYS = frozenset({"time", "role", "scope"})
+_EPISTEMIC_QUAL_KEYS = frozenset({"polarity", "modality", "attribution"})
+
+
 def qualification_accuracy(matched: list[dict]) -> dict:
     """条目级：gold 的全部限定字段都被系统正确给出才算全对（overall）；
-    fieldwise 按字段统计正确率；系统多出的限定键不判错（另行报告由裁判层扩展）。
-    限定值比较经 str() 强转（int 1665 与 "1665" 视为相等；gold 值为 None 时按
-    字面 "None" 比较；JSON 浮点 1665.0 与 "1665" 不等）——裁判层扩展时
-    沿用此约定。"""
+    fieldwise 按字段统计正确率；另按职责切分为 scope_dim（time/role/scope）
+    与 epistemic_dim（polarity/modality/attribution）两个子维度微平均。"""
     from collections import defaultdict
     hits: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     all_ok = 0
@@ -126,8 +159,18 @@ def qualification_accuracy(matched: list[dict]) -> dict:
                 ok = False
         all_ok += 1 if ok else 0
     n = len(matched)
-    return {"overall": all_ok / n if n else 0.0,
-            "fieldwise": {k: (v[0] / v[1] if v[1] else 0.0) for k, v in hits.items()}}
+
+    def _dim_acc(keys_set: frozenset[str]) -> float | None:
+        num = sum(hits[k][0] for k in keys_set if k in hits)
+        den = sum(hits[k][1] for k in keys_set if k in hits)
+        return (num / den) if den else None
+
+    return {
+        "overall": all_ok / n if n else 0.0,
+        "fieldwise": {k: (v[0] / v[1] if v[1] else 0.0) for k, v in hits.items()},
+        "scope_dim": _dim_acc(_SCOPE_QUAL_KEYS),
+        "epistemic_dim": _dim_acc(_EPISTEMIC_QUAL_KEYS),
+    }
 
 
 def evidence_localization_rate(evidence: list[dict], resolver) -> dict:

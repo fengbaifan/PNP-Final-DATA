@@ -78,3 +78,4 @@ experiments/.work/
 
 # 顶层工作件：探针/诊断/运行脚本、控制台日志、junit 基线（本机工作件，不入库）
 /.work/
+experiments/data/

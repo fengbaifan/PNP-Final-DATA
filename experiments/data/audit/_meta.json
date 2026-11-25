@@ -35,7 +35,7 @@
     },
     "statements": {
       "file": "book-statements.jsonl",
-      "sha256": "3db71376a40a77ae4074dcd90b43515b14ab351e6b7d4b2b8255d03f9f7becf6",
+      "sha256": "043f472f491d7cbb41022723329db4d3fb8b44ba63ed49ce7aa29d07f1dff189",
       "requested": 300,
       "sampled": 300,
       "population": 15483,
@@ -87,7 +87,7 @@
     },
     "relations": {
       "file": "relations.csv",
-      "sha256": "5cfda985b85bec22f3950b42a8c798552b14737378c8d94cd6b3ce3c72f486bc",
+      "sha256": "656f7e582a5d92f8c1f65c4804de8dde377b1d41db4f9265682861f663d9990c",
       "requested": 300,
       "sampled": 300,
       "population": 2589,

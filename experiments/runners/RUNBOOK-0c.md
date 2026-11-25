@@ -26,7 +26,9 @@
 ```bash
 python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --gold experiments/data/drafting/adapted-v0 \
-    --out experiments/data/output/scores/v0/e1
+    --out experiments/data/output/scores/v0/e1 \
+    --windows experiments/data/drafting/windows \
+    --predicates experiments/configs/predicates.json \
     --sources 02-sources/02-Markdown --grounded-refine
 ```
 
@@ -55,8 +57,11 @@ python -m experiments.scoring.judge_layer \
 
 - 证据支持率（所引原文是否真的支持该事实——论文头条指标，S 系）：
   `judge_layer.score_e1` → `data/output/scores/v0/e1/evidence-support.csv`。
-- B2/B3 自由谓词映射（两框架输出的谓词是自由文本，映射到受控谓词表才能
+- B2/B3 自由谓词映射（两框架输出的谓词是自由文本，映射到 v12 受控 59 谓词表才能
   计分）：`judge_layer.map_predicates`（映射日志存档）。
+- Track B 架构中立原子事实保留率与认识论保真度（对各系统窗口 1-hop 子图评估事实蕴涵与否定/情态/归因保留）：
+  `fact_retention.score_fact_retention` → `data/output/scores/<v>/e1/fact-retention-summary.json`。
+- 1b 阶段补充：运行后单盲池化补漏（`expkit.synth.blind_pool.build_blind_pool` → 人工盲审 `blind_pool_sheet.csv` → `apply_blind_pool` 产 `gold/v1.1`），消除事前标注盲区偏差。
 
 ## 5 裁判校准（真实 50 题校准题集；本手册唯一需要你动手的一步）
 

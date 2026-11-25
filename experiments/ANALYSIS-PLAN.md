@@ -4,30 +4,15 @@
 
 ## 指标族与主检验
 
-E1 六系统主指标（spec §5.4，计划 4 补齐，2026-11-06）：
-- 实体：P/R/F1（类型+边界均正确）、类型准确率、边界错误分类（合并/分裂/
-  错型/虚构）。
-- 断言：断言检测 P/R、限定保留率。**口径（schema v2，2026-11-20）**：断言层
-  含关系主张与既定属性主张（obj=明确属性值）；纯品质/技艺评价、修辞描绘、
-  无实体主语叙述不属提取目标（S 系 "authorial generalization" 类评价主张
-  按超范围计）；限定（否定/推测/转述/时间等）自由键记于 statements，
-  保留率由裁判层语义判定（diff 不比对自由文本）。
-- 关系：严格 F1（端点+谓词+方向，键=(端点对, 谓词)——同端点对多谓词拆开
-  计，见分母口径已决条）、宽松 F1（端点+相容谓词贪婪一对一）、限定正确率。
-  **口径（schema v2）**：窗口金标关系 = 派生视图（subj/obj 均组引用的主张
-  经 `synth/deriver` 派生、限定随行；损耗计数披露于 derive-meta.json）——
-  关系 recall 是断言 recall × 端点链接率的派生视图，论文如实声明；关系层
-  只覆盖实体-实体边（属性主张入断言层分母、不入关系分母）。
-- 证据：证据定位率（所引跨度可检索）、证据支持率（跨度语义支持该事实）——
-  论文头条指标；裁判层 judge_layer.score_e1，0c 编排调用。
-- 幻觉：虚构端点率，raw 与 refined 双报（见分母口径已决条）。
-- 成本：tokens/调用次数/墙钟/金额（CNY 计价，见分母口径成本条），按阶段
-  分解；作答/裁判/预标注三口径分列。
-- 统计与校正：比例报 Wilson 95% CI，F1 用 bootstrap CI；E1 各系统、E3 各
-  条件同题配对比较用 McNemar（b,c 格）；多重比较**按指标族** Holm 校正
-  （族=E1 实体/断言/关系/证据/幻觉各自为一族，E3 六指标各自为一族——不
-  跨实验合并族）；消融（S-S3/S-NoEvidence/S-ContextRules 对 S-Full）掉点
-  报告效应量（百分点 + CI），不只报 p 值。
+E1 六系统主指标（spec §5.4，2026-11-24 升级为窗口子图投影 + Track A/B 双轨制，详见 `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`）：
+- **评测地盘（窗口子图投影）**：全部系统在冻结的第 7+15 两整章上运行，评分前由 `window_scope` 依据块/段溯源（S 系 `segment_id`、B1 `chunk_ids`、B2 `text_unit_ids`、B3 chunk `source_id`、B0 窗口文本接地）投影至 37 段金标窗口子图 $(E_{\text{win}}, R_{\text{win}})$，消除窗口外正确产出被误计为假阳性的失真。
+- **Track A·实体**：严格簇 P/R/F1（一对一 `gold_id` 共指簇匹配 + 九类类型一致）、松弛簇 P/R/F1（免类型，兼容 B2 免类型口径）、类型准确率、边界错误分类（合并/分裂/错型/虚构）。对齐采用三级漏斗（偏移/唯一别名确定性直配 → 3-gram + `bge-m3` Top-5 Blocking → 带语境 LLM 判别 + 歧义人工确认）。
+- **Track A·关系**：v12 单向规范谓词严格 F1（键=(端点簇对, 规范谓词, 极性)；`symmetric=true` 谓词按无向端点集配对；B2/B3 无受控有向谓词在严格级报 N/A）、宽松 F1（相容谓词簇或裁判映射命中；对称谓词及 `undirected=true` 的 B2/B3 框架边按无向端点集 `frozenset({subj, obj})` 贪婪一对一消费）、双维限定准确率（范围限定 `time/role/scope` 与认识论限定 `polarity/modality/attribution` 分列并报）。
+- **Track B·原子事实保留与认识论保真（全系统统一口径）**：以窗口审定金标 `statements.csv`（`relational` + `attribute` 原子历史主张，排除 `generalization` 宏观通论）为测试集，提取各系统窗口子图中对应主宾实体的 1-hop 邻域描述与边，经已校准双异源裁判评定 **Atomic Fact Recall（原子事实保留率，0/0.5/1）** 与 **Epistemic Fidelity（认识论保真率：否定/存疑/转述子集不扭曲为绝对事实的比例）**。
+- **证据**：证据定位率（所引跨度可检索）、证据支持率（跨度语义支持该事实）——论文头条指标；裁判层 `judge_layer.score_e1`，0c 编排调用。
+- **幻觉**：虚构端点率，raw 与 refined 双报（见分母口径已决条）。
+- **成本**：tokens/调用次数/墙钟/金额（CNY 计价，见分母口径成本条），按阶段分解；作答/裁判/预标注三口径分列。
+- **统计与校正 + 金标池化敏感性**：比例报 Wilson 95% CI，F1 用 bootstrap CI；E1 各系统、E3 各条件同题配对比较用 McNemar / Wilcoxon；多重比较**按指标族** Holm 校正（族=E1 Track A 实体/Track A 关系/Track B 事实保留/证据/幻觉各自为一族，E3 六指标各自为一族——不跨实验合并族）；消融（S-S3/S-NoEvidence/S-ContextRules 对 S-Full）掉点报告效应量（百分点 + CI），不只报 p 值。论文主表报赛后单盲池化补盲后的 `gold/v1.1`，同时披露 `gold/v1.0 -> v1.1` 差值与严格/松弛匹配敏感性。
 
 E4 稳定性指标族（计划 4 冻结，2026-11-06；spec §9）：
 - 重复重跑：第 7 章 S2(+S3) ×3 轮（run_id r1-<date> 起）；四集
@@ -98,6 +83,7 @@ E3 六条件主指标（计划 3 冻结，2026-11-06）：
   18 判定案例回归集 tests/fixtures/extract-regression-cases.json
   （EXTRACT_REGRESSION_API=1 复跑）。原"E1 关系限定正确率答案键接线"随
   派生边限定随行自然解决，评分侧接线在 0c 编排落。
+- [已决·Schema v3 与 v12 规范谓词，2026-11-24] 升级要点（权威细则见 `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`）：①谓词表升级至 v12 单向规范谓词（逆向标签仅留渲染层，365 条 `located_at` 按类型确定性分流至 `active_at / located_in / housed_at / installed_at` 并保留未消歧 `work->place`），`relations.csv` 增 `polarity / modality / attribution` 三列，`book-statements.jsonl` 增 `statement_kind` 三分类；②窗口金标升级为 Schema v3：废除 LLM 输出行号，改用逐字引文确定性反算 `[start_char, end_char]` + JSON Schema 结构化输出；`diff.py` 改为同 `segment_id` 偏移重叠对齐并产出 37 段原文顺序并集审定表；实体合并为跨段/跨章 `gold_id` 簇；Phase 1b 后执行 ~120–150 条单盲池化补盲生成 `gold/v1.1`（并报 `v1.0 -> v1.1` 增量）；③`runs/` 富化英文规范名、别名、提及与来源块溯源（B2/B3 从 `.work/` 离线零成本重投影，B1 修正近义词强塞指令并补 `chunk_ids`），在两整章运行上切出 37 段窗口子图闭合 P/R/F1，实体对齐改三级漏斗，关系与事实评测行 Track A（含无向框架公平匹配）+ Track B（MINE 式 1-hop 邻域原子事实保留率与认识论保真率）双轨制。
 - [成本口径] cost.jsonl 的 usd 字段实为人民币计价（models.json 价格单位 ¥/1M tokens，2026-11-05 冻结）；全系统同单位、跨系统比较不受影响。论文成本表与方法节注明计价货币为 CNY，不改字段契约（NUM 五键稳定）。
 - [豁免记录] B2 受控容忍的传播绑定（请求级条目凭"相邻调用方条目归因+末尾异常行逐字相同"随之归因）存在理论过宽路径（不同工作流异常行完全一致且仅中间件独报时）；真实 BadRequestError 带 request_id 可区分、无关失败通常另有含索引帧的条目会杀死容忍，风险接受，Phase 0b 首轮真实运行后复核归因计数。
 - [框架基线注记] B2（GraphRAG）产物边界=finalize_graph 产物（entities/relationships parquet）：社区报告步骤对 DeepSeek 确定性失败（json_schema 型 response_format 被拒，配置层无规避开关），B2 计分不依赖社区报告，运行器受控容忍该失败并双披露（spec §5.1/§13、experiments/runners/smoke.md 修复记录，2026-11-06）。

@@ -26,21 +26,29 @@ _VERDICT_COLUMN_HINT = ("各层裁决列词表——relations/decisions: verdict
                         "statements: claim_faithful；fields: value_supported")
 
 
-def adapt_relations(sheet_rows: list[dict], domain_range: Table) -> list[dict]:
+def adapt_relations(sheet_rows: list[dict], domain_range: Table,
+                    symmetric: set[str] | None = None) -> list[dict]:
     out = []
     for r in sheet_rows:
         d = decide_direction(r["subject_ku_id"], r["object_ku_id"],
-                             r["predicate"], domain_range)
-        source = "derived" if d in _LEGAL_DIRECTIONS else "needs_adjudication"
+                             r["predicate"], domain_range, symmetric=symmetric)
+        if d == "symmetric":
+            source = "symmetric"
+        else:
+            source = "derived" if d in _LEGAL_DIRECTIONS else "needs_adjudication"
         corrected = str(r.get("corrected_direction") or "").strip()
         if corrected:
             if corrected not in _LEGAL_DIRECTIONS:
                 raise ValueError(f"{r['relation_id']}: corrected_direction "
                                  f"非法值 {corrected!r}，合法为 '->' / '<-'")
             d, source = corrected, "human"
-        out.append({"id": r["relation_id"], "subj": r["subject_ku_id"],
-                    "obj": r["object_ku_id"], "pred": r["predicate"],
-                    "dir": d, "direction_source": source})
+        row_out = {"id": r["relation_id"], "subj": r["subject_ku_id"],
+                   "obj": r["object_ku_id"], "pred": r["predicate"],
+                   "dir": d, "direction_source": source}
+        for qk in ("polarity", "modality", "attribution", "time", "role", "scope"):
+            if qk in r and str(r.get(qk) or "").strip():
+                row_out.setdefault("qualifiers", {})[qk] = str(r[qk]).strip()
+        out.append(row_out)
     return out
 
 

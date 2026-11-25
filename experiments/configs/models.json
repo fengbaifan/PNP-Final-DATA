@@ -1,5 +1,5 @@
 {
-  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供 QA 检索与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。2026-11-06 用户决定：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，roles 为唯一切换点，终评前用户确认目标矩阵（裁判目标含 GPT）后仅改本文件；rerank_unified 为本机 vLLM bge-reranker（:8001，免计费，C2 用 embed top-20 → rerank top-5，服务不可用降级 embed 序并显式披露）。2026-11-06 增补：draft_a/draft_b（合成草稿双模型）/e4_cross 同为 deepseek 占位（真实异源模型随终评矩阵在 0b 冻结时确认切换）。2026-11-20 用户决定：B0–B3 四批基线各用独立密钥环境变量（b0_main=ONESTEP_DEEPSEEK_API_KEY、b1_main=TWO_STEP_DEEPSEEK_API_KEY、b2_index=GRAPHRAG_DEEPSEEK_API_KEY、b3_index=LIGHTRAG_DEEPSEEK_API_KEY），原共用角色 b01_main 拆为 b0_main/b1_main、index_cheap 拆为 b2_index/b3_index，模型与价格不变（仍 deepseek-flash ¥2/8）；C6 LightRAG 检索的关键词抽取随 B3 用 b3_index。其余角色（judge/answer/draft/e4/match_assist）仍共用 DEEPSEEK_API_KEY。2026-11-21 用户决定：draft_b 执行通道改本机 claude -p（Claude Code 无头、--bare 零工具、模型 glm-5.3，经 runtime/claude_cli.ClaudeCliClient 换装），与 draft_a 单发 API 构成方法异构双草稿（金标一致项免人工，方法异构降低两侧相关错误）；提示词/校验/产物契约不变，认证走本机 claude 用户配置（不吃 api_key_env/base_url）；prices ¥/1M in/out=8/28（上下文 1M；2026-11-21 用户补价，货币口径同全表 CNY）。2026-11-21 增补：诊断坐实 deepseek-flash 默认思考计费——completion_tokens 含 reasoning_content（B1 3000 窗实测单轮 ¥14.75≈44×B0、~95% 为思考 tokens，可见输出健康；llm.py 只读 content 故此前不可见），实测 payload 注入 thinking={\"type\":\"disabled\"} 可关（out 9,066→504、47s→3s、抽取质量不降）。B0–B3 四角色统一配 thinking=disabled（B1 重跑生效；B0/B2/B3 已跑轮次不重跑、成本披露注明含思考 tokens 与新口径不可直接比——2026-11-21 用户裁决）；judge/answer/draft_a/e4/match_assist 未配置（尚未运行，思考对裁判/作答质量 vs 成本的取舍另行裁决）。",
+  "comment": "模型钉死配置，2026-11-05 已冻结：chat 统一 deepseek-flash（DeepSeek 端点，¥/1M tokens in/out=2/8）；embed_unified 为统一 embedder（spec C2），供 QA 检索与 GraphRAG/LightRAG 框架索引用，bge-m3 本机 OpenAI 兼容服务（localhost:8000，免计费；api_key_env 仅为 ${ENV} 占位需存在）。密钥只在环境变量。embed_unified.send_dimensions=false：本机 vLLM bge-m3 非 Matryoshka，dimensions 必须不传（2026-11-05 实测 400）。2026-11-06 用户决定：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，roles 为唯一切换点，终评前用户确认目标矩阵（裁判目标含 GPT）后仅改本文件；rerank_unified 为本机 vLLM bge-reranker（:8001，免计费，C2 用 embed top-20 → rerank top-5，服务不可用降级 embed 序并显式披露）。2026-11-06 增补：draft_a/draft_b（合成草稿双模型）/e4_cross 同为 deepseek 占位（真实异源模型随终评矩阵在 0b 冻结时确认切换）。2026-11-20 用户决定：B0–B3 四批基线各用独立密钥环境变量（b0_main=ONESTEP_DEEPSEEK_API_KEY、b1_main=TWO_STEP_DEEPSEEK_API_KEY、b2_index=GRAPHRAG_DEEPSEEK_API_KEY、b3_index=LIGHTRAG_DEEPSEEK_API_KEY），原共用角色 b01_main 拆为 b0_main/b1_main、index_cheap 拆为 b2_index/b3_index，模型与价格不变（仍 deepseek-flash ¥2/8）；C6 LightRAG 检索的关键词抽取随 B3 用 b3_index。其余角色（judge/answer/draft/e4/match_assist）仍共用 DEEPSEEK_API_KEY。2026-11-21 用户决定：draft_b 执行通道改本机 claude -p（Claude Code 无头、--bare 零工具、模型 glm-5.3，经 runtime/claude_cli.ClaudeCliClient 换装），与 draft_a 单发 API 构成方法异构双草稿（金标一致项免人工，方法异构降低两侧相关错误）；提示词/校验/产物契约不变，认证走本机 claude 用户配置（不吃 api_key_env/base_url）；prices ¥/1M in/out=8/28（上下文 1M；2026-11-21 用户补价，货币口径同全表 CNY）。2026-11-21 增补：诊断坐实 deepseek-flash 默认思考计费——completion_tokens 含 reasoning_content（B1 3000 窗实测单轮 ¥14.75≈44×B0、~95% 为思考 tokens，可见输出健康；llm.py 只读 content 故此前不可见），实测 payload 注入 thinking={\"type\":\"disabled\"} 可关（out 9,066→504、47s→3s、抽取质量不降）。B0–B3 四角色统一配 thinking=disabled（B1 重跑生效；B0/B2/B3 已跑轮次不重跑、成本披露注明含思考 tokens 与新口径不可直接比——2026-11-21 用户裁决）；judge/answer/draft_a/e4/match_assist 未配置（尚未运行，思考对裁判/作答质量 vs 成本的取舍另行裁决）。2026-11-22 用户裁决与通道修复：draft_b 通道 thinking 保持开启（agent 方式需要；不换模型、不回归单发 API）——实跑/探针坐实 glm-5.3 经本通道思考不可省且 MAX_THINKING_TOKENS=0 被代理层忽略（CLAUDE_CODE_EXTRA_BODY 可关但不用），大段思考需求 6–12 万 tokens；配套三修复：①cli_env 抬 CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000（官方对认不出的模型默认 32000、上限 128000，不抬必截断）；②cli_timeout_s=2400（思考保留下单段生成 10–25 分钟，缺省 600s 必超）；③claude_cli.py 超时树杀（Windows 垫片链下 subprocess.run 只杀 cmd.exe、claude.exe 残留持管道致排空永久悬挂，改 Popen+taskkill /T）。成本口径：thinking 开启下 draft_b extract 全量 37 段预算量级 ¥50–70（对比关思考 ~¥6，裁决接受）。2026-11-24 用户裁决：answer_closed/answer_open 统一定为与 draft_b 同通道经 claude -p 执行 glm-5.3（prices ¥/1M in/out=8/28）；双裁判异源定为 judge_a 经 claude -p 执行 glm-5.4（Coding Plan 订阅通道，名义价格暂按 GLM-5.x 旗舰档 ¥8/28 计，官方单价公布后可更新）、judge_b 经 Antigravity CLI（agy -p，runtime/agy_cli.AgyCliClient）执行 gemini-4-hydrogen（官方标价 $1.50/$7.50 折算 CNY ¥10.8/54.0）；S 系主代理（s_main）定为经 Claude Code 执行 glm-5.3（prices ¥/1M in/out=8/28，与仍使用 deepseek-flash 的 e4_cross 天然构成异源跨模型对照）。",
   "fill_at_freeze": [
     "roles.b0_main.model",
     "roles.b0_main.prices.in_per_1m",
@@ -99,43 +99,52 @@
       }
     },
     "judge_a": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.4",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 1200,
       "prices": {
-        "in_per_1m": 2.0,
-        "out_per_1m": 8.0
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
       }
     },
     "judge_b": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
+      "provider": "agy-cli",
+      "cli": "agy",
+      "model": "gemini-4-hydrogen",
+      "cli_timeout_s": 600,
       "prices": {
-        "in_per_1m": 2.0,
-        "out_per_1m": 8.0
+        "in_per_1m": 10.8,
+        "out_per_1m": 54.0
       }
     },
     "answer_open": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 1200,
       "prices": {
-        "in_per_1m": 2.0,
-        "out_per_1m": 8.0
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
       }
     },
     "answer_closed": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 1200,
       "prices": {
-        "in_per_1m": 2.0,
-        "out_per_1m": 8.0
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
       }
     },
     "e4_cross": {
@@ -173,6 +182,23 @@
       "provider": "claude-cli",
       "cli": "claude",
       "model": "glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 2400,
+      "prices": {
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
+      }
+    },
+    "s_main": {
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 2400,
       "prices": {
         "in_per_1m": 8.0,
         "out_per_1m": 28.0

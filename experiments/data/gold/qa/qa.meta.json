@@ -23,7 +23,7 @@
     "ku_candidate_unmatched": 2352
   },
   "tables_sha256": {
-    "relations.csv": "5cfda985b85bec22f3950b42a8c798552b14737378c8d94cd6b3ce3c72f486bc",
+    "relations.csv": "656f7e582a5d92f8c1f65c4804de8dde377b1d41db4f9265682861f663d9990c",
     "ku-manifest.csv": "1e567f97cb588bf571f5fddad498072989166883a0947bb665ae66ee87aee385",
     "mentions.csv": "a7c56d01e60e047d709c41318719f5b2e8d90dc6b6ad3f76370197f94b9e1400",
     "entity-candidates.csv": "2e1f34010177664b7e68f75187dc312813d71eee157adc68ce3a44dbf3bc76b7"

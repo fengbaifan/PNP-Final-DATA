@@ -248,12 +248,17 @@ def build_package() -> tuple[dict[str, str], dict]:
     portable_refs = portable_reference_rows(enrichment, card_path_by_ku, entity_ids)
     files["portable-references.csv"] = csv_text(PORTABLE_REFERENCE_FIELDS, portable_refs)
     jsonl_rows = []
+    attr_rows = []
+    ui_layout_keys = {"table_id", "table_section", "has_header", "table_header", "row_index", "cells"}
     for row in enrichment:
         row.pop("unit_evidence_status", None)
         # Preserve exact evidence cells and source locator data, while keeping
         # card file paths and process-only locators out of the portable export.
         jsonl_rows.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+        clean_attr = {k: v for k, v in row.items() if k not in ui_layout_keys}
+        attr_rows.append(json.dumps(clean_attr, ensure_ascii=False, separators=(",", ":")))
     files["enrichment.jsonl"] = "\n".join(jsonl_rows) + "\n"
+    files["entity-attributes.jsonl"] = "\n".join(attr_rows) + "\n"
 
     entity_candidates = len(cand_rows)
     unresolved_alignment = sum(not row.get("candidate_id") for row in align_rows)
@@ -391,7 +396,8 @@ def build_package() -> tuple[dict[str, str], dict]:
         "counts": {
             "entities": len(ku_rows), "entity_candidates": entity_candidates,
             "alignment_records": len(align_rows), "alignment_records_without_candidate": unresolved_alignment,
-            "enrichment_rows": len(enrichment), "enrichment_unverified": unverified_enrichment,
+            "enrichment_rows": len(enrichment), "entity_attribute_rows": len(enrichment),
+            "enrichment_unverified": unverified_enrichment,
             "relations": len(rel_rows), "formal_relations": formal_relations,
             "pending_relations": pending_relations, "sources": len(source_rows),
             "source_segments": len(portable_segments),
@@ -453,7 +459,8 @@ Snapshot created: {metadata['created']}. Counts and validation findings describe
 - `entity-candidates.csv`: index-derived, accepted-unit, and source-derived mention candidates, including explicit exclusions. `candidate_source_ref` uses a stable `units/...` ID for accepted-unit candidates and a segment/line locator for reviewed source mentions.
 - `alignment.csv`: evidence-based identity decisions linked by `candidate_id`. A `same` decision references an existing KU; a `new` decision may await S4 KU registration. External identifiers are included where applicable.
 - `enrichment.jsonl`: one preserved structured-table occurrence per row, with original cells, section, evidence text, source references, and verification status.
-- `relations.csv`: formal and pending directed relations, context, evidence locator, and note.
+- `entity-attributes.jsonl`: normalized entity attribute statements stripped of Markdown card table layout coordinates (`table_id`, `row_index`, `cells`, etc.).
+- `relations.csv`: formal and pending directed canonical relations (v12), scope and epistemic qualifiers (`polarity`, `modality`, `attribution`, `time`, `role`, `scope`), evidence locator, and note.
 - `portable-references.csv`: registry of relative Markdown links retained in enrichment values/evidence/cells. Links to entity cards resolve to stable KU IDs; processing-note targets are identified but their files are not bundled.
 - `sources.csv`: source registry.
 - `enrichment-citation-links.csv`: one row per citation string in enrichment, linked by normalized exact citation text or the documented Haskell book author-title-year identity rule; ambiguous and unmatched citations stay explicit.
@@ -520,7 +527,7 @@ One JSON object per preserved source table row. `enrichment_id` and `ku_id` iden
 
 ## relations.csv
 
-`relation_id`, subject/object `ku_id`, directed `predicate`, context (`time`, `role`, `scope`), `origin`, `status`, source identifier, locator (`source_file`, `source_span`), and `note`. `status=formal|pending|rejected`; formal rows are included as accepted relation decisions, pending rows remain uncertain. Internal source paths are converted to the Haskell source ID where applicable.
+`relation_id`, subject/object `ku_id`, directed canonical `predicate` (v12), epistemic qualifiers (`polarity`, `modality`, `attribution`), scope context (`time`, `role`, `scope`), `origin`, `status`, source identifier, locator (`source_file`, `source_span`), and `note`. `status=formal|pending|rejected`; formal rows are included as accepted relation decisions, pending rows remain uncertain. Internal source paths are converted to the Haskell source ID where applicable.
 
 ## sources.csv
 
@@ -552,7 +559,7 @@ One row per unverified Wikidata property-like enrichment row with an empty `sour
 
 ## book-statements.jsonl
 
-One JSON object per claim. `statement_id` is stable; `segment_id` and `source_id` connect the claim to the segment and source registry. `predicate` and `qualifiers` carry the claim, speaker, scope, and uncertainty. `original_quote` preserves the cited OCR span, and `source_line_start`/`source_line_end` within `qualifiers` locate it in the named `source_asset`. `subject_candidate_id` and `object_candidate_id` are nullable and are not formal relation records.
+One JSON object per claim. `statement_id` is stable; `segment_id` and `source_id` connect the claim to the segment and source registry; `statement_kind` classifies the record as `relational`, `attribute`, or `generalization`. `predicate` and `qualifiers` carry the claim, speaker, scope, and uncertainty. `original_quote` preserves the cited OCR span, and `source_line_start`/`source_line_end` within `qualifiers` locate it in the named `source_asset`. `subject_candidate_id` and `object_candidate_id` are nullable and are not formal relation records.
 
 ## S2 migration state
 

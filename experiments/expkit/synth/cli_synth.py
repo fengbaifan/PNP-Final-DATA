@@ -121,10 +121,13 @@ def cmd_diff(args) -> None:
             print(f"{layer}: agreed={res['agreed']} disputed={res['disputed']} "
                   f"rate={res['disagreement_rate']}")
     if args.only in ("all", "windows"):
+        win_root = Path(args.windows) if getattr(args, "windows", None) else None
         for ch in _chapters(args.chapters):
+            w_csv = (win_root / f"windows-ch{ch}.csv") if win_root else None
             res = diff.diff_windows(Path(args.drafts) / roles[0] / f"windows-ch{ch}",
                                     Path(args.drafts) / roles[1] / f"windows-ch{ch}",
-                                    Path(args.out) / f"windows-ch{ch}")
+                                    Path(args.out) / f"windows-ch{ch}",
+                                    windows_csv=w_csv)
             for layer, m in res.items():
                 print(f"windows-ch{ch}/{layer}: agreed={m['agreed']} "
                       f"only_a={m['only_a']} only_b={m['only_b']}")
@@ -196,6 +199,8 @@ def main(argv=None) -> None:
     p.add_argument("--chapters", required=True)
     p.add_argument("--out", required=True, help="比对结果目录（experiments/data/drafting/synth）")
     p.add_argument("--layers-config", default=DEFAULT_LAYERS)
+    p.add_argument("--windows", default=None,
+                   help="可选原文窗口目录（提供则额外渲染顺读式审定稿 review-windows.md）")
     p.add_argument("--only", choices=("all", "audit", "windows"), default="all",
                    help="all=五层审计+窗口都比（0b 全量口径）；windows=只比窗口"
                         "抽取（金标推进先行，审计侧后补后重跑全量）；audit=只比五层")

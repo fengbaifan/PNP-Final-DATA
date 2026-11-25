@@ -1,24 +1,13 @@
-"""草稿审定链预标注（spec §4.2 合成阶段）：双模型独立跑 = 同一函数以
-draft_a / draft_b 两角色各调一次，输出分目录（drafting/drafts/<role>/）。
-- fill_audit：审计抽样表逐行填 LLM 裁决草稿（LLM as a judge 成分，人工后审定）；
-  输出经 preannotate.json 枚举校验，
-  非法值带错误反馈重试一次，仍非法该字段留空并计 invalid（不中断整轮）；
-- extract_windows：原文窗口逐段穷尽抽取，两层 CSV 列名钉死（diff.diff_windows
-  消费同一 schema）——2026-11-20 schema v2（用户裁决，见 README 草稿审定链注记）：
-  mentions=[segment_id,mention_text,mention_type,entity_group,span]；
-  statements=[segment_id,text,subj,obj,pred,pred_free,qualifiers,span]。
-  提取目标=实体/关系/属性/限定（提示词定稿语义准则：subj 必须特定实体；
-  关系 obj=组引用、属性 obj=明确属性值；评价/描绘/无实体主语不提取）；
-  独立 relations 标注层取消，关系金标改由 synth/deriver 从 statements 派生。
-  输出校验（词表外重试一次，仍非法置空/保留并计数入 _meta.json）：
-  type 枚举（九类+other）、subj 须组引用且存在、obj 须组引用或非空属性值、
-  pred 枚举（98 表+unmapped）、pred_free 仅 unmapped 时非空、mention 代词拦截。
-  段内 span 越界（超段行数）按空串处理并计数。
-成本行写 out 同目录 cost.jsonl（system="synth"）。
-JSON 解析：expkit/runtime/jsonio.py 的 extract_json_object（围栏容忍 + 首对象
-brace 匹配，与 scoring/judges.extract_json 同算法；不 import runners）。
-
-2026-11-21 并行化（docs/superpowers/specs/2026-11-21-draft-b-parallel-design.md）：fill_audit/extract_windows 行/段级 ThreadPoolExecutor 有界并发（concurrency 参数，默认 1=串行）；每个输出单位旁 progress.jsonl 断点恒开（崩溃后重跑同命令即续，已完成键跳过）；_cost 加锁、usage 跨尝试累加、段解析耗尽先记账再抛。产物行序/列/schema 与串行一致。
+"""草稿审定链预标注（spec §4.2 合成阶段，2026-11-24 升级为 Schema v3）：
+- fill_audit：审计抽样表逐行填 LLM 裁决草稿；枚举校验不过带错误反馈重试一次；
+- extract_windows：原文窗口逐段穷尽抽取（Schema v3）：
+  1. 废除 LLM 自数行号，改为逐字子串输出（text + 可选 occurrence / left_context），
+     在 make_extract_check 校验环内由 grounding.resolve_substring_offset 确定性反算
+     [start_char, end_char) 与物理行号 span；无法接地的改写/幻觉文本当场触发反馈重试！
+  2. 注入 v12 单向规范谓词及 (domain -> range) 判别定义（GoLLIE 范式）；
+  3. 显式提取 statement_kind (relational / attribute) 与双层受控限定
+     （认识论层 polarity / modality / attribution + 范围层 time / role / scope）。
+  4. 支持可选 JSON Schema 原生结构化输出透传，保持有界线程池并发与任务级断点恢复。
 """
 from __future__ import annotations
 
@@ -31,13 +20,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from experiments.expkit.entity_types import ENTITY_TYPE_LABELS, MENTION_TYPE_ALLOWED
-from experiments.expkit.match.predicates import load as load_predicate_table
+from experiments.expkit.match.predicates import (
+    load as load_predicate_table,
+    prompt_glossary_lines,
+)
 from experiments.expkit.runtime import jsonio
+from experiments.expkit.synth import grounding
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 PROMPTS = CONFIGS / "prompts" / "preannotate"
 
-#: mention text 代词拦截表（校验用；提示词同口径）
 PRONOUNS = frozenset({
     "he", "she", "it", "they", "we", "you", "i", "who", "whom", "him",
     "her", "them", "his", "hers", "its", "their", "theirs", "this",
@@ -45,17 +37,66 @@ PRONOUNS = frozenset({
 })
 
 EXTRACT_COLUMNS = {
-    "mentions": ["segment_id", "mention_text", "mention_type", "entity_group", "span"],
-    "statements": ["segment_id", "text", "subj", "obj", "pred", "pred_free",
-                   "qualifiers", "span"],
+    "mentions": [
+        "segment_id", "mention_text", "mention_type", "entity_group",
+        "start_char", "end_char", "span",
+    ],
+    "statements": [
+        "segment_id", "statement_kind", "text", "subj", "obj", "pred", "pred_free",
+        "polarity", "modality", "attribution", "time", "role", "scope",
+        "qualifiers", "start_char", "end_char", "span",
+    ],
+}
+
+VALID_POLARITIES = {"affirmed", "negated"}
+VALID_MODALITIES = {"stated", "uncertain", "attributed_claim", "hypothetical"}
+
+EXTRACT_JSON_SCHEMA = {
+    "type": "object",
+    "required": ["mentions", "statements"],
+    "additionalProperties": False,
+    "properties": {
+        "mentions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["text", "type", "entity_group"],
+                "additionalProperties": True,
+                "properties": {
+                    "text": {"type": "string"},
+                    "type": {"type": "string"},
+                    "entity_group": {"type": "string"},
+                    "occurrence": {"type": "integer"},
+                    "left_context": {"type": "string"},
+                },
+            },
+        },
+        "statements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["text", "subj", "obj", "pred", "pred_free"],
+                "additionalProperties": True,
+                "properties": {
+                    "text": {"type": "string"},
+                    "subj": {"type": "string"},
+                    "obj": {"type": "string"},
+                    "pred": {"type": "string"},
+                    "pred_free": {"type": "string"},
+                    "qualifiers": {"type": "object"},
+                },
+            },
+        },
+    },
 }
 
 _GROUP_RE = re.compile(r"^E\d+$")
+_SPAN_RE = re.compile(r"L(\d+)-L(\d+)")
 
 
 def _predicates_line() -> str:
-    table = load_predicate_table(CONFIGS / "predicates.json")
-    return ", ".join(sorted(table))
+    """生成带 (domain -> range) 与简明中文释义的 v12 谓词清单。"""
+    return prompt_glossary_lines(CONFIGS / "predicates.json", lang="zh")
 
 
 def _enums() -> dict[str, dict[str, list[str]]]:
@@ -63,18 +104,14 @@ def _enums() -> dict[str, dict[str, list[str]]]:
 
 
 def diff_fields(layer: str) -> list[str]:
-    """该层参与双模型比对的裁决字段 = 枚举字段（自由文本字段不比对，
-    否则备注差异会虚增分歧数）。"""
     return [f for f, v in _enums()[layer].items() if v != [""]]
 
 
-_COST_LOCK = threading.Lock()   # cost.jsonl 多线程追加防交错（spec §2.4）
+_COST_LOCK = threading.Lock()
 
 
 def _cost(client, usage, cost_path: Path, stage: str, seconds: float,
           run_id: str = "synth") -> None:
-    # 真实 ChatClient.cost_row 契约：(usage, system, run_id, stage, seconds)；
-    # 测试 FakeClient 为 (usage, **kw)——关键字调用两侧兼容。
     row = client.cost_row(usage, system="synth", run_id=run_id,
                           stage=stage, seconds=round(seconds, 3))
     row.setdefault("system", "synth")
@@ -83,17 +120,18 @@ def _cost(client, usage, cost_path: Path, stage: str, seconds: float,
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def _chat_until_ok(client, prompt: str, check, retries: int):
-    """统一「带错误反馈重试」的调用：chat → 解析 JSON → check(obj)。
+def _call_client_chat(client, messages: list[dict], json_schema: dict | None = None):
+    if json_schema is not None:
+        try:
+            return client.chat(messages, json_schema=json_schema)
+        except TypeError:
+            return client.chat(messages)
+    return client.chat(messages)
 
-    check(obj) 返回 (problems, accepted)：problems 为空列表表示通过，
-    accepted 为接受值；problems 每项一句话（用于反馈给模型）。
-    解析失败视作 problem。返回 (accepted, final_problems, usage, 秒)：
-    final_problems 为 None 表示通过（未耗尽重试）；非 None 表示重试
-    用尽后仍有问题，是否容忍由调用方决定。usage 与秒均为各次尝试累加
-    ——后端每次调用都计费，只记末次会少报（spec 2026-11-21 §2.4；客户
-    端内层瞬态重试的失败尝试无 usage 可返，维持不记，局限如实知悉）。
-    """
+
+def _chat_until_ok(client, prompt: str, check, retries: int,
+                   json_schema: dict | None = None):
+    """统一「带错误反馈重试」的调用：chat → 解析 JSON → check(obj)。"""
     messages: list[dict] = [{"role": "user", "content": prompt}]
     problems: list[str] | None = None
     accepted = None
@@ -101,7 +139,7 @@ def _chat_until_ok(client, prompt: str, check, retries: int):
     elapsed = 0.0
     for attempt in range(retries + 1):
         t0 = time.monotonic()
-        reply, usage = client.chat(messages)
+        reply, usage = _call_client_chat(client, messages, json_schema=json_schema)
         elapsed += time.monotonic() - t0
         for k, v in usage.items():
             usage_sum[k] = usage_sum.get(k, 0) + v
@@ -124,19 +162,12 @@ def _chat_until_ok(client, prompt: str, check, retries: int):
 
 
 class _ProgressLog:
-    """任务级断点日志（spec 2026-11-21 §2.3）：每完成一个任务追加一行
-    {key, accepted, problems, usage, seconds}；重跑同命令时载入已完成键
-    跳过。崩溃瞬间的半行（JSON 解析失败）容忍忽略；产物齐后保留不删，
-    作为"哪次调用产出哪行"的最细粒度留痕。键一律存字符串。
-    单写进程假设（锁仅进程内；done 仅在无在途 record 时读取——池前
-    过滤与池后汇总即此模式）。"""
+    """任务级断点日志（spec 2026-11-21 §2.3）。"""
 
     def __init__(self, path):
         self.path = Path(path)
         self.done: dict[str, dict] = {}
         if self.path.exists():
-            # errors=replace：截断在多字节字符中间的崩溃尾行不得让重跑
-            # 直接崩——替代符使其仍 JSON 解析失败，落入下方 continue 忽略
             with open(self.path, encoding="utf-8", errors="replace") as fh:
                 for line in fh:
                     try:
@@ -151,8 +182,6 @@ class _ProgressLog:
         rec = {"key": str(key), "accepted": accepted, "problems": problems,
                "usage": usage, "seconds": round(seconds, 3)}
         with self._lock:
-            # 崩溃残留的半行末尾无换行：先补一个隔断换行，否则新记录与其
-            # 粘连成一行、重载时随坏行一并丢失（载入侧只忽略坏行救不回）
             if self.path.exists() and self.path.stat().st_size:
                 with open(self.path, "rb") as fh:
                     fh.seek(-1, 2)
@@ -166,27 +195,19 @@ class _ProgressLog:
 
 
 def _run_pool(items: list, work, concurrency: int) -> None:
-    """有界并发执行 work(item)（spec §2.1）。work 内自行完成 cost 记账与
-    progress 落盘；抛错的任务不落盘。待全部任务完成后抛**提交序最早**的
-    异常——已完成项均已落盘，重跑只补失败任务（spec §2.3 失败语义）。
-    concurrency=1 也走本函数（ThreadPoolExecutor(max_workers=1) 串行），
-    语义与并发档完全一致。中断（如 Ctrl+C）取消排队任务尽快退出，在途
-    任务跑完落盘由断点续跑兜底。"""
     if not items:
         return
     with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
         futures = [pool.submit(work, it) for it in items]
         first_exc: Exception | None = None
         try:
-            for fut in futures:                 # 提交序收异常；result 结果已缓存
+            for fut in futures:
                 try:
                     fut.result()
                 except Exception as exc:
                     if first_exc is None:
                         first_exc = exc
         except BaseException:
-            # Ctrl+C 等中断：取消排队未启任务尽快让位（在途 ≤concurrency
-            # 个照常跑完并落盘——断点续跑兜底），不等全队列排空
             pool.shutdown(wait=False, cancel_futures=True)
             raise
         if first_exc is not None:
@@ -195,11 +216,6 @@ def _run_pool(items: list, work, concurrency: int) -> None:
 
 def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1,
                concurrency: int = 1) -> Path:
-    """审计抽样表逐行填充：枚举校验 + 非法重试一次（仍非法留空计数）。
-    行级有界并发 + 断点续跑（spec 2026-11-21 §2.1/§2.3）：断点文件
-    <layer>.progress.jsonl 恒开（与并发无关）；结果按提交序回收，产物
-    行序与串行一致（§2.2）。
-    续跑前提：sheet 行序未变（键为层内行号；审计表 seed 生成入库）。"""
     sheet_csv = Path(sheet_csv)
     out_csv = Path(out_csv)
     out_csv.parent.mkdir(parents=True, exist_ok=True)
@@ -244,7 +260,7 @@ def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1,
         if rec["problems"]:
             invalid_total += len(rec["problems"])
         out = dict(row)
-        out.update(rec["accepted"] or {})       # 缺席/非法字段保持原值（新列即空）
+        out.update(rec["accepted"] or {})
         out_rows.append(out)
 
     with open(out_csv, "w", encoding="utf-8-sig", newline="") as fh:
@@ -257,50 +273,88 @@ def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1,
     return out_csv
 
 
-_SPAN_RE = re.compile(r"L(\d+)-L(\d+)")
-
-
 def _span_ok(span: str, n_lines: int) -> bool:
     m = _SPAN_RE.fullmatch(str(span).strip())
     return bool(m) and 1 <= int(m.group(1)) <= int(m.group(2)) <= n_lines
 
 
-def make_extract_check(pred_table):
-    """extract_windows 的结构校验闭包（供 _chat_until_ok 与真实 API 回归测试
-    复用）：问题列表非空即带反馈重试；重试用尽后由调用侧置空/丢行并计数。"""
+def _extract_qualifiers(raw_qual) -> tuple[dict, str, str, str, str, str, str]:
+    """从 qualifiers 字典拆出双层受控限定槽位，同时返回干净原字典。"""
+    q = dict(raw_qual) if isinstance(raw_qual, dict) else {}
+    pol_raw = q.get("polarity")
+    if pol_raw == "negated" or q.get("negation") is True or str(q.get("negation", "")).lower() == "true":
+        polarity = "negated"
+    else:
+        polarity = "affirmed"
+    mod_raw = str(q.get("modality", "") or "").strip()
+    if mod_raw in VALID_MODALITIES:
+        modality = mod_raw
+    elif q.get("uncertainty") or q.get("speculative"):
+        modality = "uncertain"
+    else:
+        modality = "stated"
+    attribution = str(q.get("attribution") or q.get("speaker") or "").strip()
+    time_val = str(q.get("time") or q.get("year") or "").strip()
+    role_val = str(q.get("role") or "").strip()
+    scope_val = str(q.get("scope") or "").strip()
+    return q, polarity, modality, attribution, time_val, role_val, scope_val
+
+
+def make_extract_check(pred_table, seg_text: str | None = None):
+    """extract_windows 的结构+接地校验闭包（Schema v3）：
+    当提供 seg_text 时，同步验证每条 mention 与 statement 引文必须能在源段内确定性反锚，
+    不接地当场作为错误反馈给模型重试。"""
 
     def check(obj: dict) -> tuple[list[str], dict]:
         problems = []
-        groups = {str(m.get("entity_group")) for m in obj.get("mentions") or []}
-        for it in obj.get("mentions") or []:
+        mentions = obj.get("mentions") or []
+        groups = {str(m.get("entity_group") or m.get("local_group") or "") for m in mentions}
+        seen_counts: dict[str, int] = {}
+
+        for it in mentions:
+            m_text = str(it.get("text") if it.get("text") is not None else it.get("surface_form", ""))
+            it["text"] = m_text
+            grp = str(it.get("entity_group") or it.get("local_group") or "")
+            it["entity_group"] = grp
             t = str(it.get("type", ""))
             if t and t not in MENTION_TYPE_ALLOWED:
-                problems.append(f"mention「{it.get('text', '')}」的 type"
-                                f"「{t}」不在词表内（须为九类之一或 other）")
-            if str(it.get("text", "")).strip().casefold() in PRONOUNS:
-                problems.append(f"mention「{it.get('text', '')}」是代词——"
-                                "代词回指不列 mention，实体以组内明确表述为准")
-            if not _GROUP_RE.fullmatch(str(it.get("entity_group", ""))):
-                problems.append(f"mention「{it.get('text', '')}」entity_group"
-                                " 须为 E 编号")
+                problems.append(f"mention「{m_text}」的 type「{t}」不在词表内（须为九类之一或 other）")
+            if m_text.strip().casefold() in PRONOUNS:
+                problems.append(f"mention「{m_text}」是代词——代词回指不列 mention，实体以组内明确表述为准")
+            if not _GROUP_RE.fullmatch(grp):
+                problems.append(f"mention「{m_text}」entity_group 须为 E 编号")
+            if seg_text is not None and m_text.strip() and m_text.strip().casefold() not in PRONOUNS:
+                seen_counts[m_text] = seen_counts.get(m_text, 0) + 1
+                occ = int(it.get("occurrence") or seen_counts[m_text])
+                lctx = str(it.get("left_context") or "")
+                hit = grounding.resolve_substring_offset(seg_text, m_text, occurrence=occ, left_context=lctx)
+                if hit is None:
+                    problems.append(
+                        f"mention「{m_text}」未逐字出现在原文段中，请原样复制原文子串不得改写"
+                    )
+
         for st in obj.get("statements") or []:
-            n = (str(st.get("text", "")) or "…")[:30]
+            raw_quote = str(st.get("text") if st.get("text") is not None else st.get("evidence_quote", ""))
+            st["text"] = raw_quote
+            n = (raw_quote or "…")[:30]
             s, o = str(st.get("subj", "")), str(st.get("obj", ""))
             if not _GROUP_RE.fullmatch(s) or s not in groups:
-                problems.append(f"断言「{n}」subj「{s}」须为段内 mention 的"
-                                " entity_group 编号")
+                problems.append(f"断言「{n}」subj「{s}」须为段内 mention 的 entity_group 编号")
             if not o.strip():
-                problems.append(f"断言「{n}」obj 为空——关系填对方实体编号，"
-                                "属性填明确属性值")
+                problems.append(f"断言「{n}」obj 为空——关系填对方实体编号，属性填明确属性值")
             elif _GROUP_RE.fullmatch(o) and o not in groups:
                 problems.append(f"断言「{n}」obj「{o}」不是段内已知编号")
             p, pf = str(st.get("pred", "")), str(st.get("pred_free", ""))
             if p != "unmapped" and p not in pred_table:
-                problems.append(f"断言「{n}」pred「{p}」不在谓词表"
-                                "（属性或无相容项关系用 unmapped + pred_free）")
+                problems.append(f"断言「{n}」pred「{p}」不在规范谓词表（属性或无相容项关系用 unmapped + pred_free）")
             if (p == "unmapped") != bool(pf.strip()):
-                problems.append(f"断言「{n}」pred_free 应仅在与 unmapped "
-                                "配对时非空")
+                problems.append(f"断言「{n}」pred_free 应仅在与 unmapped 配对时非空")
+            if seg_text is not None and raw_quote.strip():
+                hit = grounding.resolve_substring_offset(seg_text, raw_quote, occurrence=1)
+                if hit is None:
+                    problems.append(
+                        f"断言引文「{n}」未逐字出现在原文段中，text 须原样截取支持该断言的原句切片"
+                    )
         return problems, obj
 
     return check
@@ -308,11 +362,7 @@ def make_extract_check(pred_table):
 
 def extract_windows(windows_csv, client, out_dir, retries: int = 1,
                     concurrency: int = 1) -> Path:
-    """原文窗口逐段穷尽抽取 → 两份钉死列名的 CSV（diff.diff_windows 消费）。
-    段级有界并发 + 断点续跑（spec 2026-11-21 §2.1/§2.3，断点 _progress.jsonl
-    恒开）；段级 JSON 解析重试用尽**先记账再抛**、池排空后抛出（§2.4/§2.5），
-    重跑只补失败段。
-    续跑前提：segment_id 唯一且窗口文本未变（键=segment_id；windows 由 cli_synth 生成、_meta.json 的 texts_sha256 冻结内容）。"""
+    """原文窗口逐段穷尽抽取（Schema v3：确定性字符偏移反锚 + 双层受控限定）。"""
     windows_csv = Path(windows_csv)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -320,62 +370,80 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1,
     types_line = "/".join(ENTITY_TYPE_LABELS)
     preds_line = _predicates_line()
     pred_table = load_predicate_table(CONFIGS / "predicates.json")
-    check = make_extract_check(pred_table)
     progress = _ProgressLog(out_dir / "_progress.jsonl")
 
     with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
         windows = list(csv.DictReader(fh))
 
     def work(seg: dict) -> None:
-        prompt = (template.replace("{TEXT}", seg["text"])
+        seg_text = seg["text"]
+        prompt = (template.replace("{TEXT}", seg_text)
                   .replace("{TYPES}", types_line)
                   .replace("{PREDS}", preds_line))
+        check = make_extract_check(pred_table, seg_text=seg_text)
         obj, problems, usage, elapsed = _chat_until_ok(
-            client, prompt, check, retries)
-        # 记账先于抛错：末次尝试已计费，漏记即少报（spec §2.4）
+            client, prompt, check, retries, json_schema=EXTRACT_JSON_SCHEMA)
         _cost(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
               seconds=elapsed)
-        if problems is not None and obj is None:   # 解析失败重试用尽：该段中止
+        if problems is not None and obj is None:
             raise ValueError(f"段 {seg['segment_id']} JSON 解析重试用尽：{problems}")
         progress.record(str(seg["segment_id"]), obj, problems, usage, elapsed)
 
-    pending = [w for w in windows
-               if str(w["segment_id"]) not in progress.done]
+    pending = [w for w in windows if str(w["segment_id"]) not in progress.done]
     _run_pool(pending, work, concurrency)
 
     bufs: dict[str, list[dict]] = {k: [] for k in EXTRACT_COLUMNS}
-    span_out_of_range = 0
+    ungrounded_mentions = 0
+    ungrounded_statements = 0
     invalid_counts = {"type": 0, "pronoun": 0, "subj": 0, "obj": 0,
                       "pred": 0, "pred_free": 0}
+
     for row in windows:
-        obj = progress.done[str(row["segment_id"])]["accepted"]
-        n_lines = len(row["text"].splitlines())
-        groups = {str(m.get("entity_group")) for m in obj.get("mentions") or []}
-        for m in obj.get("mentions") or []:
-            text, span = str(m.get("text", "")), str(m.get("span", ""))
-            if text.strip().casefold() in PRONOUNS:      # 重试后仍代词：丢行计数
+        seg_text = row["text"]
+        base_line = int(row.get("line_start") or 1)
+        obj = progress.done[str(row["segment_id"])]["accepted"] or {}
+        mentions_raw = obj.get("mentions") or []
+        groups = {str(m.get("entity_group") or m.get("local_group") or "") for m in mentions_raw}
+        seen_occ: dict[str, int] = {}
+
+        for m in mentions_raw:
+            text = str(m.get("text") if m.get("text") is not None else m.get("surface_form", ""))
+            if text.strip().casefold() in PRONOUNS:
                 invalid_counts["pronoun"] += 1
                 continue
             mtype = str(m.get("type", ""))
             if mtype and mtype not in MENTION_TYPE_ALLOWED:
                 invalid_counts["type"] += 1
                 mtype = ""
-            if not _span_ok(span, n_lines):
-                span = ""
-                span_out_of_range += 1
+            seen_occ[text] = seen_occ.get(text, 0) + 1
+            occ = int(m.get("occurrence") or seen_occ[text])
+            lctx = str(m.get("left_context") or "")
+            hit = grounding.resolve_substring_offset(seg_text, text, occurrence=occ, left_context=lctx)
+            if hit is not None:
+                s_char, e_char, exact_slice = hit
+                span = grounding.char_span_to_line_span(seg_text, s_char, e_char, base_line=base_line)
+                text_out = exact_slice
+                sc_str, ec_str = str(s_char), str(e_char)
+            else:
+                ungrounded_mentions += 1
+                text_out = text
+                sc_str = ec_str = span = ""
             bufs["mentions"].append({
-                "segment_id": row["segment_id"], "mention_text": text,
+                "segment_id": row["segment_id"],
+                "mention_text": text_out,
                 "mention_type": mtype,
-                "entity_group": str(m.get("entity_group", "")), "span": span})
+                "entity_group": str(m.get("entity_group") or m.get("local_group") or ""),
+                "start_char": sc_str,
+                "end_char": ec_str,
+                "span": span,
+            })
+
         for st in obj.get("statements") or []:
-            span = str(st.get("span", ""))
-            if not _span_ok(span, n_lines):
-                span = ""
-                span_out_of_range += 1
+            quote = str(st.get("text") if st.get("text") is not None else st.get("evidence_quote", ""))
             s, o = str(st.get("subj", "")), str(st.get("obj", ""))
             p, pf = str(st.get("pred", "")), str(st.get("pred_free", ""))
             if not (_GROUP_RE.fullmatch(s) and s in groups):
-                invalid_counts["subj"] += 1               # 重试后仍非法：置空计数
+                invalid_counts["subj"] += 1
                 s = ""
             if not o.strip() or (_GROUP_RE.fullmatch(o) and o not in groups):
                 invalid_counts["obj"] += 1
@@ -385,24 +453,55 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1,
                 p = ""
             if (p == "unmapped") != bool(pf.strip()):
                 invalid_counts["pred_free"] += 1
+            st_kind = "relational" if (_GROUP_RE.fullmatch(o) and o in groups) else "attribute"
+            q_dict, pol, mod, attr, t_val, r_val, sc_val = _extract_qualifiers(st.get("qualifiers"))
+
+            hit = grounding.resolve_substring_offset(seg_text, quote, occurrence=1)
+            if hit is not None:
+                s_char, e_char, _ = hit
+                span = grounding.char_span_to_line_span(seg_text, s_char, e_char, base_line=base_line)
+                sc_str, ec_str = str(s_char), str(e_char)
+            else:
+                ungrounded_statements += 1
+                sc_str = ec_str = span = ""
+
             bufs["statements"].append({
-                "segment_id": row["segment_id"], "text": str(st.get("text", "")),
-                "subj": s, "obj": o, "pred": p, "pred_free": pf,
-                "qualifiers": json.dumps(st.get("qualifiers") or {},
-                                         ensure_ascii=False), "span": span})
+                "segment_id": row["segment_id"],
+                "statement_kind": st_kind,
+                "text": quote,
+                "subj": s,
+                "obj": o,
+                "pred": p,
+                "pred_free": pf,
+                "polarity": pol,
+                "modality": mod,
+                "attribution": attr,
+                "time": t_val,
+                "role": r_val,
+                "scope": sc_val,
+                "qualifiers": json.dumps(q_dict, ensure_ascii=False),
+                "start_char": sc_str,
+                "end_char": ec_str,
+                "span": span,
+            })
 
     for layer, cols in EXTRACT_COLUMNS.items():
-        with open(out_dir / f"{layer}.csv", "w",
-                  encoding="utf-8-sig", newline="") as fh:
+        with open(out_dir / f"{layer}.csv", "w", encoding="utf-8-sig", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=cols)
             w.writeheader()
             w.writerows(bufs[layer])
     (out_dir / "_meta.json").write_text(json.dumps(
-        {"segments": len(windows), "span_out_of_range": span_out_of_range,
-         "invalid": invalid_counts},
-        ensure_ascii=False), encoding="utf-8")
-    print(f"extract_windows: {len(windows)} 段（并发 {concurrency}，"
+        {
+            "schema_version": "v3",
+            "segments": len(windows),
+            "span_out_of_range": ungrounded_mentions + ungrounded_statements,
+            "ungrounded_mentions": ungrounded_mentions,
+            "ungrounded_statements": ungrounded_statements,
+            "invalid": invalid_counts,
+        },
+        ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"extract_windows[v3]: {len(windows)} 段（并发 {concurrency}，"
           f"断点跳过 {len(windows) - len(pending)} 段），"
-          f"span 越界 {span_out_of_range} 处，"
+          f"未接地 mention {ungrounded_mentions} / statement {ungrounded_statements}，"
           f"重试后仍非法 {sum(invalid_counts.values())} 处 {invalid_counts}")
     return out_dir

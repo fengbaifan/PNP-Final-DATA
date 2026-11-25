@@ -21,7 +21,10 @@ import json
 from pathlib import Path
 
 from experiments.expkit.runtime import jsonio, llm
-from experiments.expkit.match.predicates import load as load_predicate_table
+from experiments.expkit.match.predicates import (
+    load as load_predicate_table,
+    prompt_glossary_lines,
+)
 from experiments.runners import common
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -120,27 +123,39 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
     调用完成即落盘、原始响应存 raw/——r2 崩溃丢账教训，见 _chat_parse。
     """
     if predicates is None:
-        predicates = sorted(load_predicate_table(_PREDICATES_JSON))
+        predicates_block = prompt_glossary_lines(_PREDICATES_JSON, lang="zh")
+    else:
+        predicates_block = ", ".join(predicates)
     pdir = Path(prompts_dir) if prompts_dir is not None else _PROMPTS_DIR
     ent_tmpl = (pdir / "b1_entities.md").read_text(encoding="utf-8")
     rel_tmpl = (pdir / "b1_relations.md").read_text(encoding="utf-8")
 
-    # 提前建 run 目录：cost/raw 逐调用落盘（_flush_cost/_dump_raw）需要在
-    # 收尾 write_run_dir 之前就有落点。
     run_dir = out_root / "B1" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
 
     chunks = chunk_text(chapter_text, chunk_chars)
+    source_units: list[dict] = []
+    offset_cursor = 0
+    for ci, ch_str in enumerate(chunks, 1):
+        source_units.append({
+            "unit_id": f"chunk{ci:03d}",
+            "start_char": offset_cursor,
+            "end_char": offset_cursor + len(ch_str),
+            "text": ch_str,
+        })
+        offset_cursor += len(ch_str)
+
     cost_rows: list[dict] = []
     entities: list[dict] = []
     relations: list[dict] = []
     qualifiers: list[dict] = []
-    seen_rels: set[tuple[str, str, str, str]] = set()    # 四元组完全一致去重（保留首见）
-    ghost_ids: set[str] = set()                          # 幽灵实体 id（不进 {ENTITIES}）
+    seen_rels: set[tuple[str, str, str, str]] = set()
+    rel_key_to_rid: dict[tuple[str, str, str, str], str] = {}
+    ent_aliases: dict[str, list[str]] = {}
+    ent_units: dict[str, list[str]] = {}
+    rel_units: dict[str, list[str]] = {}
+    ghost_ids: set[str] = set()
 
-    # 名称→id 表：键为名称 casefold（Unicode 大小写不敏感去重——德语 ß 等
-    # 艺术史语料合理场景，类型保留首见——B1 只做名称级去重，不做身份对齐）；
-    # 同 slug 冲突时 -2、-3 递增（同 B0）。
     name_to_id: dict[str, str] = {}
     used_ids: set[str] = set()
 
@@ -152,65 +167,71 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
             k += 1
         used_ids.add(eid)
         name_to_id[key] = eid
+        ent_aliases.setdefault(eid, [])
+        ent_units.setdefault(eid, [])
         return eid
 
+    def _record_ent_unit(eid: str, unit_id: str, extra_names: list[str]) -> None:
+        if unit_id not in ent_units[eid]:
+            ent_units[eid].append(unit_id)
+        for nm in extra_names:
+            nm = str(nm or "").strip()
+            if nm and nm not in ent_aliases[eid]:
+                ent_aliases[eid].append(nm)
+
     for ci, chunk in enumerate(chunks, 1):
-        # 阶段一：本块实体（九类词表提示）
+        unit_id = f"chunk{ci:03d}"
         ctx = f"第{ci}块实体"
         data = _chat_parse(
             client, [{"role": "user", "content": ent_tmpl.replace("{CHUNK}", chunk)}],
-            run_dir, run_id, "entities", f"chunk{ci:03d}", ctx, cost_rows)
+            run_dir, run_id, "entities", unit_id, ctx, cost_rows)
         for e in common.require_list(data, "entities", "B1", ctx):
             name = str(e.get("name", ""))
             key = name.casefold()
+            raw_m = e.get("mentions") if isinstance(e.get("mentions"), list) else []
+            m_strs = [name] + [str(x) for x in raw_m if str(x).strip()]
             if key in name_to_id:
-                continue                       # 跨块/块内同名去重，类型保留首见
+                _record_ent_unit(name_to_id[key], unit_id, m_strs)
+                continue
             etype = str(e.get("type", ""))
-            entities.append({"entity_id": _alloc_id(name, key),
-                             "name": name, "type": etype})
+            eid = _alloc_id(name, key)
+            entities.append({"entity_id": eid, "name": name, "type": etype})
+            _record_ent_unit(eid, unit_id, m_strs)
         if not entities:
-            continue                # 累计实体表为空（仅全程零实体时触发），省一次空调用
+            continue
 
-        # 阶段二：本块关系（注入累计实体表 + 受控谓词表）。累计表=到本块为止
-        # 全部已声明实体（含本块新增，保持声明顺序）——第二阶段见累计实体表是
-        # 两阶段流水线常规做法，修复了"仅复现已知实体的块不抽关系"的召回抑制
-        # （书章主角贯穿全章是常态）；幽灵实体（运行器补的参照完整性产物，
-        # type 恒空）不进表：非模型声明实体，防"提示让模型照抄笔误名"。
         entity_table = "\n".join(f'{e["name"]} ({e["type"]})' for e in entities
                                  if e["entity_id"] not in ghost_ids)
         content = (rel_tmpl.replace("{CHUNK}", chunk)
                    .replace("{ENTITIES}", entity_table)
-                   .replace("{PREDICATES}", ", ".join(predicates)))
+                   .replace("{PREDICATES}", predicates_block))
         ctx = f"第{ci}块关系"
         data = _chat_parse(client, [{"role": "user", "content": content}],
-                           run_dir, run_id, "relations", f"chunk{ci:03d}", ctx, cost_rows)
+                           run_dir, run_id, "relations", unit_id, ctx, cost_rows)
         for r in common.require_list(data, "relations", "B1", ctx):
-            # 端点经名称表映射（casefold 不区分大小写）；名称表未含的（模型
-            # 笔误）建幽灵实体并补进 entities，保证 relations 端点都有声明
-            # 实体（同 B0 口径：本运行器为未声明端点自动补幽灵实体，
-            # hallucinated_endpoint_rate 在 grounded=gold∪run声明 口径下
-            # 结构性为 0，幻觉信号由实体侧 fp/spurious 承载）。
             for endpoint in (r.get("subject"), r.get("object")):
-                if str(endpoint).casefold() not in name_to_id:
-                    gid = _alloc_id(str(endpoint), str(endpoint).casefold())
-                    entities.append({"entity_id": gid,
-                                     "name": str(endpoint), "type": ""})
+                ep_str = str(endpoint)
+                if ep_str.casefold() not in name_to_id:
+                    gid = _alloc_id(ep_str, ep_str.casefold())
+                    entities.append({"entity_id": gid, "name": ep_str, "type": ""})
                     ghost_ids.add(gid)
-            # 关系行按 (subject_id, object_id, predicate, direction) 完全一致
-            # 去重、保留首见——跨块重复关系是常态；rid 在去重判定后编号，
-            # 保证 rel id 连续无空洞。
+                _record_ent_unit(name_to_id[ep_str.casefold()], unit_id, [ep_str])
             predicate = str(r.get("predicate", ""))
             rel_key = (name_to_id[str(r.get("subject")).casefold()],
                        name_to_id[str(r.get("object")).casefold()],
                        predicate, "->")
             if rel_key in seen_rels:
+                rid_existing = rel_key_to_rid[rel_key]
+                if unit_id not in rel_units[rid_existing]:
+                    rel_units[rid_existing].append(unit_id)
                 continue
             seen_rels.add(rel_key)
             rid = f"rel-{len(relations) + 1:04d}"
+            rel_key_to_rid[rel_key] = rid
+            rel_units[rid] = [unit_id]
             relations.append({"relation_id": rid,
                               "subject_id": rel_key[0],
                               "object_id": rel_key[1],
-                              # predicate 不在受控表内照录不删（宽松/严格评分口径处理）
                               "predicate": predicate,
                               "direction": "->", "origin": "book"})
             quals = r.get("qualifiers")
@@ -223,8 +244,30 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
                 qualifiers.append({"relation_id": rid, "qual_key": k,
                                    "qual_value": str(v)})
 
-    return common.write_run_dir(run_dir, entities, relations,
-                                qualifiers, [], cost_rows)
+    entity_meta = [
+        {
+            "entity_id": e["entity_id"],
+            "name_en": e["name"],
+            "name_zh": "",
+            "aliases": "; ".join(ent_aliases.get(e["entity_id"], [])),
+            "source_units": ";".join(ent_units.get(e["entity_id"], [])),
+            "description": "",
+        }
+        for e in entities
+    ]
+    relation_meta = [
+        {
+            "relation_id": r["relation_id"],
+            "undirected": "false",
+            "source_units": ";".join(rel_units.get(r["relation_id"], [])),
+            "description": "",
+        }
+        for r in relations
+    ]
+    return common.write_run_dir(
+        run_dir, entities, relations, qualifiers, [], cost_rows,
+        entity_meta=entity_meta, relation_meta=relation_meta, source_units=source_units,
+    )
 
 
 def main() -> None:

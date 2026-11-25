@@ -33,3 +33,15 @@ def test_boundary_error_classification():
         GOLD, SYS, m + [{"gold_id": "g3", "sys_id": "s2"}])
     assert cls2["split"] == 1      # 一个系统实体对两个金标
     assert cls2["missed"] == 0     # g3 已被（重复）覆盖
+
+
+def test_relaxed_entity_prf_for_untyped_systems():
+    """B2 等无类型框架系统（type=''）在严格级记入 type_errors，在宽松级（relaxed）正常计 TP。"""
+    b2_sys = {"s1": {"type": ""}, "s2": {"type": ""}, "s3": {"type": ""}}
+    res = metrics.score_entities(GOLD, b2_sys, MATCHES)
+    assert res["tp"] == 0 and res["type_errors"] == 2
+    assert res["relaxed"]["tp"] == 2
+    assert res["relaxed"]["fp"] == 1
+    assert res["relaxed"]["fn"] == 1
+    assert abs(res["relaxed"]["precision"] - 2 / 3) < 1e-9
+    assert abs(res["relaxed"]["recall"] - 2 / 3) < 1e-9

@@ -119,6 +119,7 @@ source 与 segment 的当前数量以全书 S2 结果为准。校验物理行覆
 | | `note` | string | | 消歧语境 |
 | `book-statements.jsonl` | `statement_id` | string | ✅ | 主键 |
 | | `segment_id` | string | ✅ | FK |
+| | `statement_kind` | string | ✅ | `relational` / `attribute` / `generalization`（v12 显式分层：宏观通论保留供第二阶段涌现，不计入二元关系完成率分母） |
 | | `subject_candidate_id` / `object_candidate_id` | string\|null | | 端点（可待决） |
 | | `predicate` | string | ✅ | 关系或断言类型 |
 | | `qualifiers` | object | ✅ | 转述/推测/否定/发言者/时间 |
@@ -160,9 +161,10 @@ source 与 segment 的当前数量以全书 S2 结果为准。校验物理行覆
 
 ## S6 关系
 
-`relations.csv` 实际列：`relation_id,subject_ku_id,object_ku_id,predicate,time,role,scope,origin,status,source_id,source_span,source_file,note`。
+`relations.csv` 实际列：`relation_id,subject_ku_id,object_ku_id,predicate,polarity,modality,attribution,time,role,scope,origin,status,source_id,source_span,source_file,note`。
 
-- 自然键为主语、谓词、宾语与时间/角色/范围限定；ID 唯一，端点必须在 manifest，谓词按 [relation-domain-range.yml](relation-domain-range.yml) 校验。
+- 自然键为主语、单向规范谓词、宾语、极性（`polarity`）与时间/角色/范围/转述归属限定；ID 唯一，端点必须在 manifest，谓词按 [relation-domain-range.yml](relation-domain-range.yml) v12 单向规范谓词集校验（纯反向标签仅在渲染层读取 `inverse_display_only`，禁止写入本表）。
+- 认识论限定三列：`polarity` ∈ {`affirmed`, `negated`}（默认 `affirmed`）；`modality` ∈ {`stated`, `uncertain`, `attributed_claim`, `hypothetical`}（默认 `stated`）；`attribution` 为转引说话者/史源字符串（默认空串表示作者或直接来源直陈）。
 - `origin` 实际值为 `book`、`external` 或历史显式值 `explicit`；`status` 为 `formal`、`pending`、`rejected`。
 - `formal` 必须有来源定位（`source_file`、`source_span`）；填写的 `source_id` 必须在 sources 表。`pending` 必须保留来源定位及待决理由；无证据时不升级为 formal。
 
@@ -172,7 +174,7 @@ source 与 segment 的当前数量以全书 S2 结果为准。校验物理行覆
 
 ## S7 发布与验证
 
-`export_dataset.py` 从当前 tables 生成 `release/v0.2-draft/`：实体、候选、对齐、来源、S2 覆盖、segments 元数据、mentions、book-statements、enrichment、relations、metadata、数据字典、README、验证报告和查询示例。源文全文不随包发布；当前包仍含带 OCR 引句的断言，须先完成权利判断。
+`export_dataset.py` 从当前 tables 生成 `release/v0.2-draft/`：实体、候选、对齐、来源、S2 覆盖、segments 元数据、mentions、book-statements、enrichment、剥离卡片排版坐标后的规范属性视图 `entity-attributes.jsonl`、relations、metadata、数据字典、README、验证报告和查询示例。源文全文不随包发布；当前包仍含带 OCR 引句的断言，须先完成权利判断。
 
 现有包为内部审阅草案，未确定作者、许可、DOI/正式引用及第三方权利；不能称为公开可复用版本或数据集论文验收完成。机械 FK 和加载示例通过只证明包结构和读取路径可用；语义精度/召回、关系质量、处理速度对照及外部权利审查尚无实测结论。
 

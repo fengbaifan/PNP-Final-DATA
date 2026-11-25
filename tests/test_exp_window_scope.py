@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import json
+
+from experiments.expkit.eval import window_scope
+from experiments.runners import common
+
+
+def _make_windows(tmp_path):
+    wdir = tmp_path / "windows"
+    wdir.mkdir()
+    (wdir / "windows-ch7.csv").write_text(
+        "segment_id,chapter,source_file,line_start,line_end,text\n"
+        'chp-7:s1,7,07.md,1,2,"Guercino painted Saint Petronilla for Pope Gregory XV in Rome."\n',
+        encoding="utf-8",
+    )
+    return wdir
+
+
+def test_window_scope_segment_provenance_s_series(tmp_path):
+    wdir = _make_windows(tmp_path)
+    run_dir = tmp_path / "S-Full" / "r1"
+    common.write_run_dir(
+        run_dir,
+        entities=[
+            {"entity_id": "e1", "name": "Guercino", "type": "person"},
+            {"entity_id": "e2", "name": "Saint Petronilla", "type": "work"},
+            {"entity_id": "e3", "name": "Tiepolo", "type": "person"},  # 窗口外第 30 段实体
+        ],
+        relations=[
+            {"relation_id": "r1", "subject_id": "e2", "object_id": "e1",
+             "predicate": "created_by", "direction": "->", "origin": "book"},
+            {"relation_id": "r2", "subject_id": "e3", "object_id": "e1",
+             "predicate": "influenced_by", "direction": "->", "origin": "book"},
+        ],
+        qualifiers=[],
+        evidence=[],
+        cost_rows=[],
+        entity_meta=[
+            {"entity_id": "e1", "name_en": "Guercino", "name_zh": "圭尔奇诺",
+             "aliases": "", "source_units": "chp-7:s1;chp-7:s30", "description": ""},
+            {"entity_id": "e2", "name_en": "Saint Petronilla", "name_zh": "",
+             "aliases": "", "source_units": "chp-7:s1", "description": ""},
+            {"entity_id": "e3", "name_en": "Tiepolo", "name_zh": "",
+             "aliases": "", "source_units": "chp-7:s30", "description": ""},
+        ],
+        relation_meta=[
+            {"relation_id": "r1", "undirected": "false", "source_units": "chp-7:s1", "description": ""},
+            {"relation_id": "r2", "undirected": "false", "source_units": "chp-7:s30", "description": ""},
+        ],
+    )
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    assert set(proj["entities"]) == {"e1", "e2"}
+    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
+
+
+def test_window_scope_straddling_and_outside_chunks(tmp_path):
+    wdir = _make_windows(tmp_path)
+    run_dir = tmp_path / "B2" / "r1"
+    common.write_run_dir(
+        run_dir,
+        entities=[
+            {"entity_id": "e1", "name": "Guercino", "type": ""},
+            {"entity_id": "e2", "name": "Pope Gregory XV", "type": ""},
+            {"entity_id": "e3", "name": "Rosalba Carriera", "type": ""},
+        ],
+        relations=[
+            {"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+             "predicate": "worked for", "direction": "->", "origin": "framework"},
+            {"relation_id": "r2", "subject_id": "e1", "object_id": "e3",
+             "predicate": "later compared with", "direction": "->", "origin": "framework"},
+        ],
+        qualifiers=[],
+        evidence=[],
+        cost_rows=[],
+        entity_meta=[
+            {"entity_id": "e1", "name_en": "Guercino", "name_zh": "", "aliases": "", "source_units": "tu1", "description": ""},
+            {"entity_id": "e2", "name_en": "Pope Gregory XV", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
+            {"entity_id": "e3", "name_en": "Rosalba Carriera", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
+        ],
+        relation_meta=[
+            {"relation_id": "r1", "undirected": "true", "source_units": "tu2", "description": ""},
+            {"relation_id": "r2", "undirected": "true", "source_units": "tu2", "description": ""},
+        ],
+        source_units=[
+            {"unit_id": "tu1", "text": "Guercino painted Saint Petronilla"},
+            # tu2 前半段在窗口内（含 Pope Gregory XV），后半段跨出窗口（含 Rosalba Carriera）
+            {"unit_id": "tu2", "text": "for Pope Gregory XV in Rome. Much later in eighteenth-century Venice Rosalba Carriera painted pastels."},
+        ],
+    )
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    assert set(proj["entities"]) == {"e1", "e2"}  # e3 因不在窗口文本中被跨界块规则精准滤除
+    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
+    saved = json.loads((run_dir / "window_membership.json").read_text(encoding="utf-8"))
+    assert saved["entities_in_window"] == 2

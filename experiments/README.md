@@ -50,6 +50,7 @@ E4 稳定性不依赖任何答案（稳定≠正确），独立第四组。另�
 
 | 要什么 | 看哪 |
 |---|---|
+| 2026-11-24 Schema v3 + v12 单向规范词表 + 双轨公平评测增补规格 | `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md` |
 | 设计、两阶段架构、完整性红线、决策记录 | `docs/superpowers/specs/2026-10-30-kb-evaluation-design.md` |
 | 指标族与分母口径（真实运行前冻结） | `ANALYSIS-PLAN.md` |
 | 真实执行步骤（模型切换后启动） | `runners/RUNBOOK-0b.md` / `runners/RUNBOOK-0c.md` |
@@ -78,7 +79,13 @@ E4 稳定性不依赖任何答案（稳定≠正确），独立第四组。另�
 | exp-v1.0 | main 上钉住全书知识表快照的 git tag（实验输入冻结基线） |
 | LLM as a judge（LLM 裁判） | 用模型对产出做判定：审计行裁决草稿（fill_audit）与 E3 问答裁判（judge_a/b）两处用法；头条结论仍须人工裁决，或以校准题集报 judge–人一致率（门槛 0.85）作辅助 |
 
-**当前状态**（2026-11-21，随里程碑更新）：draft_b 执行通道改本机 claude -p
+**当前状态**（2026-11-22，随里程碑更新）：draft_b claude -p 通道实跑定版
+（thinking 保留 + 上限 128k + 超时 2400s + 树杀，依据见「用法」节草稿
+审定链注记及 spec §13）；**extract 全量 37/37 段完成**（¥35.62、37 次调用
+零重试、六类校验零非法、span 越界 62 处披露），draft_b 侧金标草稿就绪
+（1,405 mentions / 1,091 statements，canonical 落 data/drafting/drafts/
+draft_b/）；待 draft_a 侧与 diff。
+此前 2026-11-21：draft_b 执行通道改本机 claude -p
 （Claude Code 无头零工具，模型 glm-5.3；与 draft_a 单发 API 构成方法异构
 双草稿，依据与约束见「用法」节草稿审定链注记及 spec §13 决策记录）。
 此前 2026-11-20：四批装置全部就绪；**同日完成
@@ -98,7 +105,18 @@ embed/rerank 为本机 bge（免计费）。S 系沙箱执行机制就绪（`run
 ②**窗口标注 schema v2**——经三子智能体独立评审（方法论/红队/代码库实测）
 与三轮真实试点（密集段，累计 ≈¥2.4）定稿，详见「用法」节草稿审定链注记。）
 
-## 2026-11-20 窗口标注 schema v2（用户裁决，多轮讨论定稿）
+## 2026-11-24 架构升级：v12 单向规范关系词表 + 窗口标注 Schema v3 + 双轨公平评测
+
+详见权威增补规格 `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`：
+
+- **生产输出契约 v12（单向规范存储 + 双向视图投影）**：存储态受控谓词由 98 压缩为 **59 个单向规范谓词**（39 个展示反向名转入 `inverse_display_only`，仅在卡片与可读视图按需投影）；`located_at` 按端点类型确定性分流至 `active_at / located_in / housed_at`（作品→地点泛空间保底留 `located_at`）；`book-statements.jsonl` 显式拆分 `statement_kind ∈ {relational, attribute, generalization}`，`relations.csv` 增补认识论列 `polarity / modality / attribution`；导出包新增剥离 UI 列宽布局字段的 `entity-attributes.jsonl`。
+- **金标标注 Schema v3（原文引文优先 + 确定性字符偏移 + 并集审定 + 跨段聚类）**：LLM 仅输出精确原文子串 `surface / quote` 与同段第几次出现 `occurrence`，由 `expkit/synth/grounding.py` 100% 确定性反算 `[start_char, end_char]`（已将 `draft_b` 既有 37 段草稿零成本抢救接地 99.15% mentions / 94.41% statements）；`diff.py` 改为同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；运行后经 `expkit/synth/blind_pool.py` 做剥离系统标签的单盲池化补漏产 `gold/v1.1`。
+- **公平可复现评测流水线**：
+  1. **窗口子图确定性裁剪（`expkit/eval/window_scope.py`）**：保留两整章冻结运行不变，按块/段溯源旁路表（`entity_meta.csv / relation_meta.csv / source_units.jsonl`；B2/B3 已由 `.work/` parquet/json 零成本离线重投影）切出 37 段窗口子图再计精确率与 F1；
+  2. **可扩展三级漏斗对齐（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧，消除 200 实体上限瓶颈；
+  3. **双轨评分**：**Track A（结构化图质量，`scoring/rule_layer.py`）** 同报严格/免类型实体 F1、对称谓词与框架无向边友好的严格/宽松关系 F1 及范围/认识论限定分维准确率；**Track B（架构中立事实保留率，`scoring/fact_retention.py`）** 基于系统窗口 1-hop 子图评估原子事实保留率与否定/情态/归因认识论保真度。
+
+## 2026-11-20 窗口标注 schema v2（历史基线，已被上方 Schema v3 演进覆盖）
 
 - **两层标注**：mentions + 结构化 statements；**独立 relations 标注层取消**
   ——其全部信息或可由 statements+mentions 推导、或属审定产物，保留只会
@@ -176,7 +194,7 @@ python -m experiments.runners.b3_lightrag --chapter 7 --run-id r1 [--workdir <di
   python -m experiments.runners.prepare_srun   # 四条件各生成 r1-<今日>；重跑指定 <S-名> <新run_id>
   ```
 
-  随后由代理会话（模型与 models.json `b0_main`/`b1_main`（B0/B1 主对话模型）同族同款；cwd = 沙箱运行目录，
+  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `s_main`；2026-11-24 用户裁决；cwd = 沙箱运行目录，
   读取权限仅限该目录）按 `protocols/agent-runs.md` 执行——复验冻结输入 →
   按 .agents/skills 冻结版本完成第 7/15 章语义工作（消融差异见协议第 2 条）→
   产物写沙箱运行目录根（布局同 `experiments/data/runs/<S-名>/<run_id>/`，即
@@ -226,9 +244,7 @@ python -m experiments.scoring.judge_calibration \
 - E3 产物：`judgements.jsonl / disputes.csv / summary.json / judge-cost.jsonl`
   （裁判成本独立于作答成本，论文成本表分开报）。E1 证据支持率与 B2/B3 自由
   谓词映射经 `judge_layer.score_e1 / map_predicates`（Python 入口，0c 编排调用）。
-- 模型占位：judge_a/judge_b/answer_open/answer_closed 装置期一律 deepseek 占位，
-  `configs/models.json` 的 roles 为**唯一切换点**；终评模型矩阵（裁判目标含 GPT）
-  在 Phase 0b 冻结时确认后改 roles 表即可，代码无硬编码模型名。
+- 模型角色绑定（2026-11-24 终评切换）：`answer_open` / `answer_closed` 经本机 `claude -p`（`runtime/claude_cli.py`）执行 `glm-5.3`；双裁判异源定为 `judge_a` 经本机 `claude -p` 执行 `glm-5.4`、`judge_b` 经本机 Antigravity CLI（`agy -p`，`runtime/agy_cli.py`）执行 `gemini-4-hydrogen`；`configs/models.json` 的 `roles` 仍为**唯一切换点**，代码无硬编码模型名。
 - 真实 API 冒烟记录见 `runners/smoke-qa.md`（裁判/检索/作答/C5/C6/校准全链，
   总花费 ≈¥0.05）。
 
@@ -277,6 +293,17 @@ python -m experiments.expkit.gate.phase0 --phase 0b \
   零工具无头 agent，模型 glm-5.3，认证走本机 claude 用户配置；提示词
   单轮原样、重试反馈摊平转录，终验与输出契约与 draft_a 完全相同）；
   其计价 ¥/1M in/out=8/28（2026-11-21 补入 models.json，货币口径同全表 CNY）。
+  **2026-11-22 通道定版（用户裁决 thinking 保持开启——agent 方式需要；
+  不换模型、不回归单发 API）**：实测 glm-5.3 经此通道思考不可省
+  （MAX_THINKING_TOKENS=0 被代理层忽略；CLAUDE_CODE_EXTRA_BODY 直塞请求
+  体可关但不用），大段思考需求 6–12 万 tokens。配套三修复入 claude_cli.py
+  与 models.json draft_b 角色：cli_env 抬 CLAUDE_CODE_MAX_OUTPUT_TOKENS=
+  128000（官方对认不出的模型默认 32000、上限 128000，不抬必截断）、
+  cli_timeout_s=2400（思考保留下单段生成 10–25 分钟）、超时树杀
+  （Windows 垫片链 python→cmd.exe→claude.exe 下 subprocess.run 超时只杀
+  cmd.exe、claude.exe 残留持管道致排空永久悬挂，改 Popen + taskkill /T）。
+  thinking 开启下 extract 全量 37 段预算量级 ¥50–70（关思考对照 ~¥6，
+  已裁决接受）。
   动机：一致项免人工直进 v0 分母，方法异构降低两侧同错的相关风险。
   **extract 窗口抽取 = schema v2 两层**（2026-11-20 定稿，全貌与依据见上方
   「窗口标注 schema v2」节）：mentions + 结构化 statements（subj 必须特定

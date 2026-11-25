@@ -384,30 +384,108 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     return rows
 
 
+def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
+    """零 API 成本离线补投：从已完成的 graphrag workdir/output/*.parquet 提取
+    text_unit_ids 与描述信息，为既有 runs/B2/<run_id> 写入旁路溯源表
+    entity_meta.csv / relation_meta.csv（标 undirected=true）/ source_units.jsonl，
+    不动既有 entities.csv / relations.csv / cost.jsonl。"""
+    import csv as _csv
+    import pandas as pd
+
+    workdir = Path(workdir).resolve()
+    run_dir = Path(run_dir)
+    out = workdir / "output"
+    if not ((out / "entities.parquet").is_file() and (out / "relationships.parquet").is_file()):
+        return {"reprojected": False, "reason": "missing parquet"}
+
+    ent_df = pd.read_parquet(out / "entities.parquet")
+    rel_df = pd.read_parquet(out / "relationships.parquet")
+
+    def _to_id_list(val) -> list[str]:
+        if val is None:
+            return []
+        if hasattr(val, "tolist"):
+            val = val.tolist()
+        if isinstance(val, (list, tuple)):
+            return [str(x) for x in val if str(x).strip()]
+        return [str(val)] if str(val).strip() else []
+
+    def _clean_str(val) -> str:
+        if val is None or val != val:
+            return ""
+        return str(val).strip()
+
+    entity_meta = []
+    for _, row in ent_df.iterrows():
+        t_units = _to_id_list(row.get("text_unit_ids"))
+        entity_meta.append({
+            "entity_id": str(row["id"]),
+            "name_en": _clean_str(row.get("title")),
+            "name_zh": "",
+            "aliases": "",
+            "source_units": ";".join(t_units),
+            "description": _clean_str(row.get("description")),
+        })
+
+    relation_meta = []
+    for _, row in rel_df.iterrows():
+        t_units = _to_id_list(row.get("text_unit_ids"))
+        relation_meta.append({
+            "relation_id": str(row["id"]),
+            "undirected": "true",
+            "source_units": ";".join(t_units),
+            "description": _clean_str(row.get("description")),
+        })
+
+    source_units = []
+    if (out / "text_units.parquet").is_file():
+        tu_df = pd.read_parquet(out / "text_units.parquet")
+        for _, row in tu_df.iterrows():
+            source_units.append({
+                "unit_id": str(row["id"]),
+                "text": _clean_str(row.get("text")),
+            })
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(run_dir / "entity_meta.csv", "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"])
+        w.writeheader()
+        w.writerows(entity_meta)
+    with open(run_dir / "relation_meta.csv", "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=["relation_id", "undirected", "source_units", "description"])
+        w.writeheader()
+        w.writerows(relation_meta)
+    if source_units:
+        with open(run_dir / "source_units.jsonl", "w", encoding="utf-8") as fh:
+            for u in source_units:
+                fh.write(json.dumps(u, ensure_ascii=False) + "\n")
+    return {
+        "reprojected": True,
+        "entities": len(entity_meta),
+        "relations": len(relation_meta),
+        "source_units": len(source_units),
+    }
+
+
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
-    """框架索引 → adapt → 写 experiments/data/runs/B2/<run_id>；返回 run 目录。
-
-    B2 适配口径见模块 docstring（实体免类型、谓词 freeform、证据 N/A）；
-    qualifiers 恒空（框架无 qualifier 概念）。workdir 缺省
-    experiments/.work/b2/<run_id>（gitignored；索引含 LLM 缓存/向量库/parquet
-    大产物，不入库，runs 布局产物才入库）。真实 API 冒烟记录见 runners/smoke.md。
-    """
+    """框架索引 → adapt → 写 experiments/data/runs/B2/<run_id>；返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
     if workdir is None:
         workdir = _DEFAULT_WORK_ROOT / run_id
-    workdir = Path(workdir).resolve()      # 与 _build_index 的 --root 同一绝对路径
+    workdir = Path(workdir).resolve()
     with jsonio.Timer() as t:
         entities, edges, notes = _build_index(chapter_text, workdir, models_cfg)
     ents, rels = adapt(entities, edges)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
                               seconds=t.seconds)
     if notes:
-        # 容忍披露并入首条 cost 行（有 metrics 行或兜底行 alike）；禁止静默。
         cost_rows[0]["note"] += f"; tolerated: {notes}"
-    return common.write_run_dir(Path(out_root) / "B2" / run_id, ents, rels,
-                                [], [], cost_rows)
+    out_run_dir = common.write_run_dir(Path(out_root) / "B2" / run_id, ents, rels,
+                                       [], [], cost_rows)
+    reproject_workdir(workdir, out_run_dir)
+    return out_run_dir
 
 
 def main() -> None:

@@ -392,16 +392,118 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     return rows
 
 
+def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
+    """零 API 成本离线补投：从已完成的 LightRAG workdir 提取 kv_store_text_chunks.json、
+    kv_store_entity_chunks.json、kv_store_relation_chunks.json 与 graphml 描述，
+    为既有 runs/B3/<run_id> 补写旁路溯源表 entity_meta.csv / relation_meta.csv（标 undirected=true）
+    / source_units.jsonl，不动既有 entities.csv / relations.csv / cost.jsonl。"""
+    import csv as _csv
+    import xml.etree.ElementTree as ET
+
+    workdir = Path(workdir).resolve()
+    run_dir = Path(run_dir)
+    tc_path = workdir / "kv_store_text_chunks.json"
+    if not tc_path.is_file() or not (run_dir / "entities.csv").is_file():
+        return {"reprojected": False, "reason": "missing kv_store_text_chunks or entities.csv"}
+
+    text_chunks = json.loads(tc_path.read_text(encoding="utf-8"))
+    ent_chunks = (
+        json.loads((workdir / "kv_store_entity_chunks.json").read_text(encoding="utf-8"))
+        if (workdir / "kv_store_entity_chunks.json").is_file() else {}
+    )
+    rel_chunks = (
+        json.loads((workdir / "kv_store_relation_chunks.json").read_text(encoding="utf-8"))
+        if (workdir / "kv_store_relation_chunks.json").is_file() else {}
+    )
+
+    # 从 graphml 提取实体与关系的完整 description（供 Track B 原子事实保留率评测）
+    ent_desc: dict[str, str] = {}
+    rel_desc: dict[tuple[str, str], str] = {}
+    gml_path = workdir / "graph_chunk_entity_relation.graphml"
+    if gml_path.is_file():
+        tree = ET.parse(gml_path)
+        root = tree.getroot()
+        ns = {"g": "http://graphml.graphdrawing.org/xmlns"}
+        key_names = {
+            k.attrib["id"]: k.attrib.get("attr.name", "")
+            for k in root.findall("g:key", ns)
+        }
+        for node in root.findall(".//g:node", ns):
+            nid = node.attrib.get("id", "")
+            for d in node.findall("g:data", ns):
+                if key_names.get(d.attrib.get("key", "")) == "description" and d.text:
+                    ent_desc[nid] = d.text.strip()
+        for edge in root.findall(".//g:edge", ns):
+            s, t = edge.attrib.get("source", ""), edge.attrib.get("target", "")
+            for d in edge.findall("g:data", ns):
+                if key_names.get(d.attrib.get("key", "")) == "description" and d.text:
+                    rel_desc[(s, t)] = d.text.strip()
+                    rel_desc[(t, s)] = d.text.strip()
+
+    with open(run_dir / "entities.csv", encoding="utf-8-sig", newline="") as fh:
+        ents = list(_csv.DictReader(fh))
+    with open(run_dir / "relations.csv", encoding="utf-8-sig", newline="") as fh:
+        rels = list(_csv.DictReader(fh))
+
+    entity_meta = []
+    for e in ents:
+        eid = e["entity_id"]
+        cids = (ent_chunks.get(eid) or {}).get("chunk_ids") or []
+        entity_meta.append({
+            "entity_id": eid,
+            "name_en": e.get("name", ""),
+            "name_zh": "",
+            "aliases": "",
+            "source_units": ";".join(str(x) for x in cids),
+            "description": ent_desc.get(eid, ""),
+        })
+
+    relation_meta = []
+    for r in rels:
+        rid = r["relation_id"]
+        s, o = r["subject_id"], r["object_id"]
+        rec = rel_chunks.get(f"{s}<SEP>{o}") or rel_chunks.get(f"{o}<SEP>{s}") or {}
+        cids = rec.get("chunk_ids") or []
+        relation_meta.append({
+            "relation_id": rid,
+            "undirected": "true",
+            "source_units": ";".join(str(x) for x in cids),
+            "description": rel_desc.get((s, o), r.get("predicate", "")),
+        })
+
+    source_units = [
+        {
+            "unit_id": cid,
+            "order": info.get("chunk_order_index", 0),
+            "text": str(info.get("content", "")),
+        }
+        for cid, info in sorted(
+            text_chunks.items(), key=lambda kv: int(kv[1].get("chunk_order_index", 0))
+        )
+    ]
+
+    with open(run_dir / "entity_meta.csv", "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"])
+        w.writeheader()
+        w.writerows(entity_meta)
+    with open(run_dir / "relation_meta.csv", "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=["relation_id", "undirected", "source_units", "description"])
+        w.writeheader()
+        w.writerows(relation_meta)
+    with open(run_dir / "source_units.jsonl", "w", encoding="utf-8") as fh:
+        for u in source_units:
+            fh.write(json.dumps(u, ensure_ascii=False) + "\n")
+    return {
+        "reprojected": True,
+        "entities": len(entity_meta),
+        "relations": len(relation_meta),
+        "source_units": len(source_units),
+    }
+
+
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
-    """框架索引 → adapt → 写 experiments/data/runs/B3/<run_id>；返回 run 目录。
-
-    B3 适配口径见模块 docstring（entity_type 透传、谓词 freeform、证据
-    N/A）；qualifiers 恒空（框架无 qualifier 概念）。workdir 缺省
-    experiments/.work/b3/<run_id>（gitignored；索引含 LLM 缓存/向量库/
-    graphml 大产物，不入库，runs 布局产物才入库）。真实 API 冒烟在
-    runners/smoke.md。
-    """
+    """框架索引 → adapt → 写 experiments/data/runs/B3/<run_id>；返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
     if workdir is None:
@@ -412,8 +514,10 @@ def run(chapter_text: str, out_root: Path, run_id: str,
     ents, rels = adapt(entities, edges)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
                               seconds=t.seconds)
-    return common.write_run_dir(Path(out_root) / "B3" / run_id, ents, rels,
-                                [], [], cost_rows)
+    out_run_dir = common.write_run_dir(Path(out_root) / "B3" / run_id, ents, rels,
+                                       [], [], cost_rows)
+    reproject_workdir(workdir, out_run_dir)
+    return out_run_dir
 
 
 def main() -> None:

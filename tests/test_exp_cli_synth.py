@@ -46,7 +46,7 @@ class FakeClient:
 def _windows_fixture(tmp_path):
     tables = tmp_path / "tables"; tables.mkdir()
     md = tmp_path / "ch.md"
-    md.write_text("l1\nl2\n", encoding="utf-8")
+    md.write_text("X did.\nl2\n", encoding="utf-8")
     (tables / "segments.jsonl").write_text(json.dumps(
         {"segment_id": "chp-7:a:l1-2", "source_file": str(md),
          "line_start": 1, "line_end": 2}) + "\n", encoding="utf-8")

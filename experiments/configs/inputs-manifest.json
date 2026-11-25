@@ -1,10 +1,10 @@
 {
-  "frozen_at": "2026-10-30T00:00:00+00:00",
+  "frozen_at": "2026-11-24T06:11:07+00:00",
   "files": [
     {
       "path": "04-knowledge/tables/relations.csv",
-      "bytes": 1209901,
-      "sha256": "5cfda985b85bec22f3950b42a8c798552b14737378c8d94cd6b3ce3c72f486bc"
+      "bytes": 1254621,
+      "sha256": "656f7e582a5d92f8c1f65c4804de8dde377b1d41db4f9265682861f663d9990c"
     },
     {
       "path": "04-knowledge/tables/alignment.csv",
@@ -18,8 +18,8 @@
     },
     {
       "path": "04-knowledge/tables/book-statements.jsonl",
-      "bytes": 20749862,
-      "sha256": "3db71376a40a77ae4074dcd90b43515b14ab351e6b7d4b2b8255d03f9f7becf6"
+      "bytes": 21251288,
+      "sha256": "043f472f491d7cbb41022723329db4d3fb8b44ba63ed49ce7aa29d07f1dff189"
     },
     {
       "path": "04-knowledge/tables/entity-candidates.csv",
@@ -63,8 +63,8 @@
     },
     {
       "path": "01-domain/relation-domain-range.yml",
-      "bytes": 9286,
-      "sha256": "f320eb2db9d3dbbd8c2df2999d93352d9f36df316a75bbf54e03b1c97379f6b9"
+      "bytes": 22660,
+      "sha256": "81b06011082199e1ed98929a35c5a4dacbef99f3a3763677ec1b70ee4abe00c8"
     },
     {
       "path": "02-sources/02-Markdown/07_CHP-7.md",

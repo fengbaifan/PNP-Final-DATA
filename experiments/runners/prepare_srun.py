@@ -198,7 +198,7 @@ def agents_md(cond: str, run_id: str) -> str:
 
 按 PROTOCOL.md 执行 {cond} 运行（{ABLATION_DEF[cond]}）：
 
-- 最终投影（运行目录根）：`entities.csv`、`relations.csv`、`qualifiers.csv`（非空才写）、
+- 最终投影（运行目录根）：`entities.csv`（`name` 列统一填英文规范名 `name_en`）、`entity_meta.csv`、`mentions.csv`、`relations.csv`（使用 v12 单向规范谓词）、`qualifiers.csv`（非空才写）、
   {EVIDENCE_CLAUSE[cond]}、`cost.jsonl`、`_meta.json`（含 ablation_delta、direction_decisions、会话要点）。
 - 流水线中间状态（切分、提及、断言等）与过程记录放 `work/`。
 - cost.jsonl 每阶段一行；tokens 按上下文用量如实估算，note 标 `estimated`；
@@ -237,9 +237,20 @@ def make_diff(cond: str, box: Path) -> None:
 
 # ---------------- 组装 ----------------
 
-def extract_base() -> None:
+def extract_base(from_worktree: bool = False) -> None:
     if BASE.exists():
         shutil.rmtree(BASE)
+    if from_worktree:
+        BASE.mkdir(parents=True)
+        for rel in WHITELIST:
+            src = REPO / rel
+            dst = BASE / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if src.is_dir():
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+        return
     r = subprocess.run(["git", "-C", str(REPO), "archive", PIN, "--", *WHITELIST],
                        capture_output=True)
     if r.returncode != 0:
