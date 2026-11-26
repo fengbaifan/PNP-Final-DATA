@@ -24,7 +24,7 @@
 |---|---|---|
 | `Ours-Full` | 无差异：完整执行 S0–S7（限于两章原书 + 受控外部对齐/补足并落盘外部快照） | 完整方法的水平（主视图评书内抽取，扩展视图验有界补足） |
 | `Ours-NoAlign` | 跳过 S3 身份对齐（不做跨名语义消歧与外部身份核对）；实体只按名称精确匹配（casefold 后去重），其余照常 | 对齐阶段的贡献 |
-| `Ours-NoEvidence` | S2/S6 不要求书内证据跨度绑定（`evidence.csv` 缺省），其余照常 | 证据绑定的贡献与代价 |
+| `Ours-NoEvidence` | 免掉行级证据：不要求 formal 关系绑定行号证据、不要求断言带证据跨度（`evidence.csv` 缺省）；**段落锚点照常保留**——每条书内实体与关系仍须注明出自哪一段（`source_units.jsonl` 与 `entity_meta.csv`、`relation_meta.csv` 的 `source_units` 照常必供），其余照常 | 证据绑定的贡献与代价 |
 | `Ours-NoContext` | 保留九类词表，但去掉“按语境辨认边界”的规则，按名称字面分类 | 语境规则的贡献 |
 
 “按语境辨认边界”指 `01-domain/taxonomy-registry.md` 中的语境规则，例如：“威尼斯”指城市时是 `place`、“威尼斯共和国”作统治主体时是 `institution`；建筑空间（`place`）与其内部绘画雕塑（`work`）分开；家族（`family`）与单个人物（`person`）、家户组织（`institution`）的边界。`Ours-NoContext` 消融即不做这些语境判断。
@@ -65,6 +65,6 @@ python -m experiments.runners.prepare_ours Ours-NoAlign r2-20261201      # 指�
 | `relations.csv` | 必备 | 列 `relation_id,subject_id,object_id,predicate,direction,origin`：只收 S6 裁决 `formal` 的关系（谓词须属 v12 单向规范谓词表）；`origin` 严格区分 `book` 与 `external`；`direction` 对对称谓词记 `<->`、其余规范谓词记 `->` |
 | `relation_meta.csv` | `Ours-*` 必供 | 列 `relation_id,undirected,source_units,description,origin,prov_ids`：`undirected` 填 `false`；**`origin=book` 的关系 `source_units` 必填支持该边的原书 `segment_id` 分号列表**（评分层按该段原文是否落在窗口内决定这条关系是否计入，与分块基线同一逻辑）；`origin=external` 的关系 `source_units` 留空、`prov_ids` 必填对应 `external_provenance.jsonl` 的 `prov_id` |
 | `qualifiers.csv` | 非空才写 | 取 S6 `formal` 关系的认识论限定（非默认项：`polarity=negated`、`modality≠stated`、`attribution` 非空）与范围限定（`time/role/scope` 非空），逐键一行 |
-| `evidence.csv` | 除 `Ours-NoEvidence` 外必供 | **仅收录 `origin=book` 正式关系**的原书定位 `item_id,source_file,source_span`（`source_file` 为 `02-sources/02-Markdown/...` 相对路径，`source_span` 为 `L<start>-L<end>` 行号区间）；外部关系证据统一归入 `external_provenance.jsonl` |
+| `evidence.csv` | 除 `Ours-NoEvidence` 外必供 | **仅收录 `origin=book` 正式关系**的原书定位 `item_id,source_file,source_span`（`source_file` 为 `02-sources/02-Markdown/...` 相对路径，`source_span` 为 `L<start>-L<end>` 行号区间）；外部关系证据统一归入 `external_provenance.jsonl`。`Ours-NoEvidence` 只免掉本文件，不免掉段落锚点 |
 | `external_provenance.jsonl` | 含 `external` 项时必供 | 每行一条外部采纳快照 JSON：`{"prov_id","target_id","source_name","url_or_id","accessed_date","excerpt_quote","sha256"}` |
 | `cost.jsonl` | 必备 | 见规程第 4 条 |

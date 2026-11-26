@@ -13,7 +13,8 @@ errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工�
   relation_meta 的 prov_ids 非空时强制校验引用到的 prov_id 存在。
 - strict_ours=True（专供 Ours-* 沙箱运行验收）：额外强制 entity_meta.csv、
   relation_meta.csv、mentions.csv、source_units.jsonl 齐备；origin!='external' 的
-  书内关系在 relation_meta.csv 中必须提供非空 source_units；一切 origin=='external'
+  书内关系在 relation_meta.csv 中、书内实体在 entity_meta.csv 中都必须有行并提供
+  非空 source_units（段落锚点；评分层对缺锚点的 Ours-* 产物直接拒评，门禁须先拦下）；一切 origin=='external'
   的实体与关系必须 100% 绑定 external_provenance.jsonl 快照记录。source_units.jsonl
   登记每个段的 unit_id 与逐字原文 text，entity_meta / relation_meta 的 source_units
   与 mentions 的 segment_id 必须引用其中的段：评分层按段原文判定窗口归属、不按段 ID
@@ -281,6 +282,15 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                             f"{tbl_name} 行 {row.get(id_col)}: {col} 引用了 "
                             f"source_units.jsonl 中不存在的段 {missing}"
                         )
+        # 段落锚点是评分层判定窗口归属的依据：书内实体与书内关系一样必须登记，
+        # 与 window_scope 的拒评规则同口径（“无证据”消融只免行级证据，不免段落锚点）
+        if ent_rows is not None:
+            for eid in sorted(entity_ids - ext_eids):
+                em = em_by_id.get(eid)
+                if em is None:
+                    errors.append(f"entity_meta.csv: 书内实体 {eid} 没有行，缺段级溯源 source_units")
+                elif not _split_ids(em.get("source_units")):
+                    errors.append(f"entity_meta.csv: 书内实体 {eid} 缺少段级溯源 source_units")
         if rel_rows and rm_rows is not None:
             for r in rel_rows:
                 rid = r.get("relation_id")

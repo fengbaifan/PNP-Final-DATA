@@ -235,6 +235,48 @@ def filter_book_run(run_dir: Path | str, *, include_external: bool = False) -> d
     }
 
 
+def _ours_provenance_problems(entities: dict, relations: list[dict], ent_meta: dict, rel_meta: dict,
+                               ext_eids: set[str], ext_rids: set[str]) -> list[str]:
+    """Ours-* 产物里缺段落锚点的书内对象清单（协议规定每个书内实体与关系都登记出自哪一段）。"""
+    problems: list[str] = []
+    for eid in entities:
+        if eid in ext_eids:
+            continue
+        meta = ent_meta.get(eid)
+        if meta is None:
+            problems.append(f"实体 {eid} 在 entity_meta.csv 没有行")
+        elif not _split_semi(meta.get("source_units")):
+            problems.append(f"实体 {eid} 的 source_units 为空")
+    for r in relations:
+        rid = r["relation_id"]
+        if rid in ext_rids:
+            continue
+        meta = rel_meta.get(rid)
+        if meta is None:
+            problems.append(f"关系 {rid} 在 relation_meta.csv 没有行")
+        elif not _split_semi(meta.get("source_units")):
+            problems.append(f"关系 {rid} 的 source_units 为空")
+    return problems
+
+
+def _refuse_ours_without_provenance(run_dir: Path, entities: dict, relations: list[dict], ent_meta: dict,
+                                    rel_meta: dict, ext_eids: set[str], ext_rids: set[str]) -> None:
+    """Ours-* 缺段落锚点即拒评。
+
+    窗口归属按段原文判定，缺锚点的书内对象只能被整体丢弃，评分会静默偏低——“无证据”消融
+    尤其容易被读成“段落也不用标”而把关系全部丢光，得出假的消融结论。与其静默算成 0，
+    不如在这里报错并指向验收门禁。
+    """
+    problems = _ours_provenance_problems(entities, relations, ent_meta, rel_meta, ext_eids, ext_rids)
+    if problems:
+        raise ValueError(
+            f"{run_dir}: Ours-* 产物有 {len(problems)} 处书内对象缺段级溯源"
+            f"（示例：{'；'.join(problems[:5])}）。窗口归属按段原文判定，这些对象会被整体丢弃、"
+            "评分静默偏低，故拒绝评分；请先执行 "
+            "python -m experiments.expkit.gate.runpack <run_dir> --strict-ours 并补齐产物"
+        )
+
+
 def project_run_to_window(
     run_dir: Path | str,
     windows_dir: Path | str,
@@ -243,7 +285,12 @@ def project_run_to_window(
     *,
     include_external: bool = False,
 ) -> dict:
-    """将单个 run_dir 投影到 37 段金标窗口，默认剔除 origin=='external' 并单列扩展统计。"""
+    """将单个 run_dir 投影到 37 段金标窗口，默认剔除 origin=='external' 并单列扩展统计。
+
+    Ours-* 运行目录名以 "Ours-" 开头：书内实体或关系缺段落锚点时直接 raise ValueError（见
+    _refuse_ours_without_provenance）；四基线不受此约束。被丢弃的书内关系按原因计数写入
+    membership（relations_dropped_*）。
+    """
     run_dir = Path(run_dir)
     ctx = load_window_context(windows_dir, chapters=chapters)
     win_segs = ctx["segment_ids"]
@@ -261,6 +308,10 @@ def project_run_to_window(
         if is_external(r.get("origin")) or is_external(rel_meta.get(r["relation_id"], {}).get("origin"))
     }
     cand_eids = set(entities) if include_external else (set(entities) - ext_eids)
+
+    if run_dir.parent.name.startswith("Ours-"):
+        _refuse_ours_without_provenance(
+            run_dir, entities, relations, ent_meta, rel_meta, ext_eids, ext_rids)
 
     unit_status: dict[str, str] = {}
     for u in source_units:
@@ -310,12 +361,14 @@ def project_run_to_window(
                 kept_eids.add(eid)
 
     kept_relations: list[dict] = []
+    dropped = {"endpoint_outside": 0, "outside_window": 0, "no_provenance": 0}
     for r in relations:
         rid = r["relation_id"]
         if not include_external and rid in ext_rids:
             continue
         s_id, o_id = r["subject_id"], r["object_id"]
         if s_id not in kept_eids or o_id not in kept_eids:
+            dropped["endpoint_outside"] += 1
             continue
         if has_provenance and rel_meta:
             rm = rel_meta.get(rid)
@@ -323,6 +376,8 @@ def project_run_to_window(
                 uids = _split_semi(rm.get("source_units", ""))
                 if uids and any(u in win_segs or unit_status.get(u) in ("in", "straddle") for u in uids):
                     kept_relations.append(r)
+                else:
+                    dropped["outside_window" if uids else "no_provenance"] += 1
                 continue
         kept_relations.append(r)
 
@@ -339,6 +394,10 @@ def project_run_to_window(
         "relations_total": len(relations),
         "relations_book_total": len(relations) - len(ext_rids),
         "relations_in_window": len(kept_relations),
+        # 丢弃报数：两端实体至少一个不在窗口 / 支持段在窗口外 / 登记了关系级溯源却没有段级溯源
+        "relations_dropped_endpoint_outside": dropped["endpoint_outside"],
+        "relations_dropped_outside_window": dropped["outside_window"],
+        "relations_dropped_no_provenance": dropped["no_provenance"],
         "units_summary": {
             "in": sum(1 for v in unit_status.values() if v == "in"),
             "straddle": sum(1 for v in unit_status.values() if v == "straddle"),

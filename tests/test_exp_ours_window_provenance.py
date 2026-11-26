@@ -13,10 +13,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from experiments.expkit.eval import window_scope
 from experiments.expkit.freeze import inputs
 from experiments.expkit.gate import runpack
 from experiments.runners import common, prepare_ours
+from experiments.scoring import rule_layer
 
 WINDOW_ID = "chp-7:07_CHP-7_sec_i:l205-213"          # 金标侧：分节文件里切出来的段
 WINDOW_TEXT = "Guercino painted Saint Petronilla for Pope Gregory XV in Rome."
@@ -39,8 +42,16 @@ def _make_windows(tmp_path: Path) -> Path:
     return wdir
 
 
-def _ours_rows(*, dangling_refs: bool = False) -> dict:
-    """一份合规的 Ours-Full 产物；dangling_refs=True 时刻意让三处溯源指向段表里没有的段。"""
+def _ours_rows(*, dangling_refs: bool = False, blank_relation: str | None = None,
+               blank_entity: str | None = None, drop_relation_meta: str | None = None) -> dict:
+    """一份合规的 Ours-Full 产物。
+
+    dangling_refs=True：三处溯源指向段表里没有的段。
+    blank_relation / blank_entity：把某条书内关系 / 某个书内实体的段级溯源抹空（模拟代理漏填）。
+    drop_relation_meta：让某条书内关系在 relation_meta.csv 里没有行。
+    r3 两端实体都在窗口内，但支持它的段在窗口外：会被窗口投影丢弃。
+    """
+    rel_units = {"r1": IN_ID, "r2": OUT_ID, "r3": OUT_ID}
     return dict(
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person", "origin": "book"},
                   {"entity_id": "e2", "name": "Pope Gregory XV", "type": "person", "origin": "book"},
@@ -49,26 +60,34 @@ def _ours_rows(*, dangling_refs: bool = False) -> dict:
                     "predicate": "created_by", "direction": "->", "origin": "book"},
                    {"relation_id": "r2", "subject_id": "e3", "object_id": "e1",
                     "predicate": "influenced_by", "direction": "->", "origin": "book"},
+                   {"relation_id": "r3", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "patronized_by", "direction": "->", "origin": "book"},
                    {"relation_id": "r-ext", "subject_id": "e1", "object_id": "e2",
                     "predicate": "friend_of", "direction": "<->", "origin": "external"}],
         qualifiers=[],
         evidence=[{"item_id": "r1", "source_file": "02-sources/02-Markdown/07_CHP-7.md",
                    "source_span": "L404-L410"},
                   {"item_id": "r2", "source_file": "02-sources/02-Markdown/07_CHP-7.md",
+                   "source_span": "L430-L431"},
+                  {"item_id": "r3", "source_file": "02-sources/02-Markdown/07_CHP-7.md",
                    "source_span": "L430-L431"}],
         cost_rows=COST,
         entity_meta=[
             {"entity_id": "e1", "name_en": "Guercino", "aliases": "", "origin": "book",
              "source_units": f"{IN_ID};chp-7:07_CHP-7:l99-l99" if dangling_refs else IN_ID},
             {"entity_id": "e2", "name_en": "Pope Gregory XV", "aliases": "", "origin": "book",
-             "source_units": IN_ID},
+             "source_units": "" if blank_entity == "e2" else IN_ID},
             {"entity_id": "e3", "name_en": "Tiepolo", "aliases": "", "origin": "book",
-             "source_units": OUT_ID},
+             "source_units": "" if blank_entity == "e3" else OUT_ID},
         ],
         relation_meta=[
-            {"relation_id": "r1", "undirected": "false", "origin": "book", "source_units": IN_ID},
+            {"relation_id": "r1", "undirected": "false", "origin": "book",
+             "source_units": "" if blank_relation == "r1" else rel_units["r1"]},
             {"relation_id": "r2", "undirected": "false", "origin": "book",
-             "source_units": "chp-7:07_CHP-7:l77-l77" if dangling_refs else OUT_ID},
+             "source_units": "chp-7:07_CHP-7:l77-l77" if dangling_refs else (
+                 "" if blank_relation == "r2" else rel_units["r2"])},
+            {"relation_id": "r3", "undirected": "false", "origin": "book",
+             "source_units": "" if blank_relation == "r3" else rel_units["r3"]},
             {"relation_id": "r-ext", "undirected": "false", "origin": "external",
              "source_units": "", "prov_ids": "prov-1"},
         ],
@@ -87,8 +106,12 @@ def _ours_rows(*, dangling_refs: bool = False) -> dict:
     )
 
 
-def _write_ours(run_dir: Path, *, with_units: bool = True, dangling_refs: bool = False) -> Path:
-    rows = _ours_rows(dangling_refs=dangling_refs)
+def _write_ours(run_dir: Path, *, with_units: bool = True, dangling_refs: bool = False,
+                blank_relation: str | None = None, blank_entity: str | None = None,
+                drop_relation_meta: str | None = None) -> Path:
+    rows = _ours_rows(dangling_refs=dangling_refs, blank_relation=blank_relation, blank_entity=blank_entity)
+    if drop_relation_meta:
+        rows["relation_meta"] = [r for r in rows["relation_meta"] if r["relation_id"] != drop_relation_meta]
     units = [{"unit_id": IN_ID, "text": WINDOW_TEXT}, {"unit_id": OUT_ID, "text": OUT_TEXT}]
     common.write_run_dir(run_dir, source_units=units if with_units else None, **rows)
     return run_dir
@@ -127,6 +150,98 @@ def test_ours_segments_are_windowed_by_text_when_ids_differ_from_gold(tmp_path: 
     assert set(proj["entities"]) == {"e1", "e2"}
     assert [r["relation_id"] for r in proj["relations"]] == ["r1"]   # 窗口外书内边与外部边都不计
     assert proj["membership"]["units_summary"] == {"in": 1, "straddle": 0, "out": 1}
+
+
+# ---------------- “无证据”消融的边界：段落锚点照常，只免行级证据 ----------------
+
+def test_noevidence_ablation_waives_only_line_level_evidence_everywhere():
+    """消融定义、沙箱入口、ABLATION.md、协议四处口径一致，代理不会读成“段落也不用标”。"""
+    texts = {
+        "消融定义": prepare_ours.ABLATION_DEF["Ours-NoEvidence"],
+        "沙箱入口": prepare_ours.agents_md("Ours-NoEvidence", "r1-x"),
+        "ABLATION.md": prepare_ours.ablation_md("Ours-NoEvidence"),
+        "协议": prepare_ours.PROTO_SRC.read_text(encoding="utf-8"),
+    }
+    for where, text in texts.items():
+        assert "段落锚点" in text, where
+        assert "行级证据" in text, where
+
+
+def test_noevidence_trim_tells_the_agent_to_keep_segment_anchors(tmp_path: Path):
+    box = tmp_path / "box"
+    (box / ".agents" / "skills" / "ingest").mkdir(parents=True)
+    (box / ".agents" / "skills" / "relate").mkdir(parents=True)
+    (box / ".agents" / "pipeline.md").write_text(
+        "| S6 关系 | `relations.csv` | 逐候选裁决，绑定证据 | 主客体类型过域值域矩阵；每条`formal`至少1条证据 |\n",
+        encoding="utf-8")
+    (box / ".agents" / "skills" / "ingest" / "SKILL.md").write_text("# ingest\n", encoding="utf-8")
+    (box / ".agents" / "skills" / "relate" / "SKILL.md").write_text("# relate\n", encoding="utf-8")
+
+    trimmed = prepare_ours.apply_trim("Ours-NoEvidence", box)
+
+    for rel in (".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md", ".agents/pipeline.md"):
+        text = (box / rel).read_text(encoding="utf-8")
+        assert "段落锚点" in text and "行级证据" in text, rel
+    assert any("段落锚点" in t for t in trimmed)
+
+
+# ---------------- Ours-* 缺段级溯源：拒评并报数，不静默算成 0 ----------------
+
+def test_window_projection_refuses_ours_relations_without_segment_provenance(tmp_path: Path):
+    """书内关系没有段级溯源时窗口投影只能把它丢掉；这种产物必须拒评，否则“无证据”消融会得到假的下拉。"""
+    wdir = _make_windows(tmp_path)
+    for i, kwargs in enumerate(({"blank_relation": "r1"}, {"drop_relation_meta": "r1"})):
+        run_dir = _write_ours(tmp_path / "Ours-NoEvidence" / f"r{i}", **kwargs)
+        with pytest.raises(ValueError, match="段级溯源"):
+            window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+
+
+def test_window_projection_refuses_ours_book_entities_without_segment_provenance(tmp_path: Path):
+    wdir = _make_windows(tmp_path)
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1", blank_entity="e2")
+    with pytest.raises(ValueError, match="段级溯源"):
+        window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+
+
+def test_strict_gate_catches_the_same_missing_provenance_as_the_scorer(tmp_path: Path):
+    """门禁与评分层口径一致：评分层拒评的缺锚点产物，门禁就必须先拦下，不能出现“门禁零错误、评分却报错”。"""
+    errors = runpack.validate(_write_ours(tmp_path / "Ours-Full" / "r1-a", blank_entity="e2"),
+                              strict_ours=True)["errors"]
+    assert any("e2" in e and "source_units" in e for e in errors)
+
+    no_meta = _write_ours(tmp_path / "Ours-Full" / "r1-b", drop_relation_meta="r1")
+    assert any("r1" in e and "source_units" in e for e in runpack.validate(no_meta, strict_ours=True)["errors"])
+
+
+def test_provenance_rule_holds_only_ours_runs(tmp_path: Path):
+    """分块框架没有关系级溯源表，投影照旧，不受 Ours-* 的拒评规则影响。"""
+    wdir = _make_windows(tmp_path)
+    run_dir = tmp_path / "GraphRAG" / "r1"
+    rows = _ours_rows()
+    common.write_run_dir(run_dir, rows["entities"], rows["relations"], qualifiers=[], evidence=[], cost_rows=[],
+                         entity_meta=rows["entity_meta"],
+                         source_units=[{"unit_id": IN_ID, "text": WINDOW_TEXT}, {"unit_id": OUT_ID, "text": OUT_TEXT}])
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    assert set(proj["entities"]) == {"e1", "e2"}
+
+
+def test_window_projection_reports_book_relations_dropped_by_provenance(tmp_path: Path):
+    wdir = _make_windows(tmp_path)
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
+
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
+    # r3：两端实体都在窗口内，但支持它的段在窗口外——丢弃可以，但必须报数
+    assert proj["membership"]["relations_dropped_outside_window"] == 1
+    assert proj["membership"]["relations_dropped_no_provenance"] == 0
+
+    gold = {"entities": {"g1": {"gold_id": "g1", "type": "person"}, "g2": {"gold_id": "g2", "type": "person"},
+                         "g3": {"gold_id": "g3", "type": "person"}},
+            "relations": [], "matched_runs": None, "span_resolver": None,
+            "matches": [{"system": "Ours-Full", "run_id": "r1", "gold_id": f"g{i}", "sys_id": f"e{i}", "confirmed": "true"}
+                        for i in (1, 2, 3)]}
+    scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)
+    assert scored["window_scope"]["relations_dropped_outside_window"] == 1
 
 
 # ---------------- rule_layer 的证据路径基准 ----------------

@@ -55,14 +55,16 @@ CONDITIONS = ["Ours-Full", "Ours-NoAlign", "Ours-NoEvidence", "Ours-NoContext"]
 ABLATION_DEF = {
     "Ours-Full": "无差异：完整执行 S0–S7（限于第 7/15 章）。",
     "Ours-NoAlign": "跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常。",
-    "Ours-NoEvidence": "S2 不要求证据跨度绑定（evidence.csv 允许缺省），其余照常。",
+    "Ours-NoEvidence": ("免掉行级证据：不要求 formal 关系绑定 evidence.csv 的行号证据、不要求断言带证据跨度；"
+                        "段落锚点照常保留——每条书内实体与关系仍须注明出自哪一段（source_units.jsonl 以及 "
+                        "entity_meta.csv、relation_meta.csv 的 source_units 照常必供），其余照常。"),
     "Ours-NoContext": "保留九类词表，但去掉“按语境辨认边界”的规则，按名称字面分类。",
 }
 
 EVIDENCE_CLAUSE = {
     "Ours-Full": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
     "Ours-NoAlign": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
-    "Ours-NoEvidence": "evidence.csv 不产出（本消融允许缺省）",
+    "Ours-NoEvidence": "evidence.csv 不产出（本消融免掉行级证据；段落锚点照常，source_units.jsonl、entity_meta.csv 与 relation_meta.csv 的 source_units 仍必供）",
     "Ours-NoContext": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
 }
 
@@ -111,7 +113,7 @@ PIPELINE_S3_NEW = ("| S3 身份对齐（Ours-NoAlign 消融） | `alignment.csv`
                    "每候选有 same/new 决定；same 仅当 casefold 名称一致；不做外部核对 |")
 
 PIPELINE_S6_OLD = "主客体类型过域值域矩阵；每条`formal`至少1条证据"
-PIPELINE_S6_NEW = "主客体类型过域值域矩阵（Ours-NoEvidence 消融：formal 不要求绑定证据）"
+PIPELINE_S6_NEW = "主客体类型过域值域矩阵（Ours-NoEvidence 消融：formal 不要求绑定行级证据；段落锚点照常保留）"
 
 INGEST_TYPE_OLD = ("类型边界以 `01-domain/taxonomy-registry.md` 为准，按原文指称的对象判断，"
                    "不能按名字或文件后缀机械归类。")
@@ -151,7 +153,7 @@ def apply_trim(cond: str, box: Path) -> list[str]:
             p = box / rel
             p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + override_section(cond),
                          encoding="utf-8")
-            trimmed.append(f"{rel}（追加消融覆盖节：断言与 formal 关系均不绑定证据跨度）")
+            trimmed.append(f"{rel}（追加消融覆盖节：免掉行级证据跨度，段落锚点照常保留）")
         pipe = box / ".agents/pipeline.md"
         pipe.write_text(replace_once(pipe.read_text(encoding="utf-8"),
                                      PIPELINE_S6_OLD, PIPELINE_S6_NEW, "pipeline S6 行"),

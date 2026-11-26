@@ -145,7 +145,9 @@ def score_run(
             k: membership[k]
             for k in ("mode", "book_only", "entities_total", "entities_book_total",
                       "entities_in_window", "relations_total", "relations_book_total",
-                      "relations_in_window", "units_summary")
+                      "relations_in_window", "units_summary",
+                      "relations_dropped_endpoint_outside", "relations_dropped_outside_window",
+                      "relations_dropped_no_provenance")
         }
     if (
         ext_exp["external_entities_total"] > 0

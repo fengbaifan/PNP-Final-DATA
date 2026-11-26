@@ -86,7 +86,7 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 | Stage2-Gold / Stage2-Eval | 第二阶段前后两步：人工审定冻结 `data/gold/adjudicated` / 重跑评分层并经单盲池化产 `data/gold/pooled` 出论文数字 |
 | synth-draft / adjudicated / pooled | 答案键三态：双模型一致项合成草稿（**非金标**，空跑专用） / 事前人工审定金标 / 赛后单盲池化补漏金标 |
 | Oneshot / Twostage / GraphRAG / LightRAG | E1 四个抽取基线：朴素全章单发 / 分块两阶段受控词表 / 官方 GraphRAG CLI 索引 / LightRAG 库索引 |
-| Ours-Full / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext | E1 本项目流水线四个条件：完整 S0–S7 / 跳过 S3 身份对齐 / 不绑证据跨度 / 移除语境分类边界规则 |
+| Ours-Full / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext | E1 本项目流水线四个条件：完整 S0–S7 / 跳过 S3 身份对齐 / 免掉行级证据（段落锚点照常保留） / 移除语境分类边界规则 |
 | ClosedBook / BookRAG / KB / BookPlusKB / GraphRAG / LightRAG | E3 问答六个检索条件：闭卷 / 原书向量+重排 / 知识库事实向量+重排 / 书+KB 合并 / GraphRAG 局部图检索 / LightRAG 混合图检索 |
 | entities / statements / relations / decisions / fields | E2 审计五层样本层名：实体（提及）、断言、关系、对齐决定、字段 |
 | draft_a / draft_b | 合成草稿两侧异构角色（`draft_a` 走单发 API，`draft_b` 走本机 `claude -p` 零工具无头〔模型 `glm-5.3`〕） |
