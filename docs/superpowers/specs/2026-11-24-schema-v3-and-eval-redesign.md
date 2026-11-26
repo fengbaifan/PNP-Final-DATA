@@ -65,7 +65,7 @@
 主库表完成确定性升级并通过 `scripts/audit_tables.py` 与 `scripts/build_cards.py --check` 后：
 1. 运行 `experiments.expkit.freeze.cli_freeze` 刷新 `experiments/configs/inputs-manifest.json` 哈希；
 2. 修正 `experiments/configs/qa-templates.json` 中原本失配的 4 个谓词键（`located_in`、`housed_at`、`trained_by`、`created_by`、`authored_by` 等全部对齐 v12 规范谓词），并在 Phase 0b 尚未真实跑 QA 作答前，按同一 `seed=7` 重新生成对齐 v12 的 `experiments/data/gold/qa/qa.jsonl`（120 题）；
-3. 对 `experiments/data/audit/relations.csv`（300 条抽样）与 `statements.csv`（300 条抽样），按原冻结 ID 集合同步更新被翻转的谓词/端点与新增限定列（保住 `seed=20261030` 已抽出的样本行身份不变；对称谓词在 v12 下显式标 `symmetric=true`，彻底免除无意义的伪方向人工裁决）。
+3. 对 `experiments/data/audit/relations.csv`（300 条抽样）与 `statements.csv`（300 条抽样），按原冻结 ID 集合同步更新被翻转的谓词/端点与新增限定列（保住 `seed=20261030` 已抽出的样本行身份不变；对称谓词在 v12 下显式标 `symmetric=true`，彻底免除无意义的伪方向人工裁决；2026-11-26 起不再沿用这种原地同步，审计表按 v12 表整表重抽，见 `experiments/log.md` 同日条目）。
 
 ---
 

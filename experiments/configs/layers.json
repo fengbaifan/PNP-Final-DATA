@@ -1,5 +1,5 @@
 {
-  "comment": "E2 审计抽样表层规格（expkit.audit.sheets.build_sheets 读此表）：每层定义从 04-knowledge/tables 哪张知识表抽样、行键、过滤、分层列、抽样数与裁决列。层名 2026-11-19 由 G-ENT…G-FLD 改为全词，seed 与行数不变。产物在 experiments/data/audit/。",
+  "comment": "E2 审计抽样表层规格（expkit.audit.sheets.build_sheets 读此表）：每层定义从 04-knowledge/tables 哪张知识表抽样、行键、过滤、分层列、抽样数与裁决列。层名 2026-11-19 由 G-ENT…G-FLD 改为全词，seed 与行数不变。各层 adjudication_fields 须与 configs/preannotate.json 的字段集一致（2026-11-26 实体层的遗留字段 gold_entity 改为 merge_target，审计表随之重抽）。产物在 experiments/data/audit/。",
   "seed": 20261030,
   "layers": {
     "entities": {
@@ -12,7 +12,7 @@
       ],
       "n": 200,
       "adjudication_fields": [
-        "gold_entity",
+        "merge_target",
         "type_ok",
         "corrected_type",
         "boundary_verdict",

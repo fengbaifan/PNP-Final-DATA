@@ -7,6 +7,8 @@
    消除 `decisions`（固定配额 conflict=8）与 `fields`（固定配额 book=150, external=100）非等概抽样偏差；
 3. `relations` 与 `fields` 层的 `origin=book` vs `origin=external` 分口径独立准确率，以及
    `fields.origin_correct` 跨源零污染率（直接验证论文贡献三：外部补足不污染书内口径）。
+4. 防线：审计表里有行所属的层在 `_meta.json` 的 `strata_population` 中没有计数时直接报错——审计表与
+   母体计数必须同源；知识表变化后应重新生成审计表，而不是修补计数。
 """
 from __future__ import annotations
 
@@ -49,6 +51,17 @@ def _metric_stat(
             continue
         sk = _strata_key(r, strata_cols) if strata_cols else "_"
         scored.append((sk, float(val)))
+
+    if strata_cols and strata_pop:
+        # 审计表与母体计数必须同源：样本里有层在 strata_population 中没有计数（典型原因是知识表已变而
+        # _meta.json 未随表重新生成），加权估计会把这些行悄悄剔除后照常出数，所以不论是否已裁定一律报错。
+        row_keys = [_strata_key(r, strata_cols) for r in rows]
+        orphan = sorted({k for k in row_keys if strata_pop.get(k, 0) <= 0})
+        if orphan:
+            raise ValueError(
+                f"审计表有 {sum(1 for k in row_keys if strata_pop.get(k, 0) <= 0)} 行所属的层在 _meta.json 的 "
+                f"strata_population 里没有计数：{orphan[:8]}。审计表与母体计数不同源，分层加权估计不可用；"
+                "请按当前知识表重新生成审计表（expkit.audit.sheets.build_sheets，同 seed），不要手工修补计数。")
 
     n = len(scored)
     if n == 0:

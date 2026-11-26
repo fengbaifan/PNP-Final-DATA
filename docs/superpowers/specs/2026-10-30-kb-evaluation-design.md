@@ -74,7 +74,7 @@ experiments/ 复现包：冻结配置 + 金标清单 + 原始输出 + 评分输�
 | E1 窗口 `entities` + `mentions` | 逐字引文确定性字符偏移接地提及 + 跨段/跨章全局实体共指簇（`gold_id`）+ 九类类型 | 第 7 章 20 段 + 第 15 章 17 段穷尽 | `01-domain/taxonomy-registry.md` 边界规则；裁决者按 37 段原文顺序审阅双通道并集，**不读被评系统输出** |
 | E1 窗口 `statements` | 原子历史主张（`statement_kind` ∈ `{relational, attribute}`；宏观通论 `generalization` 排除）+ 双层受控限定（范围 `time/role/scope` + 认识论 `polarity/modality/attribution`）+ 确定性字符偏移证据引文 | 37 段窗口穷尽 | 原书文本；服务断言质量与 Track B 原子事实保留率评测 |
 | E1 窗口 `relations` | **派生答案键（Schema v3）**：由审定后 `statements` 中 `relational` 项按全局 `gold_id` 簇与 v12 单向规范谓词确定性聚合派生；Phase 1b 后经 ~120–150 条**单盲池化补盲**升级为 `gold/v1.1` | 37 段窗口派生 + 单盲池化补盲 | v12 单向规范谓词表；消除 23% 表面名膨胀、正反向分裂与预标注共同漏标 |
-| E2 审计五层（`audit/`） | `entities`(200) / `statements`(300) / `relations`(300, S6 formal) / `decisions`(200, S3) / `fields`(250, S5) | 合计 1,250 行（seed=20261030 样本身份保留，字段同步 v12） | 对照原书扫描页或外部来源独立审计全书库准确率（Wilson 95% CI） |
+| E2 审计五层（`audit/`） | `entities`(200) / `statements`(300) / `relations`(300, S6 formal) / `decisions`(200, S3) / `fields`(250, S5) | 合计 1,250 行（seed=20261030；2026-11-26 按 v12 表整表重抽：四层样本行不变，关系层换样） | 对照原书扫描页或外部来源独立审计全书库准确率（Wilson 95% CI） |
 | E3 `QA` | 120 问（单跳 50 / 多跳 35 / 限定敏感 15 / 书内无据 20，对齐 v12 规范谓词模板），附参考答案与证据跨度 | 120 题 | 审定后 KB + 原书 |
 
 ### 4.2 三阶段金标构建与池化补盲流程
@@ -131,7 +131,7 @@ B2/B3 的指标适配（它们无阶段流程、无证据绑定、名称级去�
 
 ### 6.1 分层抽样审计（每层 Wilson 95% CI，专职评估全书建成库）
 
-五张审计表从主库 v12 升级后的 `04-knowledge/tables/` 冻结快照抽取（保留 seed=20261030 既有样本行身份并同步 v12 字段；与 E1 窗口金标职责独立，不再混充 E1 分母）：
+五张审计表从主库 v12 升级后的 `04-knowledge/tables/` 冻结快照抽取（seed=20261030；知识表变化后删表重抽，不在旧行上同步字段，2026-11-26 已按 v12 表重抽一次；与 E1 窗口金标职责独立，不再混充 E1 分母）：
 
 | 审计抽样层（`experiments/data/audit/`） | 规模 | 测什么 |
 |---|---|---|
