@@ -1,2 +1,0 @@
-{"system": "B3", "run_id": "r1-20261121", "stage": "index-llm", "tokens_in": 340014, "tokens_out": 729254, "calls": 81, "usd": 6.51406, "seconds": 978.555, "note": "token-tracker-usage-json"}
-{"system": "B3", "run_id": "r1-20261121", "stage": "index-embed", "tokens_in": 152637, "tokens_out": 0, "calls": 262, "usd": 0.0, "seconds": 0.0, "note": "token-tracker-usage-json"}

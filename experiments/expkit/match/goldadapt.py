@@ -1,5 +1,7 @@
-"""审计抽样表行 → 评分答案键格式适配（喂 scoring 的 gold/adjudicated 或 Stage1-Dryrun 空跑的
-草稿适配版）：列改名 + 方向合成（接线备注②）。
+"""E2 建成知识库五层审计抽样表行 → 结构化评估表格式转换辅助（专用于 E2 审计五层
+`experiments/data/audit/{entities,statements,relations,decisions,fields}.csv`；
+注意：自 2026-11-24 C8 裁决起，E1 窗口答案键与空跑草稿 `adapted-synth-draft/`
+统一由 `expkit.synth.cli_synth build-gold` 调 `deriver.derive_gold_v3` 生成，不走本模块）。
 
 方向合成依据 configs/predicates.json 的 domain/range（predicates.decide_direction）；
 ambiguous/unknown/unconstrained 不静默定向，原样输出交匹配协议裁决。

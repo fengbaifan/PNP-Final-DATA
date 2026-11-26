@@ -238,3 +238,41 @@ def test_diff_only_windows_skips_audit(tmp_path):
                     "--chapters", "7", "--out", str(out), "--only", "windows"])
     assert (out / "windows-ch7" / "disputes-windows-mentions.csv").exists()
     assert not (out / "merged-entities.csv").exists()   # 审计层未比
+
+
+def test_cmd_build_gold_synth_draft_and_gold_dir_guard(tmp_path):
+    synth = tmp_path / "synth" / "windows-ch7"
+    synth.mkdir(parents=True)
+    (synth / "merged-windows-mentions.csv").write_text(
+        "segment_id,mention_text,mention_type,entity_group,start_char,end_char,span,disagree_fields\n"
+        "s1,Guercino,person,E1,0,8,L1-L1,\n"
+        "s1,Rome,place,E2,12,16,L1-L1,\n",
+        encoding="utf-8",
+    )
+    (synth / "merged-windows-statements.csv").write_text(
+        "segment_id,statement_kind,text,subj,obj,pred,pred_free,polarity,modality,attribution,time,role,scope,qualifiers,start_char,end_char,span,disagree_fields\n"
+        "s1,relational,Guercino in Rome,E1,E2,active_at,,affirmed,stated,,,,,{},0,16,L1-L1,\n",
+        encoding="utf-8",
+    )
+    # 护栏：synth-draft 严禁写入含 gold 的目录
+    with pytest.raises(SystemExit, match="严禁写入 gold"):
+        cli_synth.main([
+            "build-gold",
+            "--synth", str(tmp_path / "synth"),
+            "--chapters", "7",
+            "--mode", "synth-draft",
+            "--out", str(tmp_path / "data" / "gold" / "adjudicated"),
+        ])
+
+    out = tmp_path / "drafting" / "adapted-synth-draft"
+    cli_synth.main([
+        "build-gold",
+        "--synth", str(tmp_path / "synth"),
+        "--chapters", "7",
+        "--mode", "synth-draft",
+        "--out", str(out),
+    ])
+    for fname in ("entities.csv", "mentions.csv", "statements.csv", "relations.csv", "derive-meta.json"):
+        assert (out / fname).exists()
+    meta = json.loads((out / "derive-meta.json").read_text(encoding="utf-8"))
+    assert meta["mode"] == "synth-draft" and meta["entities"] == 2 and meta["relations"] == 1

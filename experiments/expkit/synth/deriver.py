@@ -35,7 +35,7 @@ GOLD_RELATION_COLUMNS = [
     "qualifiers", "segment_ids",
 ]
 
-_GROUP_OR_GOLD_RE = re.compile(r"^(?:E\d+|G\d+|[A-Za-z0-9_-]+:G\d+)$")
+_GROUP_OR_GOLD_RE = re.compile(r"^(?:(?:B_)?E\d+|G\d+|[A-Za-z0-9_-]+:G\d+)$")
 
 
 def derive_relations(in_dir, out_csv) -> dict:
@@ -112,12 +112,31 @@ def derive_gold_v3(
     window_dirs: list[Path | str],
     out_gold_dir: Path | str,
     cluster_csvs: list[Path | str] | None = None,
+    *,
+    mode: str = "auto",
 ) -> dict:
-    """将一章或多章审定后的窗口目录聚合派生为 Schema v3 金标目录（entities/mentions/statements/relations）。"""
+    """将一章或多章窗口目录聚合派生为 Schema v3 四张标准答案表（entities/mentions/statements/relations）。
+
+    mode 取值：
+    - 'synth-draft'（Stage1-Dryrun 空跑草稿适配）：强制只读各章 `merged-windows-{mentions,statements}.csv`
+      一致项（排除 disagree_fields 非空行），不混入并集分歧项；若未显式指定 cluster_csvs，则直接在一致提及集上
+      逐章独立预聚类，杜绝并集表面名污染。
+    - 'adjudicated'（Stage2-Gold 正式审定金标）：强制读取人工审定后的 `review-windows-{mentions,statements}.csv`
+      与 `cluster-draft.csv`（绝不被同目录 merged-windows-* 截胡）；若存在 `human_action` 未填（非 keep/drop）
+      的待审行，立即报错阻断。
+    - 'auto'（单目录测试兼容默认）：按 mentions.csv → merged-windows-* → review-windows-* 顺序回退读取。
+    """
+    if mode not in ("auto", "synth-draft", "adjudicated"):
+        raise ValueError(f"未知 mode={mode!r}，须为 'synth-draft' / 'adjudicated' / 'auto'")
     out_dir = Path(out_gold_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     pred_json = CONFIGS / "predicates.json"
     sym_preds = symmetric_predicates(pred_json) if pred_json.exists() else set()
+
+    if mode == "adjudicated" and cluster_csvs is None:
+        default_clusters = [Path(wd) / "cluster-draft.csv" for wd in window_dirs if (Path(wd) / "cluster-draft.csv").exists()]
+        if default_clusters:
+            cluster_csvs = default_clusters
 
     # 读取可选跨段聚类表建立 (segment_id, local_group) -> gold_id 映射
     local_to_gold: dict[tuple[str, str], str] = {}
@@ -147,40 +166,88 @@ def derive_gold_v3(
 
     all_mentions: list[dict] = []
     all_statements: list[dict] = []
+    mentions_by_wdir: list[tuple[Path, list[dict]]] = []
     for wd in window_dirs:
         wd = Path(wd)
-        m_file = next(
-            (wd / fn for fn in ("mentions.csv", "merged-windows-mentions.csv", "review-windows-mentions.csv")
-             if (wd / fn).exists()),
-            wd / "mentions.csv",
-        )
-        s_file = next(
-            (wd / fn for fn in ("statements.csv", "merged-windows-statements.csv", "review-windows-statements.csv")
-             if (wd / fn).exists()),
-            wd / "statements.csv",
-        )
+        if mode == "synth-draft":
+            m_file = wd / "merged-windows-mentions.csv"
+            s_file = wd / "merged-windows-statements.csv"
+            if not m_file.exists() or not s_file.exists():
+                raise FileNotFoundError(
+                    f"synth-draft 模式要求存在一致项文件：{m_file} 与 {s_file}"
+                )
+        elif mode == "adjudicated":
+            m_file = wd / "review-windows-mentions.csv"
+            s_file = wd / "review-windows-statements.csv"
+            if not m_file.exists() or not s_file.exists():
+                raise FileNotFoundError(
+                    f"adjudicated 模式要求存在人工审定表：{m_file} 与 {s_file}"
+                )
+        else:
+            m_file = next(
+                (wd / fn for fn in ("mentions.csv", "merged-windows-mentions.csv", "review-windows-mentions.csv")
+                 if (wd / fn).exists()),
+                wd / "mentions.csv",
+            )
+            s_file = next(
+                (wd / fn for fn in ("statements.csv", "merged-windows-statements.csv", "review-windows-statements.csv")
+                 if (wd / fn).exists()),
+                wd / "statements.csv",
+            )
+
+        wd_mentions: list[dict] = []
         with open(m_file, encoding="utf-8-sig", newline="") as fh:
-            for m in csv.DictReader(fh):
-                if m.get("human_action") == "drop":
+            for row_i, m in enumerate(csv.DictReader(fh), start=2):
+                if mode == "synth-draft" and str(m.get("disagree_fields") or "").strip():
+                    continue
+                if mode == "adjudicated" and "human_action" in m:
+                    act = str(m.get("human_action") or "").strip().lower()
+                    if act not in ("keep", "drop"):
+                        raise ValueError(
+                            f"审定表存在未裁决行（human_action={act!r}）：{m_file} 第 {row_i} 行 "
+                            f"segment={m.get('segment_id')!r}，请填 keep 或 drop"
+                        )
+                    if act == "drop":
+                        continue
+                elif m.get("human_action") == "drop":
                     continue
                 all_mentions.append(m)
+                wd_mentions.append(m)
+        mentions_by_wdir.append((wd, wd_mentions))
+
         with open(s_file, encoding="utf-8-sig", newline="") as fh:
-            for s in csv.DictReader(fh):
-                if s.get("human_action") == "drop":
+            for row_i, s in enumerate(csv.DictReader(fh), start=2):
+                if mode == "synth-draft" and str(s.get("disagree_fields") or "").strip():
+                    continue
+                if mode == "adjudicated" and "human_action" in s:
+                    act = str(s.get("human_action") or "").strip().lower()
+                    if act not in ("keep", "drop"):
+                        raise ValueError(
+                            f"审定表存在未裁决行（human_action={act!r}）：{s_file} 第 {row_i} 行 "
+                            f"segment={s.get('segment_id')!r}，请填 keep 或 drop"
+                        )
+                    if act == "drop":
+                        continue
+                elif s.get("human_action") == "drop":
                     continue
                 all_statements.append(s)
 
-    # 若未提供外部 cluster_csv 且 mention 尚无 gold_id，则调用 diff._build_cluster_draft 自动成簇
+    # 若未提供外部 cluster_csv 且 mention 尚无 gold_id，则按章（或多目录加章前缀）在留存提及集上自动成簇
     if not local_to_gold and any(not m.get("gold_id") for m in all_mentions):
         from experiments.expkit.synth.diff import _build_cluster_draft
-        auto_clusters = _build_cluster_draft(all_mentions)
-        for r in auto_clusters:
-            gid = r["gold_id"]
-            cluster_meta[gid] = {"canonical_name": r["canonical_name"], "type": r["type"]}
-            for ref in r["local_group_refs"].split(";"):
-                if ":" in ref:
-                    seg_part, grp_part = ref.rsplit(":", 1)
-                    local_to_gold[(seg_part.strip(), grp_part.strip())] = gid
+        multi_wd = len(mentions_by_wdir) > 1
+        for wd, wd_m in mentions_by_wdir:
+            if not wd_m:
+                continue
+            prefix = f"{wd.name}:" if multi_wd else ""
+            auto_clusters = _build_cluster_draft(wd_m)
+            for r in auto_clusters:
+                gid = f"{prefix}{r['gold_id']}"
+                cluster_meta[gid] = {"canonical_name": r["canonical_name"], "type": r["type"]}
+                for ref in r["local_group_refs"].split(";"):
+                    if ":" in ref:
+                        seg_part, grp_part = ref.rsplit(":", 1)
+                        local_to_gold[(seg_part.strip(), grp_part.strip())] = gid
 
     # 构建全局实体簇表与规范化 mentions
     ent_surfaces: dict[str, list[str]] = defaultdict(list)
@@ -216,9 +283,13 @@ def derive_gold_v3(
         meta = cluster_meta.get(gid, {})
         surfaces = ent_surfaces[gid]
         clean_names = [s[:-2] if s.endswith(("'s", "\u2019s")) else s for s in surfaces]
-        canon = meta.get("canonical_name") or (
-            max(clean_names, key=lambda x: (len(x.split()), len(x))) if clean_names else gid
-        )
+        meta_canon = str(meta.get("canonical_name") or "").strip()
+        clean_norm_set = {c.casefold() for c in clean_names} | {s.casefold() for s in surfaces}
+        # 仅当聚类表中的 canonical_name 确实属于留存提及表面集时采用，防止被 drop 或并集外表面名污染
+        if meta_canon and meta_canon.casefold() in clean_norm_set:
+            canon = meta_canon
+        else:
+            canon = max(clean_names, key=lambda x: (len(x.split()), len(x))) if clean_names else gid
         etype = meta.get("type") or ent_types.get(gid, "other")
         gold_entities.append({
             "gold_id": gid,
@@ -346,6 +417,7 @@ def derive_gold_v3(
 
     meta_out = {
         "schema_version": "v3",
+        "mode": mode,
         "entities": len(gold_entities),
         "mentions": len(gold_mentions),
         "statements": len(gold_statements),

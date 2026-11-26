@@ -141,6 +141,39 @@ def cmd_derive(args) -> None:
           "链接损耗披露）；unmapped 行 pred 留空、pred_free 保留，Stage2-Gold 优先处理")
 
 
+def cmd_build_gold(args) -> None:
+    """将窗口 diff 产物构建为 Schema v3 四表目录（空跑 adapted-synth-draft 或正式审定 gold/adjudicated）。"""
+    out_path = Path(args.out)
+    resolved_parts = [p.lower() for p in out_path.resolve().parts]
+    if args.mode == "synth-draft" and "gold" in resolved_parts:
+        raise SystemExit(
+            f"红线阻断：--mode synth-draft 合成草稿严禁写入 gold/ 目录（收到 --out {args.out}）；"
+            f"请输出到 experiments/data/drafting/adapted-synth-draft"
+        )
+    synth_root = Path(args.synth)
+    ch_list = _chapters(args.chapters)
+    win_dirs = [synth_root / f"windows-ch{ch}" for ch in ch_list]
+    for wd in win_dirs:
+        if not wd.is_dir():
+            raise SystemExit(f"窗口比对目录不存在：{wd}")
+    clusters = (
+        [Path(x.strip()) for x in args.clusters.split(",") if x.strip()]
+        if args.clusters
+        else None
+    )
+    meta = deriver.derive_gold_v3(
+        win_dirs,
+        out_path,
+        cluster_csvs=clusters,
+        mode=args.mode,
+    )
+    print(
+        f"OK build-gold ({args.mode}) -> {out_path}："
+        f"entities={meta['entities']} mentions={meta['mentions']} "
+        f"statements={meta['statements']} relations={meta['relations']}"
+    )
+
+
 def cmd_calibration(args) -> None:
     out = calibration_set.build_calibration_set(args.merged, args.qa, args.out)
     meta = json.loads((Path(out).parent / "calibration-meta.json")
@@ -206,11 +239,28 @@ def main(argv=None) -> None:
                         "抽取（金标推进先行，审计侧后补后重跑全量）；audit=只比五层")
     p.set_defaults(fn=cmd_diff)
 
-    p = sub.add_parser("derive", help="从窗口 statements 派生关系视图（离线，schema v2）")
+    p = sub.add_parser("derive", help="从单章窗口 statements 派生段级关系视图（离线，损耗检查）")
     p.add_argument("--dir", required=True,
                    help="窗口抽取目录（含 mentions.csv 与 statements.csv）")
     p.add_argument("--out", required=True, help="派生关系 CSV 输出路径")
     p.set_defaults(fn=cmd_derive)
+
+    p = sub.add_parser(
+        "build-gold",
+        help="构建 Schema v3 四表答案键目录（synth-draft 空跑草稿适配 / adjudicated 正式审定金标）",
+    )
+    p.add_argument("--synth", required=True, help="diff 输出根目录（如 experiments/data/drafting/synth）")
+    p.add_argument("--chapters", default="7,15", help="章号逗号分隔（默认 7,15）")
+    p.add_argument(
+        "--mode",
+        required=True,
+        choices=("synth-draft", "adjudicated"),
+        help="synth-draft=仅取双模型一致项生成空跑草稿适配版（禁止写 gold/）；"
+             "adjudicated=读取人工审定后的 review-windows-* 与 cluster-draft.csv 生成正式金标",
+    )
+    p.add_argument("--out", required=True, help="输出目录（如 experiments/data/drafting/adapted-synth-draft）")
+    p.add_argument("--clusters", default=None, help="可选：逗号分隔的跨段聚类表路径覆盖")
+    p.set_defaults(fn=cmd_build_gold)
 
     p = sub.add_parser("calibration", help="生成裁判校准题集（离线）")
     p.add_argument("--merged", required=True, help="diff 结果目录（含 merged-*.csv）")

@@ -332,17 +332,21 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
         review_mentions = []
         base_m_cols = list((a_m or b_m)[0].keys())
 
-        # 建立同段组号桥接：若 b 的 E_k 与 a 的 E_j 配对，供 statements 对齐辅助参考
+        # 建立同段组号桥接：若 b 的 E_k 与 a 的 E_j 配对，供 statements 对齐及并集组号消歧使用
         b_to_a_group_text: dict[tuple[str, str], str] = {}
+        b_to_a_group_id: dict[tuple[str, str], str] = {}
 
         for seg in segs_m:
             pairs, oa_list, ob_list = _pair_segment_mentions(a_by_seg[seg], b_by_seg[seg])
             seg_items: list[tuple[int, dict]] = []
             for ra, rb in pairs:
                 m_agreed += 1
+                ag = str(ra.get("entity_group", ""))
                 bg = str(rb.get("entity_group", ""))
                 if bg and (seg, bg) not in b_to_a_group_text:
                     b_to_a_group_text[(seg, bg)] = _possessive_clean(ra.get("mention_text", ""))
+                if bg and ag and (seg, bg) not in b_to_a_group_id:
+                    b_to_a_group_id[(seg, bg)] = ag
                 t_same = (ra.get("mention_type", "") == rb.get("mention_type", ""))
                 status = "agreed" if t_same else "type_mismatch"
                 merged_item = {
@@ -364,10 +368,16 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
             for rb in ob_list:
                 m_disputes.append({**rb, "side": "b"})
                 pos = int(rb["start_char"]) if str(rb.get("start_char", "")).isdigit() else 10**9
+                bg = str(rb.get("entity_group", "")).strip()
+                # 防止 b 侧独立的 E1..En 与同段 a 侧的 E1..En 在并集表与预聚类中撞号混淆
+                remapped_bg = b_to_a_group_id.get((seg, bg), f"B_{bg}" if bg else "")
                 seg_items.append((pos, {
-                    **rb, "consensus_status": "only_b",
+                    **rb,
+                    "entity_group": remapped_bg,
+                    "consensus_status": "only_b",
                     "b_mention_text": rb.get("mention_text", ""),
-                    "b_mention_type": rb.get("mention_type", ""), "human_action": "",
+                    "b_mention_type": rb.get("mention_type", ""),
+                    "human_action": "",
                 }))
             seg_items.sort(key=lambda x: x[0])
             review_mentions.extend(it for _, it in seg_items)
@@ -441,7 +451,14 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
         for ib, rb in enumerate(b_s):
             if ib not in used_b_s:
                 s_disputes.append({**rb, "side": "b"})
-                review_statements.append({**rb, "consensus_status": "only_b", "human_action": ""})
+                seg_b = str(rb.get("segment_id", ""))
+                rev_rb = dict(rb)
+                if "mentions" in res and (a_m or b_m):
+                    for ep_col in ("subj", "obj"):
+                        val = str(rev_rb.get(ep_col, "")).strip()
+                        if re.fullmatch(r"E\d+", val):
+                            rev_rb[ep_col] = b_to_a_group_id.get((seg_b, val), f"B_{val}")
+                review_statements.append({**rev_rb, "consensus_status": "only_b", "human_action": ""})
 
         only_a_s = sum(1 for x in s_disputes if x["side"] == "a")
         only_b_s = sum(1 for x in s_disputes if x["side"] == "b")

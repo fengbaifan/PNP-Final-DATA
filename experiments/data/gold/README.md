@@ -8,5 +8,5 @@
 | 目录 | 内容 | 谁生成 | 何时 |
 |---|---|---|---|
 | `qa/` | QA 题集 `qa.jsonl`（120 题，`seed=7` 一次生成禁止重生成；每题附参考答案=答案键）+ `qa.meta.json` | `expkit.qa.qa_gen` | `Stage1-Run` |
-| `adjudicated/` | 事前人工审定后的正式金标（不看系统输出） | 人工裁决 | `Stage2-Gold` |
+| `adjudicated/` | 事前人工审定后的正式金标（不看系统输出；审完 `review-windows-*` 与 `cluster-draft.csv` 后派生） | 人工裁决 + `cli_synth build-gold --mode adjudicated` | `Stage2-Gold` |
 | `pooled/` | 赛后剥离系统标签单盲池化补漏后的正式金标（论文主表口径，并报相对 `adjudicated` 的差值） | 单盲人工裁决 + `blind_pool.apply_blind_pool` | `Stage2-Eval` |

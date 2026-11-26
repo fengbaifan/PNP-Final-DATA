@@ -82,3 +82,40 @@ def test_diff_windows_statements_group_aligned_and_symmetric(tmp_path):
     res = sd.diff_windows(tmp_path / "a", tmp_path / "b", out_dir=tmp_path)
     g = res["statements"]
     assert g["agreed"] == 3 and g["only_a"] == 0 and g["only_b"] == 0
+
+
+def test_diff_windows_isolates_only_b_group_ids_from_side_a(tmp_path):
+    """回归验证：同段内 b 侧独有提及的 E1 不得与 a 侧独有提及的 E1 在并集表与预聚类中撞号合并。"""
+    da, db = tmp_path / "a", tmp_path / "b"
+    da.mkdir(); db.mkdir()
+    (da / "mentions.csv").write_text(
+        "segment_id,mention_text,mention_type,entity_group,start_char,end_char,span\n"
+        "s1,His contemporaries,person,E1,0,18,L1-L1\n"
+        "s1,Venice,place,E2,30,36,L1-L1\n",
+        encoding="utf-8",
+    )
+    (da / "statements.csv").write_text(
+        "segment_id,text,subj,obj,pred,pred_free,qualifiers,span\n",
+        encoding="utf-8",
+    )
+    (db / "mentions.csv").write_text(
+        "segment_id,mention_text,mention_type,entity_group,start_char,end_char,span\n"
+        "s1,Filippo Farsetti,person,E1,50,66,L1-L1\n"
+        "s1,Venice,place,E5,30,36,L1-L1\n",
+        encoding="utf-8",
+    )
+    (db / "statements.csv").write_text(
+        "segment_id,text,subj,obj,pred,pred_free,qualifiers,span\n"
+        "s1,Farsetti in Venice,E1,E5,active_at,,{},L1-L1\n",
+        encoding="utf-8",
+    )
+    sd.diff_windows(da, db, out_dir=tmp_path / "out")
+    rev_m = list(csv.DictReader(open(tmp_path / "out" / "review-windows-mentions.csv", encoding="utf-8-sig")))
+    farsetti_m = next(r for r in rev_m if r["mention_text"] == "Filippo Farsetti")
+    assert farsetti_m["entity_group"] == "B_E1"
+    clusters = list(csv.DictReader(open(tmp_path / "out" / "cluster-draft.csv", encoding="utf-8-sig")))
+    person_clusters = [c for c in clusters if c["type"] == "person"]
+    assert len(person_clusters) == 2
+    rev_s = list(csv.DictReader(open(tmp_path / "out" / "review-windows-statements.csv", encoding="utf-8-sig")))
+    assert len(rev_s) == 1
+    assert rev_s[0]["subj"] == "B_E1" and rev_s[0]["obj"] == "E2"
