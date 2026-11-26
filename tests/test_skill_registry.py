@@ -44,6 +44,19 @@ class SkillRegistryTests(unittest.TestCase):
 
             self.assertEqual(skill_registry.external_skill_files(root), [legacy_skill])
 
+    def test_copies_inside_local_work_directories_are_not_skill_roots(self):
+        """`.work/` 是不入库的本机工作目录；实验沙箱把规则快照复制进去，其中的 SKILL.md 是快照而非第二个 Skill 根。"""
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            active = root / ".agents" / "skills" / "ingest"
+            active.mkdir(parents=True)
+            (active / "SKILL.md").write_text("---\nname: ingest\n---\n", encoding="utf-8")
+            snapshot = root / "experiments" / ".work" / "ours" / "Ours-Full" / "r1-x" / ".agents" / "skills" / "ingest"
+            snapshot.mkdir(parents=True)
+            (snapshot / "SKILL.md").write_text("---\nname: ingest\n---\n", encoding="utf-8")
+
+            self.assertEqual(skill_registry.external_skill_files(root), [])
+
     def test_legacy_stage_directory_fails_validation(self):
         with TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

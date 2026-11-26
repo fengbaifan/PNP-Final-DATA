@@ -40,10 +40,12 @@ class GenericEvidenceBackedAuditTest(unittest.TestCase):
 
 class RelationAuditExitGateTests(unittest.TestCase):
     def test_commissioner_relation_pair_is_controlled_vocabulary(self):
-        self.assertIn("commissioner_of", audit.VALID_TYPES)
+        # v12 单向规范存储：委托类关系只存 commissioned_by；commissioner_of 是展示用的反向名，
+        # 只能由渲染层投影，不得写入关系表（规格 2026-11-24 §1.1）。
         self.assertIn("commissioned_by", audit.VALID_TYPES)
-        self.assertEqual(audit.INVERSE_MAP["commissioner_of"], "commissioned_by")
+        self.assertNotIn("commissioner_of", audit.VALID_TYPES)
         self.assertEqual(audit.INVERSE_MAP["commissioned_by"], "commissioner_of")
+        self.assertNotIn("commissioner_of", audit.INVERSE_MAP)
 
     def test_blocks_all_relation_integrity_failures(self):
         issues = {

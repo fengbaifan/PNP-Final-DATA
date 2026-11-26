@@ -121,7 +121,9 @@ def test_preview_preserves_bom_and_crlf_line_endings():
     manifest, enrichments, projected = _inputs()
     row = _manifest_by_id()[PREVIEW_SAMPLES["person"]]
     key = card_key(row["card_path"])
-    source = "\ufeff" + read_card(BASE / row["card_path"]).replace("\n", "\r\n")
+    # read_card \u4e0d\u505a\u6362\u884c\u8f6c\u6362\uff1aCRLF \u68c0\u51fa\uff08\u5982 Windows \u7684 autocrlf\uff09\u4e0b\u5361\u7247\u672c\u8eab\u5c31\u662f CRLF\uff0c
+    # \u987b\u5148\u5f52\u4e00\u6210 LF \u518d\u8f6c CRLF\uff0c\u5426\u5219\u6837\u4f8b\u4f1a\u53d8\u6210 \r\r\n\uff0c\u6d4b\u7684\u5c31\u4e0d\u662f\u201c\u4fdd\u7559 BOM \u4e0e CRLF\u201d\u4e86\u3002
+    source = "\ufeff" + read_card(BASE / row["card_path"]).replace("\r\n", "\n").replace("\n", "\r\n")
 
     preview = render_card(source, row["ku_id"], enrichments[row["ku_id"]], projected.get(key, []))
 

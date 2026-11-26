@@ -37,6 +37,24 @@ class CodexLayoutTests(unittest.TestCase):
             (root / ".agents/settings.json").write_text("{}", encoding="utf-8")
             self.assertEqual({f["path"] for f in check_codex_core_layout(root)}, {".claude", ".agents/settings.json"})
 
+    def test_machine_local_client_settings_are_not_a_client_surface(self):
+        """`.claude/settings.local.json` 是工具写在本机、不随仓库共享的权限设置，不构成第二套客户端入口。"""
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.make_root(temp)
+            (root / ".claude").mkdir()
+            (root / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(check_codex_core_layout(root), [])
+
+    def test_anything_beyond_local_settings_inside_claude_dir_is_still_rejected(self):
+        for extra in ("settings.json", "agents/helper.md"):   # 随仓库共享的配置，或子目录里的代理定义
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as temp:
+                root = self.make_root(temp)
+                (root / ".claude").mkdir()
+                (root / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+                (root / ".claude" / extra).parent.mkdir(parents=True, exist_ok=True)
+                (root / ".claude" / extra).write_text("{}", encoding="utf-8")
+                self.assertIn(".claude", {f["path"] for f in check_codex_core_layout(root)})
+
     def test_missing_entry_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = self.make_root(temp)

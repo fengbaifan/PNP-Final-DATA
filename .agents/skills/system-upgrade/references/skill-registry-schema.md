@@ -4,7 +4,7 @@ Skill 注册表是可重建导航快照，不是第二份 Skill 定义。
 
 ## 唯一根与角色
 
-仓库内唯一允许的 Skill 根为 `.agents/skills/`，固定路径为 `.agents/skills/<skill-name>/SKILL.md`。其他根或历史阶段分类路径出现 `SKILL.md` 必须报错。
+仓库内唯一允许的 Skill 根为 `.agents/skills/`，固定路径为 `.agents/skills/<skill-name>/SKILL.md`。其他根或历史阶段分类路径出现 `SKILL.md` 必须报错。不入库的本机工作目录 `.work/`（顶层与 `experiments/.work/`）不参与扫描：其中的 `SKILL.md` 是工作副本或实验沙箱复制的规则快照，不是 Skill 根。
 
 每个活跃 Skill 在 frontmatter 中显式声明，且 frontmatter 不得出现重复键：
 

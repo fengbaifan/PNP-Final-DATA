@@ -323,3 +323,10 @@ The relation-domain-range.yml contract states that a controlled, non-deprecated 
 
 - 用户授权例外：为论文实验工作新建 `experiments` 分支，实验设计文档与后续顶层 `experiments/` 工件均只入该分支；main 仍为唯一业务分支，合并时机另行由用户决定。AGENTS.md"只用 main"在实验工作范围内以此记录为准。
 - 实验测评总体设计定稿（`docs/superpowers/specs/2026-10-30-kb-evaluation-design.md`）：金标中心的分层评测（E1 方法对照+消融 / E2 质量测评 / E3 下游 QA / E4 稳定性）；系统运行与金标解耦、Phase 0 真实执行一次冻结，人工审定后仅重跑评分层；测试章第 7+15 章；GraphRAG/LightRAG 作 E1 基线与 E3 检索条件双重对照。
+
+## 2026-11-26
+
+- 用户裁决（原话“.claude：忽略本地设置文件”）：`scripts/audit_rule_drift.py` 的 `check_codex_core_layout` 不再把“只含本机设置文件 `settings.local.json` 的 `.claude/` 目录”计为重复客户端入口。该文件由工具写在本机、不随仓库共享（已被全局 gitignore 忽略），不构成第二套规则入口。`.claude/` 为空目录或含任何其他内容（如共享的 `settings.json`、子目录里的代理定义），以及 `CLAUDE.md`、`.agents/settings.json`、`.codex/hooks.json` 的原有拒绝不变。此前本机因此常驻一条失败检查（`test_audit_system_upgrade_chain`）。新增两项回归测试；`scripts/audit_system_upgrade_chain.py` 的四项检查在本机全部通过。
+- 测试修正两处，被测代码无误：`test_audit_relation_consistency` 仍按 v12 之前的规矩断言 `commissioner_of` 可存储，改为 v12 单向存储契约（只存 `commissioned_by`，`commissioner_of` 仅为展示用的反向名）；`test_build_cards_preview` 的 CRLF 样例在 CRLF 检出（如 Windows 的 `autocrlf`）下被测试自己写成 `\r\r\n`（`read_card` 不做换行转换），改为先归一化再转换。前者自 v12 词表落地（21300138）起失败，后者自加入时（1fd12a1b，2026-09-26）起在 CRLF 检出上失败。
+- 用户裁决（原话“旧沙箱：删除”，并确立通用做法“当前实现发生变化时，不必保留旧产物”）：删除 `experiments/.work/ours/` 下 4 个 2026-11-19 的旧沙箱（`S-ContextRules`、`S-Full`、`S-NoEvidence`、`S-S3` 各的 `r1-20261119`；每个 53 个生成文件、`work/` 为空，规则快照已被后续实现取代）。删除后“唯一 Skill 根”检查在本机通过。
+- 用户裁决（原话“让扫描器跳过 .work”）：`scripts/skill_registry.py` 的 `SKIP_WALK_DIRS` 加入 `.work`，检查“唯一 Skill 根”时跳过不入库的本机工作目录（顶层 `/.work/` 与 `experiments/.work/`）；其中实验沙箱复制的规则快照是快照，不是 Skill 根。同步 `skill-registry-schema.md` 的唯一根规则与 `current-requirements.md` 的 R-12 行。新增一项回归测试；在 `experiments/.work` 下放置一份含 8 个 `SKILL.md` 的规则副本后，升级链审计四项检查与全仓库测试（651 项）仍全部通过，此前同样的四份沙箱副本会报 32 条。

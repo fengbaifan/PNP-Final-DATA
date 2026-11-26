@@ -174,7 +174,7 @@
 
 1. **E1 沙箱外部快照与双视图分源（路线 2）**：
    - 本地文件系统严格白名单隔离不变；S3 外部消歧与 S5 缺口补足允许访问公开权威库（`Ours-NoAlign` 依消融定义除外），严禁借转引 Haskell 本书的二手网页倒填书内事实；一切采纳的外部身份/字段/关系必须在 run 目录根落盘 `external_provenance.jsonl`（含 `prov_id, target_id, source_name, url_or_id, accessed_date, excerpt_quote, sha256`），由 `runpack --strict-ours` 强校验外键闭合。
-   - `Ours-*` 必供 `relation_meta.csv`（`origin=book` 必填原书支持段 `source_units`，`origin=external` 必填 `prov_ids`）；`entity_meta.csv` 增 `origin, prov_ids`，且 `description` 严格只写两章书内陈述（防外部文本泄漏入 Track B）。
+   - `Ours-*` 必供 `relation_meta.csv`（`origin=book` 必填原书支持段 `source_units`，`origin=external` 必填 `prov_ids`）；`entity_meta.csv` 增 `origin, prov_ids`，且 `entity_meta.csv` 与 `relation_meta.csv` 的 `description` 严格只写两章书内陈述（实体描述与关系描述都会进入 Track B 的邻域上下文）；书内与外部证据同时支持一条关系时记 `origin=book`，外部证据以 `prov_ids` 附在该行（2026-11-26 用户裁决）。
    - `Ours-*` 必供 `source_units.jsonl`（每个段的 `unit_id` 与逐字原文 `text`），`entity_meta` / `relation_meta` 的 `source_units` 与 `mentions` 的 `segment_id` 引用的段都必须在其中：金标 37 段窗口取自分节文件的 S0 切分，`Ours-*` 沙箱只有整章文件且排版不同，段 ID 与提及偏移不可能与金标重合；窗口归属因此不按 ID 相等，而与分块基线同一逻辑——按段原文是否落在窗口文本里判定（2026-11-26 评审后由用户裁决补入）。
    - `Ours-NoEvidence` 只免掉行级证据（`evidence.csv` 与断言的证据跨度），段落锚点照常保留：段落锚点是评分层判定窗口归属的依据，四基线有对应的分块溯源，保留它不属于给消融条件放水。`Ours-*` 产物缺段落锚点时，验收门禁拦下、`window_scope` 拒评，不再静默算成 0；被窗口丢弃的书内关系按原因计数写入 `window_membership.json` 与 `rule_layer.json`（2026-11-26 用户裁决）。
    - `window_scope.project_run_to_window` 默认切出**纯书内窗口子图 $G_{\text{win}}^{\text{book}}$**（剔除 `origin="external"` 实体与关系，并阻断同章非窗口段书内边混入），供 `cli_match`、`rule_layer`、`judge_layer --mode e1`、`fact_retention` 与 `blind_pool` 同尺公平计算；同时自动生成 `external_expansion` 统计块量化有界外部扩展规模、快照绑定率与零未声明端点率。
@@ -182,7 +182,7 @@
    - 对 1,250 行审计样本同时输出样本率（Wilson 95% CI）与基于 `_meta.json` `strata_population` 的 Cochran 分层母体无偏估计（含有限母体校正 95% CI），单列 `relations` 与 `fields` 的 `origin=book` vs `origin=external` 准确率及 `fields.origin_correct` 零污染率。
 3. **E3 纯书内可定位 120 题与双模 KB 索引（`qa.py` / `retrieval.py` / `qa_rule.py`）**：
    - 单跳/多跳/限定共 100 道有据题强制要求 `origin=="book"` 且经 `spans.make_resolver` 验证原书 `.md` 行号真实可解析（无据 20 题保持对 `book ∪ external` 全表无边且无共现），按冻结 `seed=7` 重生 `qa.jsonl`；
-   - `retrieval --mode kb` 默认 `--kb-scope book` 构建主条件 `KB` / `BookPlusKB` 索引（与 `BookRAG` / `GraphRAG` / `LightRAG` 100% 同源公平对比），并支持 `--kb-scope all` 构建 `KB-Enriched` 扩展对照验证外部补足不损伤书内作答与无据拒答率。
+   - `retrieval --mode kb` 默认 `--kb-scope book` 构建主条件 `KB` / `BookPlusKB` 索引（事实只取原书来源，与 `BookRAG` / `GraphRAG` / `LightRAG` 的信息源一致），并支持 `--kb-scope all` 构建 `KB-Enriched` 扩展对照验证外部补足不损伤书内作答与无据拒答率。
 4. **E4 自包含沙箱与扰动基线闭合（`prepare_e4.py` / `stability.py`）**：
    - 新增 `prepare_e4.py` 一键生成 `repeat`×3、`perturb`×6（沙箱内仅置确定性扰动后文本，移除原文本）、`crossmodel`×1 共 10 个闭卷隔离沙箱；`repeat/r1` 同步导出书内 `entities.csv` / `relations.csv` 闭合 `stability.invariance` 评测链。
    - 2026-11-26 评审后修补：`prepare_e4` 拷贝沙箱前核对六种扰动都确实改动文本（空操作即中止）；`footnotes` 按冻结原书的脚注引用写法（句末标点、逗号、引号或词尾的裸数字）识别标记；Stage1-Run 收口门禁对 E4 各轮目录按 `r<N>` 前缀认领；新增 `expkit/stability/perturb_match.py` 生成扰动前后的实体匹配表（离线、不调 LLM，只有名称/别名精确一致的配对自动确认，未确认配对不入分子并披露数量），`stability --perturb-baseline` 与 `--perturb-matches-dir` 须同给，缺匹配表的变体在 stderr 点名。

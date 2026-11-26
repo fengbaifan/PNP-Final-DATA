@@ -613,8 +613,26 @@ def check_skill_coverage(base: Path = BASE) -> list[dict]:
     return findings
 
 
+# 工具写在本机、不随仓库共享的客户端设置（已被全局 gitignore 忽略）。
+# `.claude/` 里只有这类文件时不构成第二套客户端入口；空目录或含任何其他内容仍算重复入口。
+MACHINE_LOCAL_CLIENT_SETTINGS = {"settings.local.json"}
+
+
+def _only_machine_local_settings(path: Path) -> bool:
+    """目录内只有本机本地设置文件（至少一个）时为真；不是目录、空目录或含其他内容都为假。"""
+    if not path.is_dir():
+        return False
+    files = [p for p in path.rglob("*") if p.is_file()]
+    return bool(files) and all(
+        p.parent == path and p.name in MACHINE_LOCAL_CLIENT_SETTINGS for p in files
+    )
+
+
 def check_codex_core_layout(base: Path = BASE) -> list[dict]:
-    """Reject redundant client systems; require the Codex entry and one Skill root."""
+    """Reject redundant client systems; require the Codex entry and one Skill root.
+
+    A `.claude/` directory that holds nothing but machine-local settings is not a client surface.
+    """
     findings: list[dict] = []
     for relative in ("AGENTS.md", ".agents/pipeline.md"):
         if not (base / relative).is_file():
@@ -622,7 +640,7 @@ def check_codex_core_layout(base: Path = BASE) -> list[dict]:
     if not (base / ".agents/skills").is_dir():
         findings.append({"issue": "codex_skill_root_missing", "path": ".agents/skills"})
     for relative in (".claude", "CLAUDE.md", ".agents/settings.json", ".codex/hooks.json"):
-        if (base / relative).exists():
+        if (base / relative).exists() and not _only_machine_local_settings(base / relative):
             findings.append({"issue": "redundant_client_surface", "path": relative})
     return findings
 

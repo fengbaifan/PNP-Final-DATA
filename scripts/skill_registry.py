@@ -18,7 +18,9 @@ SCRIPT_REF = re.compile(r"scripts/[A-Za-z0-9_-]+\.py")
 REFERENCE_REF = re.compile(
     r"`([^`\r\n]+\.md)`|\[[^\]]+\]\(([^)\r\n]+\.md)\)"
 )
-SKIP_WALK_DIRS = {".git", ".tmp", ".venv", "node_modules", "__pycache__", ".specstory"}
+# .work 是不入库的本机工作目录（顶层 /.work/ 与 experiments/.work/），里面的 SKILL.md 是工作副本或
+# 实验沙箱复制的规则快照，不是 Skill 根，扫描时跳过（用户裁决 2026-11-26：“让扫描器跳过 .work”）。
+SKIP_WALK_DIRS = {".git", ".tmp", ".venv", "node_modules", "__pycache__", ".specstory", ".work"}
 
 
 class UniqueKeyLoader(yaml.SafeLoader):

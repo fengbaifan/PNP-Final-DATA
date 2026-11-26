@@ -7,6 +7,7 @@ Ours-* 沙箱只有整章文件且排版不同，两者段 ID 不可能重合。
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import subprocess
@@ -102,7 +103,7 @@ def _ours_rows(*, dangling_refs: bool = False, blank_relation: str | None = None
         ],
         external_provenance=[{"prov_id": "prov-1", "target_id": "r-ext", "source_name": "Treccani DBI",
                               "url_or_id": "https://www.treccani.it/x", "accessed_date": "2026-11-26",
-                              "excerpt_quote": "amico", "sha256": "h"}],
+                              "excerpt_quote": "amico", "sha256": _quote_hash("amico")}],
     )
 
 
@@ -135,6 +136,61 @@ def test_strict_ours_rejects_provenance_pointing_outside_source_units(tmp_path: 
     assert any("entity_meta.csv" in e and "l99-l99" in e for e in errors)
     assert any("relation_meta.csv" in e and "l77-l77" in e for e in errors)
     assert any("mentions.csv" in e and "l55-l55" in e for e in errors)
+
+
+# ---------------- 外部来源快照的校验码：sha256 须与引文对得上 ----------------
+
+def _quote_hash(quote: str) -> str:
+    return hashlib.sha256(quote.encode("utf-8")).hexdigest()
+
+
+def _provenance_record(**overrides) -> dict:
+    record = {"prov_id": "prov-1", "target_id": "r-ext", "source_name": "Treccani DBI",
+              "url_or_id": "https://www.treccani.it/x", "accessed_date": "2026-11-26",
+              "excerpt_quote": "amico", "sha256": _quote_hash("amico")}
+    record.update(overrides)
+    return record
+
+
+def _rewrite_provenance(run_dir: Path, records: list[dict]) -> None:
+    (run_dir / "external_provenance.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
+
+
+def _hash_errors(run_dir: Path) -> list[str]:
+    errors = runpack.validate(run_dir, strict_ours=True)["errors"] + runpack.validate(run_dir)["errors"]
+    return [e for e in errors if "sha256" in e]
+
+
+def test_gate_rejects_provenance_hash_that_does_not_match_the_quote(tmp_path: Path):
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
+    _rewrite_provenance(run_dir, [_provenance_record(sha256="0" * 64)])   # 占位值，或抄错的哈希
+
+    assert _hash_errors(run_dir)   # 严格与非严格口径都拦：校验码对不上是结构错误，不是 Ours-* 特有要求
+
+
+def test_gate_rejects_provenance_record_without_hash(tmp_path: Path):
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
+    _rewrite_provenance(run_dir, [{k: v for k, v in _provenance_record().items() if k != "sha256"}])
+
+    assert any("缺必填键" in e for e in _hash_errors(run_dir))
+
+
+def test_gate_accepts_hash_of_the_quote_with_or_without_edge_whitespace(tmp_path: Path):
+    """代理常对去掉首尾空白的引文取哈希；两种写法都认，避免为空白差异拦下合规产物。"""
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
+
+    for quote, digest in (("  amico  ", _quote_hash("  amico  ")), ("  amico  ", _quote_hash("amico"))):
+        _rewrite_provenance(run_dir, [_provenance_record(excerpt_quote=quote, sha256=digest.upper())])
+        assert not _hash_errors(run_dir)
+
+
+def test_protocol_and_sandbox_entry_give_the_hash_formula():
+    """门禁实查哈希，代理就得知道确切算法；协议与沙箱入口都要写出同一公式。"""
+    formula = "hashlib.sha256(excerpt_quote.encode('utf-8')).hexdigest()"
+    for where, text in (("协议", prepare_ours.PROTO_SRC.read_text(encoding="utf-8")),
+                        ("沙箱入口", prepare_ours.agents_md("Ours-Full", "r1-x"))):
+        assert formula in text, where
 
 
 def test_ours_segments_are_windowed_by_text_when_ids_differ_from_gold(tmp_path: Path):
@@ -319,3 +375,38 @@ def test_rule_layer_docs_pass_repository_root_as_sources():
         text = (inputs.REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "--sources 02-sources/02-Markdown" not in text   # 与协议的仓库根相对路径不匹配，定位率会静默为 0
         assert "--sources ." in text
+
+
+# ---------------- 关系描述的隔离、双重证据的归属、不得说过头话 ----------------
+
+DUAL_EVIDENCE_RULE = "书内与外部证据同时支持一条关系时记 `origin=book`"
+
+
+def _protocol_and_sandbox_entry() -> dict[str, str]:
+    return {"协议": prepare_ours.PROTO_SRC.read_text(encoding="utf-8"),
+            "沙箱入口": prepare_ours.agents_md("Ours-Full", "r1-x")}
+
+
+def test_book_only_description_rule_covers_relation_descriptions():
+    """关系描述与实体描述一样会进入 Track B 的邻域上下文，“只写书内陈述”须同时覆盖两者。"""
+    for where, text in _protocol_and_sandbox_entry().items():
+        assert "关系描述" in text and "只写两章书内陈述" in text, where
+
+
+def test_dual_evidence_relations_belong_to_the_book_view():
+    """书里写了、外部辞书也写了的关系若被记成 external，会被排除出书内评分而白白少算一条。"""
+    for where, text in _protocol_and_sandbox_entry().items():
+        assert DUAL_EVIDENCE_RULE in text and "`prov_ids`" in text, where
+
+
+def test_docs_do_not_overclaim_source_identity_or_reproducibility():
+    protocol = prepare_ours.PROTO_SRC.read_text(encoding="utf-8")
+    spec = (inputs.REPO_ROOT / "docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md").read_text(encoding="utf-8")
+    plan = (inputs.REPO_ROOT / "experiments/ANALYSIS-PLAN.md").read_text(encoding="utf-8")
+    # S3 的外部身份核对与模型自身知识仍在，不能称信息源完全相同
+    assert "100% 相同原书信息源" not in protocol
+    # 快照只覆盖引文，网页日后会变，不能承诺离线复现
+    assert "100% 可复现" not in protocol
+    assert "100% 同源" not in spec
+    # 并没有“独立核验”这道工序，快照只是留给事后人工复核
+    assert "独立核验" not in plan

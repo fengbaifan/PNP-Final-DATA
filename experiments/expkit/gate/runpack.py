@@ -9,8 +9,9 @@ errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工�
 - qualifiers/evidence 引用不存在的 relation_id → errors：结构性损坏（行无法
   归属），与幻觉不同属打包阻断。
 - external_provenance.jsonl 存在时，强制校验必填键（prov_id/target_id/source_name/
-  url_or_id/accessed_date/excerpt_quote）、唯一性与 target_id 外键引用；entity_meta /
-  relation_meta 的 prov_ids 非空时强制校验引用到的 prov_id 存在。
+  url_or_id/accessed_date/excerpt_quote/sha256）、sha256 与 excerpt_quote 是否对得上、
+  prov_id 唯一性与 target_id 外键引用；entity_meta / relation_meta 的 prov_ids 非空时
+  强制校验引用到的 prov_id 存在。
 - strict_ours=True（专供 Ours-* 沙箱运行验收）：额外强制 entity_meta.csv、
   relation_meta.csv、mentions.csv、source_units.jsonl 齐备；origin!='external' 的
   书内关系在 relation_meta.csv 中、书内实体在 entity_meta.csv 中都必须有行并提供
@@ -24,6 +25,7 @@ errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工�
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 
 from experiments.expkit.freeze import inputs
@@ -46,6 +48,7 @@ EXTERNAL_PROV_KEYS = (
     "url_or_id",
     "accessed_date",
     "excerpt_quote",
+    "sha256",   # 须为 excerpt_quote 的 UTF-8 哈希，见 validate 内的校验
 )
 
 
@@ -203,6 +206,15 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                 errors.append(f"external_provenance.jsonl: prov_id 重复：{pid}")
             prov_ids.add(pid)
             prov_targets.add(tid)
+            # 校验码须与引文对得上（协议规定 sha256 为 excerpt_quote 的 UTF-8 哈希），否则该字段
+            # 只是占位值。引文带不带首尾空白两种取法都认——代理常对去掉首尾空白的引文取哈希。
+            quote = str(rec["excerpt_quote"])
+            digests = {hashlib.sha256(q.encode("utf-8")).hexdigest() for q in (quote, quote.strip())}
+            if str(rec["sha256"]).strip().lower() not in digests:
+                errors.append(
+                    f"external_provenance.jsonl 行 {pid}: sha256 与 excerpt_quote 对不上"
+                    "（应为 hashlib.sha256(excerpt_quote.encode('utf-8')).hexdigest()）"
+                )
             if (ent_rows is not None and rel_rows is not None) and tid not in valid_targets:
                 errors.append(
                     f"external_provenance.jsonl 行 {pid}: target_id {tid!r} "

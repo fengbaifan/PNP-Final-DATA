@@ -199,8 +199,8 @@ def agents_md(cond: str, run_id: str) -> str:
    规则快照（钉定 commit 与裁剪清单见 `PROVENANCE.json`）。全书表、金标、其余章节、原书索引一概不存在；S1 候选完全来自两章阅读本身。
 {ext_rule}
 4. 双视图分源与可复现快照铁律：
-   - 凡两章原文直接提及的实体与原书陈述支持的关系标 `origin=book`，`entity_meta.csv` 的 `description` **严格只写两章书内陈述**（防外部文本泄漏至 Track B）；
-   - 凡 S5/S6 补充的外部关系与 `candidate-backlog` 新建纯外部端点一律标 `origin=external`，且逐条写入运行目录根 `external_provenance.jsonl`（必填键：`prov_id, target_id, source_name, url_or_id, accessed_date, excerpt_quote, sha256`），中间抓取缓存放 `work/external_cache/`。
+   - 凡两章原文直接提及的实体与原书陈述支持的关系标 `origin=book`，`entity_meta.csv` 与 `relation_meta.csv` 的 `description`（实体描述与关系描述）**严格只写两章书内陈述**（两者都会进入 Track B 的邻域上下文，防外部文本泄漏）；书内与外部证据同时支持一条关系时记 `origin=book`，外部证据以 `prov_ids` 附在该行；
+   - 凡 S5/S6 补充的外部关系与 `candidate-backlog` 新建纯外部端点一律标 `origin=external`，且逐条写入运行目录根 `external_provenance.jsonl`（必填键：`prov_id, target_id, source_name, url_or_id, accessed_date, excerpt_quote, sha256`；`sha256` 按公式 `hashlib.sha256(excerpt_quote.encode('utf-8')).hexdigest()` 计算，主仓库侧门禁会逐行核对），中间抓取缓存放 `work/external_cache/`。
 5. 所有产物只写本目录：最终投影文件写运行目录根，中间产物写 `work/`。
 6. 执行规程见 `PROTOCOL.md`；消融差异见 `ABLATION.md`。优先级：本文件 > ABLATION.md > PROTOCOL.md 与 skills/规则快照。
 

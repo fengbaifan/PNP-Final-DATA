@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 
@@ -29,6 +30,11 @@ from experiments.expkit.qa import qa, retrieval
 from experiments.expkit.synth import blind_pool
 from experiments.runners import common, prepare_e4, qa_answer
 from experiments.scoring import audit_score, qa_rule, rule_layer, stability
+
+
+def _quote_hash(quote: str) -> str:
+    """外部来源快照的校验码：门禁要求它等于引文的 UTF-8 哈希，样例不能用占位值。"""
+    return hashlib.sha256(quote.encode("utf-8")).hexdigest()
 
 
 def _make_windows(tmp_path: Path) -> Path:
@@ -127,15 +133,15 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
             {"prov_id": "prov-1", "target_id": "r_ext_1", "source_name": "Treccani DBI",
              "url_or_id": "https://www.treccani.it/enciclopedia/guercino",
              "accessed_date": "2026-11-26", "excerpt_quote": "Commissioned by Gregory XV.",
-             "sha256": "abc123"},
+             "sha256": _quote_hash("Commissioned by Gregory XV.")},
             {"prov_id": "prov-2", "target_id": "r_ext_2", "source_name": "Treccani DBI",
              "url_or_id": "https://www.treccani.it/enciclopedia/guercino",
              "accessed_date": "2026-11-26", "excerpt_quote": "Entry in DBI.",
-             "sha256": "def456"},
+             "sha256": _quote_hash("Entry in DBI.")},
             {"prov_id": "prov-3", "target_id": "u/a/treccani", "source_name": "Treccani DBI",
              "url_or_id": "https://www.treccani.it/",
              "accessed_date": "2026-11-26", "excerpt_quote": "Istituto Treccani.",
-             "sha256": "789000"},
+             "sha256": _quote_hash("Istituto Treccani.")},
         ],
     )
 

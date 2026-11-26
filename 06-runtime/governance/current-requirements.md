@@ -15,7 +15,7 @@
 | R-09 | 后续最终有页面展示 | REV-003 | [compose](../../.agents/skills/compose/SKILL.md) |
 | R-10 | 已从讨论进入实际重构 | REV-005 | [系统升级日志](system-upgrade-log.md) |
 | R-11 | 用户修订记录与系统升级日志冻结为历史；新规则变化进 CHANGELOG，普通问答不逐条登记 | 当前治理规则 | [AGENTS](../../AGENTS.md)、[CHANGELOG](CHANGELOG.md) |
-| R-12 | Codex 的 AGENTS 为唯一总入口，唯一 Skill 根，消除冗余系统 | REV-005、022 | AGENTS、[Skill 注册契约](../../.agents/skills/system-upgrade/references/skill-registry-schema.md) |
+| R-12 | Codex 的 AGENTS 为唯一总入口，唯一 Skill 根，消除冗余系统；只含本机设置文件 `.claude/settings.local.json`（不入库）的目录不算重复入口，`.work` 工作目录里的规则副本不算第二个 Skill 根 | REV-005、022；2026-11-26 用户裁决（[CHANGELOG](CHANGELOG.md)） | AGENTS、[Skill 注册契约](../../.agents/skills/system-upgrade/references/skill-registry-schema.md)、`scripts/audit_rule_drift.py` 的 `check_codex_core_layout` 与 `scripts/skill_registry.py` 的 `external_skill_files` |
 | R-13 | 业务目录从 01 开始，对应现行职责 | REV-006、007 | 目录规则 |
 | R-14 | KU/关系→Topic→Theme→Dimension→Domain 自下而上涌现，无预设节点/数量/归属 | REV-009 | [synthesize](../../.agents/skills/synthesize/SKILL.md) |
 | R-15 | 从空项目基线起步，不将继承文件或旧状态当新成果 | REV-010、015 | AGENTS、[有效登记](../../04-knowledge/accepted.yml) |
