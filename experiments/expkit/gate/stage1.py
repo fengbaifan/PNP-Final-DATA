@@ -3,7 +3,7 @@
 check(stage, ...) 以 configs/stage1-manifest.json 为期待清单做存在性检查：
 - Stage1-Run：各参评系统期待轮数（run_id 首段 r<N> 计轮），run 目录走
   runpack.validate（报错按 missing 计）；E4 三组（repeat r1–r3 / crossmodel
-  r1 四集 CSV、perturb 六目录 p1/p2）与 E3 问答六条件作答目录只验产物存在；
+  r1 四集 CSV，目录名同样按 r<N> 前缀认领；perturb 六目录 p1/p2）与 E3 问答六条件作答目录只验产物存在；
   索引、审计抽样表五层（experiments/data/audit/）+ 原文窗口两章
   （experiments/data/drafting/windows/）。
 - Stage1-Dryrun：experiments/data/output/scores/<version>/ 下必备文件清单指向各评分器真实产物路径。
@@ -57,17 +57,20 @@ def _check_run(cfg: dict, runs_root: Path, indexes_root: Path,
     e4 = cfg["e4"]
     for grp in ("repeat", "crossmodel"):
         spec = e4[grp]
+        # 目录名与 E1 各系统同口径：按 r<N> 前缀认领（prepare_e4 生成的是 r<N>-<日期>）
+        by_round = _round_dirs(runs_root / "E4" / grp)
         for i in range(1, spec["rounds"] + 1):
             rid = f"r{i}"
-            d = runs_root / "E4" / grp / rid
+            dirs = by_round.get(rid, [])
             checks += 1
-            if not d.is_dir():
-                missing.append(f"E4/{grp}/{rid}: run 目录缺失")
+            if not dirs:
+                missing.append(f"E4/{grp}/{rid}: run 目录缺失（{rid} 或 {rid}-<日期>，需 {spec['rounds']} 轮）")
                 continue
-            for f in spec["files"]:
-                checks += 1
-                if not (d / f).exists():
-                    missing.append(f"E4/{grp}/{rid}/{f}: 缺失")
+            for d in dirs:
+                for f in spec["files"]:
+                    checks += 1
+                    if not (d / f).exists():
+                        missing.append(f"E4/{grp}/{d.name}/{f}: 缺失")
     for tv in e4["perturb"]["dirs"]:
         d = runs_root / "E4" / "perturb" / tv
         checks += 1

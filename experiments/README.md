@@ -208,9 +208,14 @@ python -m experiments.scoring.judge_calibration \
 E4 稳定性 + 草稿审定链 + Stage1 门禁：
 
 ```bash
+python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 \
+    --baseline experiments/data/runs/E4/repeat/r1-<日期> \
+    --out experiments/data/output/scores/synth-draft/e4/perturb-matches   # 扰动前后的实体配对表（离线，不调模型）
 python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
     --out experiments/data/output/scores/synth-draft/e4 \
-    [--groups "repeat/*,crossmodel/*"]   # 四集 Jaccard + 成本波动（稳定≠正确）
+    [--groups "repeat/*,crossmodel/*"] \
+    [--perturb-baseline experiments/data/runs/E4/repeat/r1-<日期> \
+     --perturb-matches-dir experiments/data/output/scores/synth-draft/e4/perturb-matches]   # 后两项同给才算扰动不变性
 # 草稿审定链（RUNBOOK-Stage1-Run 第 2 步逐条执行）：
 python -m experiments.expkit.synth.cli_synth windows \
     --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
@@ -239,7 +244,8 @@ python -m experiments.expkit.gate.stage1 --stage Stage1-Run \
     --drafting experiments/data/drafting      # Stage1-Run / Stage1-Dryrun 门槛
 ```
 
-- 扰动文本：`expkit/stability/perturb.py`（`reflow` / `headers` / `footnotes` × `p1` / `p2`，确定性、语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。
+- 扰动文本：`expkit/stability/perturb.py`（`reflow` / `headers` / `footnotes` × `p1` / `p2`，确定性、语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。冻结原书的脚注引用是贴在句末标点、逗号、引号或词尾的裸数字（如 `Rome,1`、`Amsterdam1;`），`footnotes` 按这个写法识别标记、只挪标记不动其他字符；`prepare_e4` 组装沙箱前核对每种扰动确实改了文本，空操作即中止。
+- 扰动匹配表：`expkit/stability/perturb_match.py` 以基线轮实体为金标侧、各扰动变体为系统侧，离线跑与 E1 同一套实体对齐（不调 LLM）；只有名称或别名精确一致的配对自动确认，其余保留但不确认、不进分子，各变体的保留配对数与未确认数写进 `perturb_matches_meta.json` 与 `stability.json`。已有匹配表默认不覆盖，重新生成加 `--force`。
 - 草稿审定链 = AI 先写答案草稿、人工后审定：两条调模型命令以 `draft_a`/`draft_b` 两角色各跑一遍（成本行 `system="synth"`，落 `experiments/data/drafting/drafts/<role>/`）——`extract`（窗口逐段穷尽抽取）、`preannotate`（审计抽样表预裁决）。两角色为方法异构：`draft_a` 走单发 API，`draft_b` 经 `expkit/runtime/claude_cli.py` 走本机 `claude -p`（`--bare` 零工具无头 agent，模型 `glm-5.3`；thinking 开启、`CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000`、`cli_timeout_s=2400`、超时 `taskkill /T` 树杀），以降低两侧同错的相关风险。
 - `extract` 窗口抽取遵循 **Schema v3 + v12 单向规范词表**（`mentions` + 结构化 `statements`）：`subj` 必须特定实体/概念（组引用），`pred` 遵循 v12 受控 59 单向规范谓词 `∪ unmapped`，LLM 输出精确原文子串 `surface / quote` 与同段 `occurrence`，由 `expkit/synth/grounding.py` 确定性反算 `[start_char, end_char]`；九类词表单一来源 `expkit/entity_types.py`；提示词语义准则的 18 判定案例回归集见 `tests/fixtures/extract-regression-cases.json`（设 `EXTRACT_REGRESSION_API=1` 复跑真实 API 回归）。
 - `diff` 按同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；`derive` 派生关系视图（损耗披露 `derive-meta.json`）；`calibration` 自一致项挑 50 道校准题（`human_verdict` 留空待用户前置裁决）。

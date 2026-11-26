@@ -16,7 +16,7 @@ E1 八个参评系统主指标（`Oneshot` / `Twostage` / `GraphRAG` / `LightRAG
 
 E4 稳定性指标族：
 - **重复重跑**：第 7 章 S2(+S3) ×3 轮（`run_id` `r1-<date>` 起）；四集（`mentions`[首列 `name`] / `statements`[`statement_id`] / `identity-groups`[`group_key`] / `relation-candidates`[`cand_key`]）组内两两 Jaccard，每集报 pairwise + mean/min；成本波动 n/mean/std（pstdev）。
-- **中性扰动**：`reflow` / `headers` / `footnotes` × `p1` / `p2` 六配置（确定性、语义保持由装置测试约束），BASE=`repeat/r1` 同配置；不变性口径 = `entity_matched_fraction`（`matches` 中 `confirmed==true` 计入分子，分母 `max(|基线实体|, |扰动实体|)`）+ 映射后关系 Jaccard（`(subj,pred,obj)` 三元组，未获映射的端点保留原 ID 参与比对）。
+- **中性扰动**：`reflow` / `headers` / `footnotes` × `p1` / `p2` 六配置（确定性、语义保持由装置测试约束），BASE=`repeat/r1` 同配置；不变性口径 = `entity_matched_fraction`（`matches` 中 `confirmed==true` 计入分子，分母 `max(|基线实体|, |扰动实体|)`）+ 映射后关系 Jaccard（`(subj,pred,obj)` 三元组，未获映射的端点保留原 ID 参与比对）。扰动前后的实体配对由 `python -m experiments.expkit.stability.perturb_match` 离线生成（基线轮为金标侧、各扰动变体为系统侧，不调 LLM）：只有名称/别名精确一致的配对 `confirmed==true`，其余配对保留但不确认、不入分子，各变体的保留配对数与未确认数随报（`retained_pairs`、`unconfirmed_pairs`）。`footnotes` 只挪动脚注引用标记（冻结原书为句末裸数字写法），不改其他字符。
 - **跨模型复制**：`e4_cross` 角色同 pipeline 跑第 7 章 S2 ×1，与基线组按同一四集 Jaccard 对比 + 成本差，报分歧画像——证明方法协议驱动而非模型特异。
 - **边界**：稳定≠正确——E4 全部指标不构成正确性主张，与 E1/E3 分开呈现。
 

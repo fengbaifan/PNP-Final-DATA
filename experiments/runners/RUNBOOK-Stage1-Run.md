@@ -95,7 +95,21 @@ python -m experiments.expkit.synth.cli_synth calibration \
 ## 6 稳定性轮次（E4）
 
 先执行 `python -m experiments.runners.prepare_e4` 组装 10 个闭卷隔离沙箱，按 `protocols/e4-runs.md` 执行：`repeat` ×3（第 7 章闭卷 S2+S3，`r1` 同步导出书内 `entities.csv` / `relations.csv` 作扰动基线）、`perturb` 3 变换 × 2 变体 `p1`/`p2`（沙箱内仅含确定性扰动文本）、`crossmodel` ×1（`e4_cross` 角色）。
-评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/synth-draft/e4 [--perturb-baseline ... --perturb-matches-dir ...]`。
+评分分两步。先生成扰动前后的实体配对表（评分只认配上的实体，没有配对表就算不出扰动不变性）：
+
+```bash
+python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 \
+    --baseline experiments/data/runs/E4/repeat/r1-<日期> \
+    --out experiments/data/output/scores/synth-draft/e4/perturb-matches
+python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
+    --out experiments/data/output/scores/synth-draft/e4 \
+    --perturb-baseline experiments/data/runs/E4/repeat/r1-<日期> \
+    --perturb-matches-dir experiments/data/output/scores/synth-draft/e4/perturb-matches
+```
+
+- 配对表离线生成、不调模型：只有名称或别名精确一致的配对自动确认，其余留歧义队列、不进分子，数量写进 `perturb_matches_meta.json`；已有配对表默认不覆盖，重新生成加 `--force`。
+- `--perturb-baseline` 与 `--perturb-matches-dir` 须同给；某个扰动变体缺配对表时评分照常进行，但会在报错输出里点名该变体，不要忽略。
+- `prepare_e4` 会先核对六种扰动都确实改动了第 7 章文本再生成沙箱；提示某种扰动是空操作时先查 `expkit/stability/perturb.py`，不要绕过。
 
 ## 7 收口
 

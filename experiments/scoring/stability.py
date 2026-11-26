@@ -4,8 +4,8 @@
   "*" 即直接子目录全比较——单层测试布局用此缺省）；逐 artifact 对全部 run 目录
   两两算首列键集合的 Jaccard（无序对全组合）+ mean/min；cost 按每 run 的 usd
   合计给 n/mean/std（总体标准差）。pairs 键 = 相对 E4 根的 posix 路径二元组。
-- invariance：扰动不变性（见 docstring；matches.csv = matching.write_match_draft
-  产物口径）。
+- invariance：扰动不变性（见 docstring；matches.csv 的列口径同 matching.write_match_draft
+  产物），匹配表由 python -m experiments.expkit.stability.perturb_match 生成。
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import argparse
 import csv
 import json
 import statistics
+import sys
 from itertools import combinations
 from pathlib import Path
 
@@ -99,9 +100,11 @@ def write_outputs(res: dict, out_dir) -> None:
     c = res["cost"]
     lines += ["", f"成本：n={c['n']}，mean={c['mean']}，std={c['std']}"]
     if res.get("perturb_invariance"):
-        lines += ["", "| 扰动变体 | entity_matched_fraction | relations_jaccard |", "|---|---|---|"]
+        lines += ["", "| 扰动变体 | entity_matched_fraction | relations_jaccard | 未确认配对/保留配对 |",
+                  "|---|---|---|---|"]
         for tv, pv in sorted(res["perturb_invariance"].items()):
-            lines.append(f"| {tv} | {pv['entity_matched_fraction']} | {pv['relations_jaccard']} |")
+            lines.append(f"| {tv} | {pv['entity_matched_fraction']} | {pv['relations_jaccard']} | "
+                         f"{pv['unconfirmed_pairs']}/{pv['retained_pairs']} |")
     (out_dir / "stability.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -136,12 +139,15 @@ def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
     per_ents = _book_entity_ids(perturbed_dir) or _first_col_keys(perturbed_dir / "entities.csv")
     sys2gold: dict[str, str] = {}
     confirmed = 0
+    retained = 0        # 两端都确实存在的配对（确认与否都算）
     with open(matches_csv, encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
+            if row["gold_id"] not in base_ents or row["sys_id"] not in per_ents:
+                continue
+            retained += 1
             if str(row.get("confirmed", "")).strip().lower() == "true":
-                if row["gold_id"] in base_ents and row["sys_id"] in per_ents:
-                    sys2gold[row["sys_id"]] = row["gold_id"]
-                    confirmed += 1
+                sys2gold[row["sys_id"]] = row["gold_id"]
+                confirmed += 1
 
     def triples(run_dir: Path, mapping: dict[str, str] | None = None) -> set[tuple]:
         out = set()
@@ -165,7 +171,9 @@ def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
     return {"entity_matched_fraction": confirmed / denom if denom else None,
             "relations_jaccard": jaccard(per_triples, base_triples),
             "confirmed": confirmed, "entities_baseline": len(base_ents),
-            "entities_perturbed": len(per_ents)}
+            "entities_perturbed": len(per_ents),
+            # 披露口径：保留下来却未确认的配对不进分子，数量如实报出
+            "retained_pairs": retained, "unconfirmed_pairs": retained - confirmed}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -175,23 +183,35 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--groups", default="repeat/*,crossmodel/*",
                     help="逗号分隔的 glob（相对 E4 根）")
     ap.add_argument("--perturb-baseline", default=None,
-                    help="可选：扰动对比基线目录（如 experiments/data/runs/E4/repeat/r1-20261126）")
+                    help="可选：扰动对比基线目录（如 experiments/data/runs/E4/repeat/r1-20261126），须与 --perturb-matches-dir 同给")
     ap.add_argument("--perturb-matches-dir", default=None,
-                    help="可选：存放 <变换名-p1|p2>.csv 匹配表的目录，自动汇总 6 组扰动不变性")
+                    help="可选：匹配表目录（每变体一张 <变体>.csv），由 "
+                         "python -m experiments.expkit.stability.perturb_match 生成；须与 --perturb-baseline 同给")
     args = ap.parse_args(argv)
+    if bool(args.perturb_baseline) != bool(args.perturb_matches_dir):
+        ap.error("--perturb-baseline 与 --perturb-matches-dir 须同时提供（匹配表由 "
+                 "python -m experiments.expkit.stability.perturb_match 生成）")
     res = compare_rounds(args.runs, groups=tuple(args.groups.split(",")))
-    if args.perturb_baseline and args.perturb_matches_dir:
+    if args.perturb_baseline:
         bdir = Path(args.perturb_baseline)
         mdir = Path(args.perturb_matches_dir)
         p_root = Path(args.runs) / "perturb"
         pinv = {}
+        no_table: list[str] = []
         if p_root.is_dir():
             for pd in sorted(p for p in p_root.iterdir() if p.is_dir() and not p.name.startswith("_")):
                 mcsv = mdir / f"{pd.name}.csv"
                 if mcsv.exists():
                     pinv[pd.name] = invariance(bdir, pd, mcsv)
+                else:
+                    no_table.append(pd.name)   # 不静默跳过：缺表的变体在 stderr 点名
         res["perturb_invariance"] = pinv
     write_outputs(res, args.out)
+    if args.perturb_baseline and no_table:
+        print(f"警告：{len(no_table)} 个扰动变体没有匹配表，已跳过不计：{'、'.join(no_table)}。"
+              f"先生成再评分：python -m experiments.expkit.stability.perturb_match "
+              f"--runs {args.runs} --baseline {args.perturb_baseline} --out {args.perturb_matches_dir}",
+              file=sys.stderr)
     print(f"E4 稳定性评分完成：{args.out}/stability.json")
 
 

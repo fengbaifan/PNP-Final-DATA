@@ -105,6 +105,17 @@ def assemble_all(*, date_tag: str, from_worktree: bool = False) -> list[Path]:
 
     created: list[Path] = []
 
+    # 先算出全部扰动文本并逐个核对确实改动了原文，再拷贝沙箱：任何一种扰动对冻结原文是空操作时
+    # 立即中止、不留半成品。否则对应沙箱照常生成，拿到的却是未扰动原文，白跑一轮还浑然不觉。
+    perturbed_texts: dict[str, str] = {}
+    for tname, ver in PERTURB_SPECS:
+        slot = f"{tname}-{ver}"
+        p_text = perturb.transform(tname, ver, raw_text)
+        if p_text == raw_text:
+            shutil.rmtree(BASE, ignore_errors=True)
+            sys.exit(f"[abort] 扰动 {slot} 没有改变第 7 章文本（空操作），已中止，未生成任何沙箱")
+        perturbed_texts[slot] = p_text
+
     def _init_box(rel_dir: str) -> Path:
         box = E4_WORK / rel_dir
         if box.exists():
@@ -135,7 +146,7 @@ def assemble_all(*, date_tag: str, from_worktree: bool = False) -> list[Path]:
     for tname, ver in PERTURB_SPECS:
         slot = f"{tname}-{ver}"
         box = _init_box(f"perturb/{slot}")
-        p_text = perturb.transform(tname, ver, raw_text)
+        p_text = perturbed_texts[slot]
         p_bytes = p_text.encode("utf-8")
         (box / "02-sources/02-Markdown/07_CHP-7.md").write_bytes(p_bytes)
         extra = (

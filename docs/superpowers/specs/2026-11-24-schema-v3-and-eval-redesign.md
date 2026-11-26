@@ -185,3 +185,4 @@
    - `retrieval --mode kb` 默认 `--kb-scope book` 构建主条件 `KB` / `BookPlusKB` 索引（与 `BookRAG` / `GraphRAG` / `LightRAG` 100% 同源公平对比），并支持 `--kb-scope all` 构建 `KB-Enriched` 扩展对照验证外部补足不损伤书内作答与无据拒答率。
 4. **E4 自包含沙箱与扰动基线闭合（`prepare_e4.py` / `stability.py`）**：
    - 新增 `prepare_e4.py` 一键生成 `repeat`×3、`perturb`×6（沙箱内仅置确定性扰动后文本，移除原文本）、`crossmodel`×1 共 10 个闭卷隔离沙箱；`repeat/r1` 同步导出书内 `entities.csv` / `relations.csv` 闭合 `stability.invariance` 评测链。
+   - 2026-11-26 评审后修补：`prepare_e4` 拷贝沙箱前核对六种扰动都确实改动文本（空操作即中止）；`footnotes` 按冻结原书的脚注引用写法（句末标点、逗号、引号或词尾的裸数字）识别标记；Stage1-Run 收口门禁对 E4 各轮目录按 `r<N>` 前缀认领；新增 `expkit/stability/perturb_match.py` 生成扰动前后的实体匹配表（离线、不调 LLM，只有名称/别名精确一致的配对自动确认，未确认配对不入分子并披露数量），`stability --perturb-baseline` 与 `--perturb-matches-dir` 须同给，缺匹配表的变体在 stderr 点名。

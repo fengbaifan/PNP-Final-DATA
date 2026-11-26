@@ -27,9 +27,11 @@ E4 只用冻结的第 7 章。各轮次均在由 `python -m experiments.runners.
 |---|---|---|
 | `reflow` | 段内空白归一后按固定宽度重新折行——换行位置全变，文字不变 | `reflow-p1`, `reflow-p2` |
 | `headers` | 按固定行数模拟分页，在页首插入模拟页眉行 | `headers-p1`, `headers-p2` |
-| `footnotes` | 脚注标记整体移至句边界处（标记集合不变） | `footnotes-p1`, `footnotes-p2` |
+| `footnotes` | 脚注引用标记挪到其后第 1 个（`p1`）或第 2 个（`p2`）句号或换行之前；只挪标记，不增删别的字符。冻结原书的脚注引用是贴在句末标点、逗号、引号或词尾的裸数字（如 `Rome,1`、`Amsterdam1;`），按这个写法识别 | `footnotes-p1`, `footnotes-p2` |
 
 产物落 `experiments/data/runs/E4/perturb/<变换名>-<p1|p2>/`：`entities.csv`、`relations.csv`、`cost.jsonl`（`system="E4-perturb"`）；`_meta.json` 记变换名、变体号与扰动文本哈希。
+
+扰动对比前先做一步实体配对：扰动轮的实体名称未必与基线轮逐字相同，评分只认配上的。配对表由 `python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 --baseline experiments/data/runs/E4/repeat/<run_id> --out experiments/data/output/scores/<版本>/e4/perturb-matches` 生成，每个变体一张 `<变体>.csv`，另附 `<变体>.ambiguity.csv` 歧义队列与 `perturb_matches_meta.json`。口径：离线、不调 LLM，只有名称或别名精确一致的配对自动确认；其余配对保留但不确认、不进分子，数量如实披露。已有配对表默认不覆盖，以免冲掉人工改过的确认列（重新生成加 `--force`）。
 
 ## 3 跨模型复制（`crossmodel`）：换个模型再跑一遍
 
@@ -40,5 +42,7 @@ E4 只用冻结的第 7 章。各轮次均在由 `python -m experiments.runners.
 ```bash
 python -m experiments.runners.prepare_e4 [--from-worktree]   # 一键生成 repeat×3 + perturb×6 + crossmodel×1 沙箱
 ```
+
+`prepare_e4` 在拷贝任何沙箱之前先核对六种扰动都确实改动了第 7 章文本；哪一种是空操作就中止、不生成沙箱（此前 `footnotes` 对真实文本是空操作，两个沙箱拿到的会是原文）。
 
 校验通过后拷入 `experiments/data/runs/E4/` 冻结，目录不再修改；重跑用新 `run_id`。
