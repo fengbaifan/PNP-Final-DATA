@@ -36,9 +36,10 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --out experiments/data/output/scores/synth-draft/e1 \
     --windows experiments/data/drafting/windows \
     --predicates experiments/configs/predicates.json \
-    --sources 02-sources/02-Markdown --grounded-refine
+    --sources . --grounded-refine
 ```
 
+- `--sources` 是 `evidence.csv` 里 `source_file` 的解析基准：`Ours-*` 协议规定 `source_file` 相对仓库根，故传 `.`。传 `02-sources/02-Markdown` 会全部解析失败、定位率静默为 0（此时命令会在 stderr 给出警告）。
 - 幻觉端点率（`hallucinated_endpoints`）双口径并读：raw 与 refined（`hallucinated_endpoints_refined`）；
 - 复核关系评分的 `gold_triple_merged` 合并计数。
 

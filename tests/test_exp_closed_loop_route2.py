@@ -118,6 +118,11 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
             {"mention_id": "m3", "entity_id": "u/p/gregory", "segment_id": "chp-7:s1",
              "surface_form": "Pope Gregory XV", "start_char": 38, "end_char": 53},
         ],
+        # 合规样例须带段表：严格门禁要求实体/关系/提及引用的段都在其中，评分层按段原文判窗口归属
+        source_units=[
+            {"unit_id": "chp-7:s1", "text": "Guercino painted Saint Petronilla for Pope Gregory XV in Rome, admired by Treccani."},
+            {"unit_id": "chp-7:s30", "text": "Much later in chapter tail Guercino met Pope Gregory XV again."},
+        ],
         external_provenance=[
             {"prov_id": "prov-1", "target_id": "r_ext_1", "source_name": "Treccani DBI",
              "url_or_id": "https://www.treccani.it/enciclopedia/guercino",

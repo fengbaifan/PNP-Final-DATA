@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -230,7 +231,9 @@ def main() -> None:
     ap.add_argument("--gold", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--sources", default=None,
-                    help="02-sources/02-Markdown 等源文目录（cwd 相对）；缺省=桩（不输出定位率）")
+                    help="evidence.csv 的 source_file 相对哪个目录解析（cwd 相对）。Ours-* 协议规定 "
+                         "source_file 相对仓库根，对应传 .；传 02-sources/02-Markdown 会全部解析失败、"
+                         "定位率静默为 0。缺省=桩（不输出定位率）")
     ap.add_argument("--grounded-refine", action="store_true",
                     help="幻觉端点精化口径（悬置①）：端点须匹配金标或名称见于"
                          "第 7/15 章文本；raw 口径保留同报。需 --sources")
@@ -296,6 +299,7 @@ def main() -> None:
     for name in ("rule_layer.json", "summary.md"):
         (out / name).unlink(missing_ok=True)
     results = {}
+    evidence_total = evidence_localized = 0
     for system_dir in sorted(Path(args.runs).iterdir()):
         if (
             not system_dir.is_dir()
@@ -307,17 +311,28 @@ def main() -> None:
             if not run_dir.is_dir() or run_dir.name.startswith("_"):
                 continue
             # 按 run_id 分键：重复轮次各自保留，聚合口径由报告层决定（不做 last-run-wins）
-            results.setdefault(system_dir.name, {})[run_dir.name] = score_run(
+            scored = score_run(
                 run_dir, gold, grounded_texts=grounded_texts,
                 windows_dir=windows_dir,
                 compat_classes=compat_cls,
                 symmetric_preds=sym_preds,
             )
+            loc = scored.get("evidence_localization")
+            if loc:
+                evidence_total += loc["total"]
+                evidence_localized += loc["localized"]
+            results.setdefault(system_dir.name, {})[run_dir.name] = scored
     out.mkdir(parents=True, exist_ok=True)
     (out / "rule_layer.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "summary.md").write_text(
         reportgen.render_summary(results), encoding="utf-8")
+    if evidence_total and not evidence_localized:
+        # 定位率本身是指标，不可解析计 0 是合法结果，故评分照常；但整批 0 行可解析
+        # 更像路径基准配错，必须在 stderr 说出来，不让它静默成“证据质量差”。
+        print(f"警告：共 {evidence_total} 行进入评定集的证据 0 行可解析，证据定位率为 0。"
+              "若非预期，请核对 --sources 的路径基准与 evidence.csv 的 source_file 写法是否一致"
+              "（Ours-* 协议规定 source_file 相对仓库根，对应 --sources .）", file=sys.stderr)
     print(f"scored {len(results)} systems -> {out}")
 
 

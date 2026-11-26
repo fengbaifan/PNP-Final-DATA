@@ -175,6 +175,7 @@
 1. **E1 沙箱外部快照与双视图分源（路线 2）**：
    - 本地文件系统严格白名单隔离不变；S3 外部消歧与 S5 缺口补足允许访问公开权威库（`Ours-NoAlign` 依消融定义除外），严禁借转引 Haskell 本书的二手网页倒填书内事实；一切采纳的外部身份/字段/关系必须在 run 目录根落盘 `external_provenance.jsonl`（含 `prov_id, target_id, source_name, url_or_id, accessed_date, excerpt_quote, sha256`），由 `runpack --strict-ours` 强校验外键闭合。
    - `Ours-*` 必供 `relation_meta.csv`（`origin=book` 必填原书支持段 `source_units`，`origin=external` 必填 `prov_ids`）；`entity_meta.csv` 增 `origin, prov_ids`，且 `description` 严格只写两章书内陈述（防外部文本泄漏入 Track B）。
+   - `Ours-*` 必供 `source_units.jsonl`（每个段的 `unit_id` 与逐字原文 `text`），`entity_meta` / `relation_meta` 的 `source_units` 与 `mentions` 的 `segment_id` 引用的段都必须在其中：金标 37 段窗口取自分节文件的 S0 切分，`Ours-*` 沙箱只有整章文件且排版不同，段 ID 与提及偏移不可能与金标重合；窗口归属因此不按 ID 相等，而与分块基线同一逻辑——按段原文是否落在窗口文本里判定（2026-11-26 评审后由用户裁决补入）。
    - `window_scope.project_run_to_window` 默认切出**纯书内窗口子图 $G_{\text{win}}^{\text{book}}$**（剔除 `origin="external"` 实体与关系，并阻断同章非窗口段书内边混入），供 `cli_match`、`rule_layer`、`judge_layer --mode e1`、`fact_retention` 与 `blind_pool` 同尺公平计算；同时自动生成 `external_expansion` 统计块量化有界外部扩展规模、快照绑定率与零未声明端点率。
 2. **E2 分层母体加权与双源零污染评分器（`scoring/audit_score.py`）**：
    - 对 1,250 行审计样本同时输出样本率（Wilson 95% CI）与基于 `_meta.json` `strata_population` 的 Cochran 分层母体无偏估计（含有限母体校正 95% CI），单列 `relations` 与 `fields` 的 `origin=book` vs `origin=external` 准确率及 `fields.origin_correct` 零污染率。

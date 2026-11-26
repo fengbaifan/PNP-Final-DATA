@@ -75,7 +75,7 @@ python -m experiments.expkit.synth.cli_synth calibration \
 ## 4 八系统构建运行（E1 方法对照与消融）
 
 - `Oneshot` / `Twostage`（两条脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本（CLI `--chapter` 单章调用仅用于冒烟/排查）；
-- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，书内关系在 `relation_meta.csv` 填齐原书 `segment_id`；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结；
+- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结；
 - `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
 
 ## 5 问答作答（E3：同一题集、六种检索条件）

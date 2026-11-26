@@ -1,0 +1,206 @@
+"""Ours-* 的窗口归属按段原文判定（与分块基线同一逻辑），不按段 ID。
+
+背景：金标 37 段窗口取自分节文件的 S0 切分（段 ID 形如 chp-7:07_CHP-7_sec_i:l205-213），
+Ours-* 沙箱只有整章文件且排版不同，两者段 ID 不可能重合。修复前协议只要求段级溯源、不要求
+带原文的 source_units.jsonl，合规产物在窗口投影里被清零（0 实体 0 关系）而严格门禁不报错。
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from experiments.expkit.eval import window_scope
+from experiments.expkit.freeze import inputs
+from experiments.expkit.gate import runpack
+from experiments.runners import common, prepare_ours
+
+WINDOW_ID = "chp-7:07_CHP-7_sec_i:l205-213"          # 金标侧：分节文件里切出来的段
+WINDOW_TEXT = "Guercino painted Saint Petronilla for Pope Gregory XV in Rome."
+IN_ID = "chp-7:07_CHP-7:l404-l410"                   # Ours-* 侧：整章文件里切出来的段，原文落在窗口内
+OUT_ID = "chp-7:07_CHP-7:l430-l431"                  # Ours-* 侧：原文在窗口之外
+OUT_TEXT = ("Much later in the chapter, long after the window ends, "
+            "Tiepolo worked for a different patron in Venice.")
+COST = [{"system": "Ours-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1,
+         "calls": 1, "usd": 0.01, "seconds": 1}]
+
+
+def _make_windows(tmp_path: Path) -> Path:
+    wdir = tmp_path / "windows"
+    wdir.mkdir()
+    (wdir / "windows-ch7.csv").write_text(
+        "segment_id,chapter,source_file,line_start,line_end,text\n"
+        f'{WINDOW_ID},7,07_CHP-7_sec_i.md,205,213,"{WINDOW_TEXT}"\n',
+        encoding="utf-8",
+    )
+    return wdir
+
+
+def _ours_rows(*, dangling_refs: bool = False) -> dict:
+    """一份合规的 Ours-Full 产物；dangling_refs=True 时刻意让三处溯源指向段表里没有的段。"""
+    return dict(
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person", "origin": "book"},
+                  {"entity_id": "e2", "name": "Pope Gregory XV", "type": "person", "origin": "book"},
+                  {"entity_id": "e3", "name": "Tiepolo", "type": "person", "origin": "book"}],
+        relations=[{"relation_id": "r1", "subject_id": "e2", "object_id": "e1",
+                    "predicate": "created_by", "direction": "->", "origin": "book"},
+                   {"relation_id": "r2", "subject_id": "e3", "object_id": "e1",
+                    "predicate": "influenced_by", "direction": "->", "origin": "book"},
+                   {"relation_id": "r-ext", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "friend_of", "direction": "<->", "origin": "external"}],
+        qualifiers=[],
+        evidence=[{"item_id": "r1", "source_file": "02-sources/02-Markdown/07_CHP-7.md",
+                   "source_span": "L404-L410"},
+                  {"item_id": "r2", "source_file": "02-sources/02-Markdown/07_CHP-7.md",
+                   "source_span": "L430-L431"}],
+        cost_rows=COST,
+        entity_meta=[
+            {"entity_id": "e1", "name_en": "Guercino", "aliases": "", "origin": "book",
+             "source_units": f"{IN_ID};chp-7:07_CHP-7:l99-l99" if dangling_refs else IN_ID},
+            {"entity_id": "e2", "name_en": "Pope Gregory XV", "aliases": "", "origin": "book",
+             "source_units": IN_ID},
+            {"entity_id": "e3", "name_en": "Tiepolo", "aliases": "", "origin": "book",
+             "source_units": OUT_ID},
+        ],
+        relation_meta=[
+            {"relation_id": "r1", "undirected": "false", "origin": "book", "source_units": IN_ID},
+            {"relation_id": "r2", "undirected": "false", "origin": "book",
+             "source_units": "chp-7:07_CHP-7:l77-l77" if dangling_refs else OUT_ID},
+            {"relation_id": "r-ext", "undirected": "false", "origin": "external",
+             "source_units": "", "prov_ids": "prov-1"},
+        ],
+        mentions=[
+            {"mention_id": "m1", "entity_id": "e1", "segment_id": IN_ID,
+             "surface_form": "Guercino", "start_char": 0, "end_char": 8},
+            {"mention_id": "m2", "entity_id": "e2", "segment_id": IN_ID,
+             "surface_form": "Pope Gregory XV", "start_char": 29, "end_char": 44},
+            {"mention_id": "m3", "entity_id": "e3",
+             "segment_id": "chp-7:07_CHP-7:l55-l55" if dangling_refs else OUT_ID,
+             "surface_form": "Tiepolo", "start_char": 57, "end_char": 64},
+        ],
+        external_provenance=[{"prov_id": "prov-1", "target_id": "r-ext", "source_name": "Treccani DBI",
+                              "url_or_id": "https://www.treccani.it/x", "accessed_date": "2026-11-26",
+                              "excerpt_quote": "amico", "sha256": "h"}],
+    )
+
+
+def _write_ours(run_dir: Path, *, with_units: bool = True, dangling_refs: bool = False) -> Path:
+    rows = _ours_rows(dangling_refs=dangling_refs)
+    units = [{"unit_id": IN_ID, "text": WINDOW_TEXT}, {"unit_id": OUT_ID, "text": OUT_TEXT}]
+    common.write_run_dir(run_dir, source_units=units if with_units else None, **rows)
+    return run_dir
+
+
+def test_strict_ours_requires_source_units_with_segment_text(tmp_path: Path):
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1", with_units=False)
+
+    strict = runpack.validate(run_dir, strict_ours=True)
+    assert any("source_units.jsonl" in e for e in strict["errors"])
+
+    lenient = runpack.validate(run_dir)   # 非严格口径面向四基线，不得因缺该文件报错
+    assert lenient["errors"] == []
+
+
+def test_strict_ours_rejects_provenance_pointing_outside_source_units(tmp_path: Path):
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1", dangling_refs=True)
+
+    errors = runpack.validate(run_dir, strict_ours=True)["errors"]
+
+    assert any("entity_meta.csv" in e and "l99-l99" in e for e in errors)
+    assert any("relation_meta.csv" in e and "l77-l77" in e for e in errors)
+    assert any("mentions.csv" in e and "l55-l55" in e for e in errors)
+
+
+def test_ours_segments_are_windowed_by_text_when_ids_differ_from_gold(tmp_path: Path):
+    wdir = _make_windows(tmp_path)
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
+
+    assert runpack.validate(run_dir, strict_ours=True) == {"errors": [], "warnings": []}
+
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    # 段 ID 与金标窗口段无一相同；归属只看段原文是否落在窗口文本里
+    assert WINDOW_ID not in {u["unit_id"] for u in
+                             map(json.loads, (run_dir / "source_units.jsonl").read_text(encoding="utf-8").splitlines())}
+    assert set(proj["entities"]) == {"e1", "e2"}
+    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]   # 窗口外书内边与外部边都不计
+    assert proj["membership"]["units_summary"] == {"in": 1, "straddle": 0, "out": 1}
+
+
+# ---------------- rule_layer 的证据路径基准 ----------------
+
+def _write_fixture_run(run: Path) -> None:
+    def w(name, header, body):
+        run.mkdir(parents=True, exist_ok=True)
+        with open(run / name, "w", newline="", encoding="utf-8") as fh:
+            cw = csv.DictWriter(fh, fieldnames=header)
+            cw.writeheader()
+            cw.writerows(body)
+
+    w("entities.csv", ["entity_id", "name", "type"],
+      [{"entity_id": "s1", "name": "Guercino", "type": "person"}])
+    w("relations.csv", ["relation_id", "subject_id", "object_id", "predicate", "direction", "origin"],
+      [{"relation_id": "sr1", "subject_id": "s1", "object_id": "s1", "predicate": "active_at",
+        "direction": "->", "origin": "book"}])
+    # Ours-* 协议规定的写法：source_file 相对仓库根
+    w("evidence.csv", ["item_id", "source_file", "source_span"],
+      [{"item_id": "sr1", "source_file": "02-sources/02-Markdown/a.md", "source_span": "L1"}])
+    (run / "cost.jsonl").write_text(json.dumps(COST[0]) + "\n", encoding="utf-8")
+
+
+def _write_fixture_gold(gold: Path) -> None:
+    gold.mkdir(parents=True)
+    (gold / "entities.csv").write_text("gold_id,type\ng1,person\n", encoding="utf-8")
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8")
+    (gold / "entity_matches.csv").write_text(
+        "gold_id,sys_id,match_type,confirmed\ng1,s1,exact,true\n", encoding="utf-8")
+
+
+def _run_rule_layer(tmp_path: Path, sources: Path):
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    cmd = [sys.executable, "-m", "experiments.scoring.rule_layer", "--runs", str(tmp_path / "runs"),
+           "--gold", str(tmp_path / "gold"), "--out", str(tmp_path / "scores"), "--sources", str(sources)]
+    r = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
+    data = json.loads((tmp_path / "scores" / "rule_layer.json").read_text(encoding="utf-8"))
+    return r, data["Ours-Full"]["r1"]["evidence_localization"]
+
+
+def test_rule_layer_cli_warns_when_no_evidence_row_resolves(tmp_path: Path):
+    _write_fixture_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_fixture_gold(tmp_path / "gold")
+    md = tmp_path / "base" / "02-sources" / "02-Markdown" / "a.md"
+    md.parent.mkdir(parents=True)
+    md.write_text("Guercino was active in Rome.\n", encoding="utf-8")
+
+    # 基准目录传成 Markdown 目录：按协议写的仓库根相对路径全部解析失败，定位率是 0，但必须在 stderr 提示
+    r_wrong, loc_wrong = _run_rule_layer(tmp_path, md.parent)
+    assert r_wrong.returncode == 0 and loc_wrong["rate"] == 0.0   # 评分照常，不因提示改变口径
+    assert "--sources" in r_wrong.stderr
+
+    # 基准目录传仓库根：全部解析成功，不该有这条提示
+    r_right, loc_right = _run_rule_layer(tmp_path, tmp_path / "base")
+    assert r_right.returncode == 0 and loc_right["rate"] == 1.0
+    assert "--sources" not in r_right.stderr
+
+
+# ---------------- 协议、沙箱入口与手册的文字契约 ----------------
+
+def test_protocol_and_sandbox_entry_list_source_units_and_drop_id_alignment_claim():
+    protocol = prepare_ours.PROTO_SRC.read_text(encoding="utf-8")
+    sandbox_entry = prepare_ours.agents_md("Ours-Full", "r1-x")
+    for text in (protocol, sandbox_entry):
+        assert "source_units.jsonl" in text
+    # 沙箱入口是 f-string：示例 JSON 的花括号必须原样输出，不能被当成占位符求值
+    assert '{"unit_id","text"}' in sandbox_entry
+    # 段 ID 与金标不重合，协议不得再声称按段 ID 或提及偏移精确对齐
+    assert "偏移锚点精确对齐" not in protocol
+    assert "精确滤除同章非窗口段" not in protocol
+
+
+def test_rule_layer_docs_pass_repository_root_as_sources():
+    for rel in ("experiments/README.md", "experiments/runners/RUNBOOK-Stage1-Dryrun.md"):
+        text = (inputs.REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "--sources 02-sources/02-Markdown" not in text   # 与协议的仓库根相对路径不匹配，定位率会静默为 0
+        assert "--sources ." in text

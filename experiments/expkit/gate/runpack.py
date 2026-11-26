@@ -12,9 +12,13 @@ errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工�
   url_or_id/accessed_date/excerpt_quote）、唯一性与 target_id 外键引用；entity_meta /
   relation_meta 的 prov_ids 非空时强制校验引用到的 prov_id 存在。
 - strict_ours=True（专供 Ours-* 沙箱运行验收）：额外强制 entity_meta.csv、
-  relation_meta.csv、mentions.csv 齐备，origin!='external' 的书内关系在
-  relation_meta.csv 中必须提供非空 source_units，且一切 origin=='external' 的
-  实体与关系必须 100% 绑定 external_provenance.jsonl 快照记录。
+  relation_meta.csv、mentions.csv、source_units.jsonl 齐备；origin!='external' 的
+  书内关系在 relation_meta.csv 中必须提供非空 source_units；一切 origin=='external'
+  的实体与关系必须 100% 绑定 external_provenance.jsonl 快照记录。source_units.jsonl
+  登记每个段的 unit_id 与逐字原文 text，entity_meta / relation_meta 的 source_units
+  与 mentions 的 segment_id 必须引用其中的段：评分层按段原文判定窗口归属、不按段 ID
+  （Ours-* 段 ID 取自整章文件，与金标窗口取自分节文件的段 ID 不重合），缺这张表时
+  合规产物会在窗口投影里被清零。
 """
 from __future__ import annotations
 
@@ -155,6 +159,27 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
             if eid not in entity_ids:
                 errors.append(f"mentions.csv 行 {row.get('mention_id')}: 引用不存在的 entity_id {eid}")
 
+    # 分块/分段溯源旁路表：评分层按每个来源单元的原文判定它是否落在金标窗口内，不按单元 ID。
+    # 逐行结构检查只在 Ours-* 严格口径下做，四基线的非严格校验口径不变。
+    su_rows: list[dict] | None = None
+    unit_ids: set[str] = set()
+    su_path = run_dir / "source_units.jsonl"
+    if su_path.exists():
+        try:
+            su_rows = inputs.read_jsonl(su_path)
+        except Exception as exc:
+            su_rows = []
+            errors.append(f"source_units.jsonl: 无法解析（{exc}）")
+        for idx, u in enumerate(su_rows, start=1):
+            uid = str(u.get("unit_id") or "").strip()
+            if not uid or not str(u.get("text") or "").strip():
+                if strict_ours:
+                    errors.append(f"source_units.jsonl 第 {idx} 行缺 unit_id 或 text")
+                continue
+            if uid in unit_ids and strict_ours:
+                errors.append(f"source_units.jsonl: unit_id 重复：{uid}")
+            unit_ids.add(uid)
+
     # 外部来源可复现快照清册校验
     prov_path = run_dir / "external_provenance.jsonl"
     prov_ids: set[str] = set()
@@ -238,6 +263,24 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
         ):
             if loaded is None:
                 errors.append(f"{req_sidecar}: Ours-* 严格验收模式下必备")
+        if su_rows is None:
+            errors.append("source_units.jsonl: Ours-* 严格验收模式下必备"
+                          "（评分层按段原文判定窗口归属，不按段 ID）")
+        elif not su_rows:
+            errors.append("source_units.jsonl: 为空——须登记 S0 切出的每一段（unit_id 与逐字原文 text）")
+        else:
+            for tbl_name, id_col, col, rows_ in (
+                ("entity_meta.csv", "entity_id", "source_units", em_rows or []),
+                ("relation_meta.csv", "relation_id", "source_units", rm_rows or []),
+                ("mentions.csv", "mention_id", "segment_id", m_rows or []),
+            ):
+                for row in rows_:
+                    missing = [x for x in _split_ids(row.get(col)) if x not in unit_ids]
+                    if missing:
+                        errors.append(
+                            f"{tbl_name} 行 {row.get(id_col)}: {col} 引用了 "
+                            f"source_units.jsonl 中不存在的段 {missing}"
+                        )
         if rel_rows and rm_rows is not None:
             for r in rel_rows:
                 rid = r.get("relation_id")
@@ -284,7 +327,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="校验单个 run 目录布局与溯源契约")
     ap.add_argument("run_dir", help="待验 run 目录路径（如 experiments/data/runs/Ours-Full/r1-20261126）")
     ap.add_argument("--strict-ours", action="store_true",
-                    help="启用 Ours-* 严格验收门槛（强制旁路表、书内边段级溯源与外部快照闭合）")
+                    help="启用 Ours-* 严格验收门槛（强制旁路表与带原文的段表、书内边段级溯源与外部快照闭合）")
     args = ap.parse_args(argv)
     res = validate(Path(args.run_dir), strict_ours=args.strict_ours)
     for w in res["warnings"]:

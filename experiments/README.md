@@ -123,7 +123,7 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --out experiments/data/output/scores/<adjudicated|pooled>/e1 \
     --windows experiments/data/drafting/windows \
     --predicates experiments/configs/predicates.json \
-    [--sources 02-sources/02-Markdown --grounded-refine]
+    [--sources . --grounded-refine]                          # --sources 是 evidence.csv 里 source_file 的解析基准：Ours-* 协议规定 source_file 相对仓库根，故传 .
 pytest tests/test_exp_*.py -v                             # 装置测试
 ```
 
@@ -150,7 +150,7 @@ python -m experiments.runners.lightrag_runner --chapter 7 --run-id r1 [--workdir
   python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours  # 沙箱拷回前强检双源分界与外部快照闭合
   ```
 
-  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
+  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`、`source_units.jsonl`——每段带逐字原文；`Ours-*` 的段 ID 取自整章文件，与金标窗口取自分节文件的段 ID 不重合，评分层因此按段原文判定窗口归属，与分块基线同一逻辑）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
 
 E3 问答题集与检索条件作答（100 道有据题严格限定 `origin=book` 且原书行号可解析 + 20 道全库无据题）：
 

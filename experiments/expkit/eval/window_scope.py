@@ -9,9 +9,11 @@
 - 主评测视图 G_win^book = (entities_in_window, relations_in_window)：
   * 自动排除 origin == 'external' 的纯外部扩展实体与外部扩展关系（四基线 origin 为空或
     'framework'/'oneshot'/'twostage'/'book' 均属非外部书内派生，零改动兼容）；
-  * 精确段级溯源系统（Ours-*）：实体需 mentions 或 entity_meta.source_units 命中窗口段；
-    书内关系需两端均在窗口书内实体集内，且当提供 relation_meta.csv 时其 source_units 必须非空
-    并命中窗口段（阻断同章非窗口段的书内边因两端实体在窗口内共现而漏入窗口）；
+  * 段级溯源系统（Ours-*）：与分块系统同一逻辑——source_units.jsonl 登记每个段的原文，
+    段 ID 与金标窗口段 ID 不重合（金标窗口取自分节文件、Ours-* 沙箱只有整章文件），
+    归属只按段原文是否落在窗口文本里判定，不按 ID 相等；实体需有落在窗口内的段
+    （或跨界且名称见于窗口文本），书内关系需 relation_meta.source_units 所指的段
+    落在窗口内或跨界（阻断窗口外的书内边因两端实体在窗口内共现而漏入窗口）；
   * 块级溯源系统（Twostage / GraphRAG / LightRAG）：in_window 块直留、straddle 跨界块要求
     窗口文本接地、out_of_window 块滤除；
   * 无分块单发系统（Oneshot）：按窗口原文词边界子串接地投影。
