@@ -10,6 +10,7 @@ import random
 import unicodedata
 from pathlib import Path
 
+from experiments.expkit.analysis import spans
 from experiments.expkit.qa.retrieval import ku_display
 
 TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "configs" / "qa-templates.json"
@@ -101,16 +102,34 @@ def _aliases(names: dict, ku_id: str) -> list[str]:
     return [zh] + ([en] if en else [])
 
 
+def _is_book_locatable(r: dict, resolver=None) -> bool:
+    """E3 有据题准入铁律：必须为 status=='formal' 且 origin=='book'，且具备可解析的原书 .md 行号跨度。
+    彻底排除 origin=='external' 的外部网站关系混入「书中记载」题集导致对纯书基线（BookRAG/GraphRAG/LightRAG）的信息源不公。
+    """
+    if r.get("status") != "formal":
+        return False
+    origin = str(r.get("origin") or "book").strip().lower()
+    if origin != "book":
+        return False
+    sf = str(r.get("source_file") or "").strip()
+    ss = str(r.get("source_span") or "").strip()
+    if not sf or not ss or sf.startswith(("http://", "https://")) or not sf.endswith(".md"):
+        return False
+    if spans.normalize_span(ss) is None:
+        return False
+    if resolver is not None and resolver(sf, ss) is None:
+        return False
+    return True
+
+
 def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
-                   templates: dict | None = None) -> list[dict]:
-    """formal + 模板已列 + 证据完整的关系 → 单跳题；按谓词族分组轮转取样。"""
+                   templates: dict | None = None, resolver=None) -> list[dict]:
+    """formal + origin=='book' + 模板已列 + 原书行号可解析的关系 → 单跳题；按谓词族分组轮转取样。"""
     tpl = (templates or load_templates())["single"]
     rng = random.Random(seed)
     by_pred: dict[str, list[dict]] = {}
     for r in rels:
-        if r.get("status") != "formal" or r["predicate"] not in tpl:
-            continue
-        if not (r.get("source_file") and r.get("source_span")):
+        if r.get("predicate") not in tpl or not _is_book_locatable(r, resolver=resolver):
             continue
         by_pred.setdefault(r["predicate"], []).append(r)
     groups = [by_pred[p] for p in sorted(by_pred)]
@@ -142,11 +161,11 @@ def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
     return out
 
 
-def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int) -> list[dict]:
-    """2-hop 链 A–e1–B–e2–C → 多跳题；金标答案 = 中间实体 B，题面不得出现 B。"""
+def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int,
+                  resolver=None) -> list[dict]:
+    """2-hop 链 A–e1–B–e2–C（双边均须 origin=='book' 且原书行号可定位）→ 多跳题；金标答案 = 中间实体 B。"""
     rng = random.Random(seed)
-    edges = [r for r in rels if r.get("status") == "formal"
-             and r.get("source_file") and r.get("source_span")]
+    edges = [r for r in rels if _is_book_locatable(r, resolver=resolver)]
     adj: dict[str, list[dict]] = {}
     for r in edges:
         adj.setdefault(r["subject_ku_id"], []).append(r)
@@ -196,13 +215,13 @@ def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int) -> list[dict
     return out
 
 
-def gen_qualifier(rels: list[dict], names: dict, n: int, seed: int) -> list[dict]:
-    """time/role/scope 至少一项非空的 formal 关系 → 限定敏感题。"""
+def gen_qualifier(rels: list[dict], names: dict, n: int, seed: int,
+                  resolver=None) -> list[dict]:
+    """time/role/scope 至少一项非空的纯书内 formal 关系 → 限定敏感题。"""
     rng = random.Random(seed)
     pred_zh = load_templates().get("pred_zh", {})
-    cands = [r for r in rels if r.get("status") == "formal"
-             and any(r.get(k) for k in ("time", "role", "scope"))
-             and r.get("source_file") and r.get("source_span")]
+    cands = [r for r in rels if _is_book_locatable(r, resolver=resolver)
+             and any(r.get(k) for k in ("time", "role", "scope"))]
     rng.shuffle(cands)
     cands = cands[:n]
     out: list[dict] = []

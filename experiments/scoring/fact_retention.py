@@ -287,3 +287,90 @@ def score_fact_retention(
         encoding="utf-8",
     )
     return summary
+
+
+def _normalize_gold_statement(row: dict) -> dict:
+    """兼容 Schema v3 statements.csv 列名（subj_gold_id/obj_gold_id/obj_literal/evidence_quote）。"""
+    out = dict(row)
+    if not out.get("subj") and out.get("subj_gold_id"):
+        out["subj"] = out["subj_gold_id"]
+    if not out.get("obj"):
+        out["obj"] = out.get("obj_gold_id") or out.get("obj_literal") or ""
+    if not out.get("quote") and out.get("evidence_quote"):
+        out["quote"] = out["evidence_quote"]
+    return out
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+    from collections import defaultdict
+    from experiments.expkit.eval import window_scope
+    from experiments.expkit.freeze import inputs
+    from experiments.scoring import judge_layer
+
+    ap = argparse.ArgumentParser(description="E1 Track B 原子事实保留率与认识论保真度 CLI")
+    ap.add_argument("--runs", required=True, help="运行根目录（如 experiments/data/runs）")
+    ap.add_argument("--gold", required=True, help="金标目录（含 statements.csv 与 entity_matches.csv）")
+    ap.add_argument("--windows", default=None, help="37 段窗口目录（启用纯书内窗口子图投影）")
+    ap.add_argument("--out", required=True, help="输出目录")
+    ap.add_argument("--judges", default="judge_a,judge_b", help="逗号分隔裁判角色")
+    ap.add_argument("--models", default="experiments/configs/models.json")
+    ap.add_argument("--config", default="experiments/configs/judges.json")
+    ap.add_argument("--systems", default=None, help="可选：逗号分隔参评系统过滤")
+    args = ap.parse_args(argv)
+
+    gold_dir = Path(args.gold)
+    stmts = [_normalize_gold_statement(r) for r in inputs.read_csv_rows(gold_dir / "statements.csv")]
+    matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv")
+    has_scoped = any(str(m.get("system") or "").strip() for m in matches)
+
+    sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
+    runs_root = Path(args.runs)
+    subgraphs: dict[str, dict] = {}
+    for sdir in sorted(runs_root.iterdir()):
+        if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in ("E4", "qa"):
+            continue
+        if sys_filter and sdir.name not in sys_filter:
+            continue
+        for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
+            if not (rdir / "entities.csv").exists():
+                continue
+            proj = (
+                window_scope.project_run_to_window(rdir, args.windows, write_membership=False)
+                if args.windows else window_scope.filter_book_run(rdir)
+            )
+            g2s = {}
+            for m in matches:
+                if str(m.get("confirmed") or "").strip().lower() != "true":
+                    continue
+                if has_scoped and (
+                    str(m.get("system") or "").strip() != sdir.name
+                    or str(m.get("run_id") or "").strip() != rdir.name
+                ):
+                    continue
+                if m.get("sys_id") in proj["entities"]:
+                    g2s[m["gold_id"]] = m["sys_id"]
+            quals: dict[str, dict] = defaultdict(dict)
+            if (rdir / "qualifiers.csv").exists():
+                for q in inputs.read_csv_rows(rdir / "qualifiers.csv"):
+                    quals[q["relation_id"]][q["qual_key"]] = q["qual_value"]
+            subgraphs[f"{sdir.name}/{rdir.name}"] = {
+                "g2s": g2s,
+                "entities": proj["entities"],
+                "relations": proj["relations"],
+                "entity_meta": proj["entity_meta"],
+                "relation_meta": proj["relation_meta"],
+                "qualifiers": dict(quals),
+            }
+
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    judges = [judge_layer.JudgeRuntime.build(name=n.strip(), models_path=args.models)
+              for n in args.judges.split(",") if n.strip()]
+    score_fact_retention(
+        stmts, subgraphs, judges, args.out, dispute_gap=cfg.get("dispute_score_gap", 0.5)
+    )
+    print(f"fact-retention summary written: {Path(args.out) / 'fact-retention-summary.json'}")
+
+
+if __name__ == "__main__":
+    main()

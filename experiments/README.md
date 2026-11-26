@@ -146,12 +146,13 @@ python -m experiments.runners.lightrag_runner --chapter 7 --run-id r1 [--workdir
   执行环境用 `prepare_ours` 生成自包含沙箱（白名单只含两章冻结原文与规则快照，裁剪 diff 与取材 commit 随沙箱留痕，详见 `protocols/agent-runs.md`）：
 
   ```bash
-  python -m experiments.runners.prepare_ours   # 四条件各生成 r1-<今日>；重跑指定 <Ours-名> <新run_id>
+  python -m experiments.runners.prepare_ours [--from-worktree]   # 四条件各生成 r1-<今日>；重跑指定 <Ours-名> <新run_id>
+  python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours  # 沙箱拷回前强检双源分界与外部快照闭合
   ```
 
-  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，读取权限仅限该目录）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，实体 id 用 KU 路径，成本 `note` 标 `estimated`）→ 主仓库侧 `runpack.validate` 通过后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
+  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
 
-E3 问答题集与六条件作答：
+E3 问答题集与检索条件作答（100 道有据题严格限定 `origin=book` 且原书行号可解析 + 20 道全库无据题）：
 
 ```bash
 python -m experiments.expkit.qa.qa_gen --tables 04-knowledge/tables \
@@ -159,8 +160,10 @@ python -m experiments.expkit.qa.qa_gen --tables 04-knowledge/tables \
     [--n-single 50 --n-multi 35 --n-qualifier 15 --n-unsupported 20]
 python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Markdown \
     --out experiments/.work/index/book.npz        # BookRAG / BookPlusKB 书索引（全书）
-python -m experiments.expkit.qa.retrieval --mode kb --inputs 04-knowledge/tables \
-    --out experiments/.work/index/kb.npz          # KB / BookPlusKB 知识库事实索引
+python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --inputs 04-knowledge/tables \
+    --out experiments/.work/index/kb.npz          # KB / BookPlusKB 纯书内同源公平索引（默认）
+python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --inputs 04-knowledge/tables \
+    --out experiments/.work/index/kb_enriched.npz # 可选扩展对照 KB-Enriched（含外部补足）
 python -m experiments.runners.qa_answer \
     --qa experiments/data/gold/qa/qa.jsonl --condition KB \
     --answer-role answer_open --kb-index experiments/.work/index/kb.npz \
@@ -171,9 +174,22 @@ python -m experiments.runners.qa_answer \
 - 作答角色：`ClosedBook` 用 `answer_closed`，其余五个检索条件用 `answer_open`（`models.json` 角色名）。
 - reranker（本机 vLLM `bge-reranker` `:8001`）：`BookRAG` / `KB` / `BookPlusKB` 检索 embed top-20 → rerank top-5；服务不可用自动降级 embed 序并在 `contexts.jsonl` `meta` 显式披露（`rerank: "skipped(…)"`），不静默。
 
-评分层（规则 + 裁判 + 校准）：
+评分层（E1–E3 规则 + 裁判 + E2 分层审计 + 校准 + 单盲池化，全 CLI 化）：
 
 ```bash
+python -m experiments.scoring.judge_layer --mode e1 --runs experiments/data/runs \
+    --windows experiments/data/drafting/windows --judges judge_a \
+    --out experiments/data/output/scores/<version>/e1          # E1 书内窗口证据支持率
+python -m experiments.scoring.fact_retention --runs experiments/data/runs \
+    --gold experiments/data/gold/<adjudicated|pooled> \
+    --windows experiments/data/drafting/windows \
+    --out experiments/data/output/scores/<version>/e1          # E1 Track B 原子事实保留率
+python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs \
+    --gold experiments/data/gold/adjudicated \
+    --windows experiments/data/drafting/windows \
+    --out experiments/data/gold/pooled                         # Stage2-Eval 单盲池化抽样（随后 apply）
+python -m experiments.scoring.audit_score --audit experiments/data/audit \
+    --out experiments/data/output/scores/<version>/e2          # E2 五层母体加权与双源零污染审计
 python -m experiments.scoring.qa_rule --answers <run>/answers.csv \
     --contexts <run>/contexts.jsonl --qa experiments/data/gold/qa/qa.jsonl \
     --out experiments/data/output/scores/<version>/rule/<COND>
@@ -211,6 +227,9 @@ python -m experiments.expkit.synth.cli_synth diff \
 python -m experiments.expkit.synth.cli_synth derive \
     --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
     --out experiments/data/drafting/synth/derived-rel-a-ch7.csv
+python -m experiments.expkit.synth.cli_synth build-gold \
+    --synth experiments/data/drafting/synth --chapters 7,15 \
+    --mode synth-draft --out experiments/data/drafting/adapted-synth-draft   # Stage2-Gold 换 --mode adjudicated --out experiments/data/gold/adjudicated
 python -m experiments.expkit.synth.cli_synth calibration \
     --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
     --out experiments/data/drafting/synth/calibration-set.jsonl

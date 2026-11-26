@@ -12,6 +12,7 @@
     "qualifier": 15,
     "unsupported": 20
   },
+  "origin_policy": "book_only_for_answerable__all_origins_excluded_for_unsupported",
   "shortfall": {
     "single": 0,
     "multi": 0,
@@ -20,7 +21,8 @@
   },
   "skips": {
     "ku_candidate_ambiguous": 7,
-    "ku_candidate_unmatched": 2352
+    "ku_candidate_unmatched": 2352,
+    "formal_non_book_excluded": 766
   },
   "tables_sha256": {
     "relations.csv": "656f7e582a5d92f8c1f65c4804de8dde377b1d41db4f9265682861f663d9990c",

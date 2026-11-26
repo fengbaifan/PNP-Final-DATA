@@ -165,3 +165,21 @@
      - `fact_entailed` $\in \{0, 0.5, 1\}$：系统子图是否完整保留该原子事实；
      - `epistemic_preserved` $\in \{0, 1\}$（仅对非默认认识论模态/否定/转述的子集计）：系统子图是否保留了不确定性/否定/说话者归属，而未将其篡改为绝对客观事实。
    - 输出各系统的 **Atomic Fact Recall（原子事实保留率）** 与 **Epistemic Fidelity（认识论保真率）**，配对检验采用同主张级 Wilcoxon / McNemar 检验。
+
+---
+
+## 4. 2026-11-26 增补：路线 2 双视图分源裁剪与 E1–E4 全可复现闭环
+
+针对完整流水线（`Ours-Full` 及消融）在原书抽取之外包含 S3/S5 外部知识核证与补足（`origin=external`）所引发的评测分母失真与跨实验回流隐患，确立以下全栈自包含闭环规则：
+
+1. **E1 沙箱外部快照与双视图分源（路线 2）**：
+   - 本地文件系统严格白名单隔离不变；S3 外部消歧与 S5 缺口补足允许访问公开权威库（`Ours-NoAlign` 依消融定义除外），严禁借转引 Haskell 本书的二手网页倒填书内事实；一切采纳的外部身份/字段/关系必须在 run 目录根落盘 `external_provenance.jsonl`（含 `prov_id, target_id, source_name, url_or_id, accessed_date, excerpt_quote, sha256`），由 `runpack --strict-ours` 强校验外键闭合。
+   - `Ours-*` 必供 `relation_meta.csv`（`origin=book` 必填原书支持段 `source_units`，`origin=external` 必填 `prov_ids`）；`entity_meta.csv` 增 `origin, prov_ids`，且 `description` 严格只写两章书内陈述（防外部文本泄漏入 Track B）。
+   - `window_scope.project_run_to_window` 默认切出**纯书内窗口子图 $G_{\text{win}}^{\text{book}}$**（剔除 `origin="external"` 实体与关系，并阻断同章非窗口段书内边混入），供 `cli_match`、`rule_layer`、`judge_layer --mode e1`、`fact_retention` 与 `blind_pool` 同尺公平计算；同时自动生成 `external_expansion` 统计块量化有界外部扩展规模、快照绑定率与零未声明端点率。
+2. **E2 分层母体加权与双源零污染评分器（`scoring/audit_score.py`）**：
+   - 对 1,250 行审计样本同时输出样本率（Wilson 95% CI）与基于 `_meta.json` `strata_population` 的 Cochran 分层母体无偏估计（含有限母体校正 95% CI），单列 `relations` 与 `fields` 的 `origin=book` vs `origin=external` 准确率及 `fields.origin_correct` 零污染率。
+3. **E3 纯书内可定位 120 题与双模 KB 索引（`qa.py` / `retrieval.py` / `qa_rule.py`）**：
+   - 单跳/多跳/限定共 100 道有据题强制要求 `origin=="book"` 且经 `spans.make_resolver` 验证原书 `.md` 行号真实可解析（无据 20 题保持对 `book ∪ external` 全表无边且无共现），按冻结 `seed=7` 重生 `qa.jsonl`；
+   - `retrieval --mode kb` 默认 `--kb-scope book` 构建主条件 `KB` / `BookPlusKB` 索引（与 `BookRAG` / `GraphRAG` / `LightRAG` 100% 同源公平对比），并支持 `--kb-scope all` 构建 `KB-Enriched` 扩展对照验证外部补足不损伤书内作答与无据拒答率。
+4. **E4 自包含沙箱与扰动基线闭合（`prepare_e4.py` / `stability.py`）**：
+   - 新增 `prepare_e4.py` 一键生成 `repeat`×3、`perturb`×6（沙箱内仅置确定性扰动后文本，移除原文本）、`crossmodel`×1 共 10 个闭卷隔离沙箱；`repeat/r1` 同步导出书内 `entities.csv` / `relations.csv` 闭合 `stability.invariance` 评测链。

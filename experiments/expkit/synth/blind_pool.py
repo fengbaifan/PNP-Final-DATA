@@ -309,3 +309,47 @@ def apply_blind_pool(
         json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     return audit
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="赛后单盲池化补漏 CLI（仅抽取纯书内窗口候选，自动排除 external）")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_b = sub.add_parser("build", help="从各参评系统首轮窗口子图抽样构建匿名盲审表")
+    p_b.add_argument("--runs", required=True, help="runs 根目录（如 experiments/data/runs）")
+    p_b.add_argument("--gold", required=True, help="事前审定金标目录（如 experiments/data/gold/adjudicated）")
+    p_b.add_argument("--windows", default=None, help="37 段窗口目录（如 experiments/data/drafting/windows）")
+    p_b.add_argument("--out", required=True, help="盲审表与密钥输出目录")
+    p_b.add_argument("--max-per-system", type=int, default=25)
+    p_b.add_argument("--seed", type=int, default=20261124)
+
+    p_a = sub.add_parser("apply", help="应用人工单盲裁决生成 gold/pooled")
+    p_a.add_argument("--sheet", required=True, help="填妥 human_verdict 的 blind_pool_sheet.csv")
+    p_a.add_argument("--secret", required=True, help="pool_key_secret.json")
+    p_a.add_argument("--gold-in", required=True, help="输入 gold/adjudicated 目录")
+    p_a.add_argument("--gold-out", required=True, help="输出 gold/pooled 目录")
+
+    args = ap.parse_args(argv)
+    if args.cmd == "build":
+        runs_root = Path(args.runs)
+        runs_dirs: dict[str, Path] = {}
+        for sdir in sorted(runs_root.iterdir()):
+            if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in ("E4", "qa"):
+                continue
+            rdirs = sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_"))
+            if rdirs:
+                runs_dirs[sdir.name] = rdirs[0]
+        res = build_blind_pool(
+            runs_dirs, args.gold, args.windows, args.out,
+            max_per_system=args.max_per_system, seed=args.seed,
+        )
+        print(f"blind pool built ({res['pool_size']} items): {res['sheet_path']}")
+    else:
+        res = apply_blind_pool(args.sheet, args.secret, args.gold_in, args.gold_out)
+        print(f"blind pool applied (accepted={res['accepted']}, rejected={res['rejected']}): {args.gold_out}")
+
+
+if __name__ == "__main__":
+    main()

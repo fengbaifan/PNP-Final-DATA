@@ -53,18 +53,28 @@ def score_rows(rows: list[dict], contexts: dict | None = None,
         summary["citation_locatable"] = {"available": False,
                                          "note": "缺 contexts 或 resolver，不伪算"}
     else:
-        total = locatable = 0
+        total = locatable = ext_cites = 0
         for r in rows:
             items = {it["n"]: it for it in contexts.get(r["question_id"], [])}
             for n in _citations(r):
                 it = items.get(n)
                 if it is None:
                     continue
+                ev_list = it.get("evidence") or []
+                sf = it.get("source_file") or (ev_list[0].get("source_file", "") if ev_list else "")
+                ss = it.get("source_span") or (ev_list[0].get("source_span", "") if ev_list else "")
+                if (
+                    str(it.get("origin") or "").strip().lower() == "external"
+                    or str(sf).startswith(("http://", "https://"))
+                ):
+                    ext_cites += 1
+                    continue
                 total += 1
-                if resolver(it.get("source_file"), it.get("source_span")) is not None:
+                if resolver(sf, ss) is not None:
                     locatable += 1
         summary["citation_locatable"] = {
             "available": True, "n": total, "locatable": locatable,
+            "external_citations": ext_cites,
             "rate": locatable / total if total else None,
             "wilson95": list(stats.wilson_ci(locatable, total)) if total else None}
     return summary

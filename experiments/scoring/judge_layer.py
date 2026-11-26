@@ -132,11 +132,21 @@ PREDICATE_MAP_PROMPT = (Path(__file__).resolve().parents[1] / "configs"
                         / "prompts" / "judge_predicate_map.md")
 
 
-def score_e1(runs_root, systems: list[str], metric, resolver, out_dir) -> list[dict]:
-    """E1 证据支持率批量：对每个系统的全部 run 汇总 evidence 逐条裁判。
+def score_e1(
+    runs_root,
+    systems: list[str],
+    metric,
+    resolver,
+    out_dir,
+    *,
+    windows_dir: Path | str | None = None,
+) -> list[dict]:
+    """E1 证据支持率批量：对每个系统的评定集书内关系（排除 origin='external'，可选窗口裁剪）汇总裁判。
 
-    - evidence.csv 缺失（四基线 无证据绑定）→ 该系统 n=0 行，note 标
+    - evidence.csv 缺失（四基线 / Ours-NoEvidence 无证据绑定）→ 该系统 n=0 行，note 标
       “evidence N/A（该系统无证据绑定）”；
+    - 仅计入 origin != 'external' 的书内关系（传 windows_dir 时与 rule_layer 同口径裁剪至 37 段窗口），
+      防止外部 URL 证据被书内行号解析器误判 0 分；
     - 事实重建 = “{subj_name} {predicate} {obj_name}”（名称取该 run
       entities.csv；缺失回退 entity_id）；
     - span_text 经 resolver（None 时由 metric 记“span 不可解析”计 0）；
@@ -144,6 +154,7 @@ def score_e1(runs_root, systems: list[str], metric, resolver, out_dir) -> list[d
       已有系统的行被同系统新结果替换，跨调用按系统累积）。
     """
     from experiments.expkit.analysis.stats import wilson_ci
+    from experiments.expkit.eval import window_scope
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -159,20 +170,23 @@ def score_e1(runs_root, systems: list[str], metric, resolver, out_dir) -> list[d
     for system in systems:
         scores: list[int] = []
         saw_evidence = False
-        for run in sorted(p for p in (runs_root / system).glob("*") if p.is_dir()):
+        sys_dir = runs_root / system
+        run_dirs = sorted(p for p in sys_dir.glob("*") if p.is_dir() and not p.name.startswith("_")) if sys_dir.is_dir() else []
+        for run in run_dirs:
             ev_path = run / "evidence.csv"
             if not ev_path.exists():
                 continue
             saw_evidence = True
-            names = {}
-            ent = run / "entities.csv"
-            if ent.exists():
-                with open(ent, encoding="utf-8-sig", newline="") as fh:
-                    names = {r["entity_id"]: r.get("name") or r["entity_id"]
-                             for r in csv.DictReader(fh)}
-            rels = {}
-            with open(run / "relations.csv", encoding="utf-8-sig", newline="") as fh:
-                rels = {r["relation_id"]: r for r in csv.DictReader(fh)}
+            if (run / "entities.csv").exists() and (run / "relations.csv").exists():
+                if windows_dir is not None:
+                    proj = window_scope.project_run_to_window(run, windows_dir, write_membership=False)
+                else:
+                    proj = window_scope.filter_book_run(run)
+                names = {eid: (r.get("name") or eid) for eid, r in proj["entities"].items()}
+                rels = {r["relation_id"]: r for r in proj["relations"]}
+            else:
+                names = {}
+                rels = {}
             with open(ev_path, encoding="utf-8-sig", newline="") as fh:
                 for ev in csv.DictReader(fh):
                     rel = rels.get(ev.get("item_id"))
@@ -358,19 +372,108 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
     return summary
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     import argparse
 
+    from experiments.expkit.analysis import spans
     from experiments.expkit.freeze import inputs
-    ap = argparse.ArgumentParser(description="E3 裁判评分（多跳 GEval/限定/忠实/引证+双裁判）")
-    ap.add_argument("--answers", required=True, help="<run>/answers.csv（带 condition 列）")
-    ap.add_argument("--contexts", help="<run>/contexts.jsonl")
-    ap.add_argument("--qa", required=True, help="qa.jsonl（金标题集）")
-    ap.add_argument("--out", required=True, help="输出目录（如 experiments/data/output/scores/<v>/e3/judge）")
+    ap = argparse.ArgumentParser(description="裁判层评分入口（E3 问答 / E1 证据支持率 / 自由谓词映射）")
+    ap.add_argument("--mode", choices=("e3", "e1", "map-predicates"), default="e3",
+                    help="评分模式：e3（默认，兼容旧无 --mode 调用）/ e1（证据支持率）/ map-predicates（自由谓词映射）")
+    ap.add_argument("--answers", help="<run>/answers.csv（mode=e3 必填）")
+    ap.add_argument("--contexts", help="<run>/contexts.jsonl（mode=e3 可选）")
+    ap.add_argument("--qa", help="qa.jsonl（mode=e3 必填）")
+    ap.add_argument("--runs", default="experiments/data/runs", help="运行根目录（mode=e1|map-predicates）")
+    ap.add_argument("--systems", default=None, help="逗号分隔系统名（mode=e1|map-predicates，缺省扫描 runs 目录）")
+    ap.add_argument("--windows", default=None, help="可选：37 段窗口目录（mode=e1|map-predicates 启用窗口裁剪）")
+    ap.add_argument("--sources", default=None, help="源文解析根目录（mode=e1 缺省为仓库根）")
+    ap.add_argument("--predicates", default="experiments/configs/predicates.json",
+                    help="受控谓词配置（mode=map-predicates）")
+    ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--judges", default="judge_a,judge_b")
+    ap.add_argument("--models", default="experiments/configs/models.json")
     ap.add_argument("--config", default="experiments/configs/judges.json")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
+    if args.mode == "e1":
+        runs_root = Path(args.runs)
+        sys_list = (
+            [s.strip() for s in args.systems.split(",") if s.strip()]
+            if args.systems
+            else sorted(
+                d.name for d in runs_root.iterdir()
+                if d.is_dir() and not d.name.startswith("_") and d.name not in ("E4", "qa")
+            )
+        )
+        base_src = Path(args.sources) if args.sources else inputs.REPO_ROOT
+        resolver = spans.make_resolver(base_src)
+        first_judge = args.judges.split(",")[0].strip()
+        rt = JudgeRuntime.build(name=first_judge, models_path=args.models, resolver=resolver)
+        rows = score_e1(
+            runs_root=runs_root,
+            systems=sys_list,
+            metric=rt.evidence_metric,
+            resolver=resolver,
+            out_dir=args.out,
+            windows_dir=args.windows,
+        )
+        if rt.cost_sink:
+            (Path(args.out) / "judge-cost-e1.jsonl").write_text(
+                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rt.cost_sink),
+                encoding="utf-8",
+            )
+        print(f"e1 evidence-support written ({len(rows)} systems): {Path(args.out) / 'evidence-support.csv'}")
+        return
+
+    if args.mode == "map-predicates":
+        from experiments.expkit.eval import window_scope
+        from experiments.expkit.match import predicates as pred_mod
+        raw_p = pred_mod.load_raw(args.predicates)
+        controlled = sorted((raw_p.get("domain_range") or {}).keys())
+        runs_root = Path(args.runs)
+        sys_list = (
+            [s.strip() for s in args.systems.split(",") if s.strip()]
+            if args.systems else ["GraphRAG", "LightRAG"]
+        )
+        free_preds: list[str] = []
+        for s in sys_list:
+            sdir = runs_root / s
+            if not sdir.is_dir():
+                continue
+            for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
+                rels = (
+                    window_scope.project_run_to_window(rdir, args.windows, write_membership=False)["relations"]
+                    if args.windows else inputs.read_csv_rows(rdir / "relations.csv")
+                )
+                for r in rels:
+                    p = str(r.get("predicate") or "").strip()
+                    if p and p not in controlled:
+                        free_preds.append(p)
+        first_judge = args.judges.split(",")[0].strip()
+        rt = JudgeRuntime.build(name=first_judge, models_path=args.models)
+        cache: dict = {}
+        mapped = map_predicates(sorted(set(free_preds)), controlled, predicate_map_judge(rt.judge_llm), cache)
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        with open(out / "predicate-map.csv", "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.DictWriter(fh, fieldnames=["system_predicate", "controlled", "verdict"])
+            w.writeheader()
+            for sp, cp in sorted(mapped.items()):
+                w.writerow({
+                    "system_predicate": sp,
+                    "controlled": cp or "",
+                    "verdict": "mapped" if cp else "unmapped",
+                })
+        if rt.cost_sink:
+            (out / "judge-cost-predmap.jsonl").write_text(
+                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rt.cost_sink),
+                encoding="utf-8",
+            )
+        print(f"predicate-map written ({len(mapped)} predicates): {out / 'predicate-map.csv'}")
+        return
+
+    if not args.answers or not args.qa:
+        ap.error("mode=e3 需要 --answers 与 --qa")
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     answers_path = Path(args.answers)
     run_meta = json.loads(
@@ -396,10 +499,11 @@ def main() -> None:
             rec = json.loads(line)
             contexts[rec["question_id"]] = rec.get("items", [])
 
-    judges = [JudgeRuntime.build(name=n) for n in args.judges.split(",")]
-    summary = score_e3(answers=answers, qa=qa_map, contexts=contexts,
-                       judges=judges, out_dir=args.out, conditions=conditions,
-                       dispute_gap=cfg.get("dispute_score_gap", 0.5))
+    judges = [JudgeRuntime.build(name=n.strip(), models_path=args.models)
+              for n in args.judges.split(",") if n.strip()]
+    score_e3(answers=answers, qa=qa_map, contexts=contexts,
+             judges=judges, out_dir=args.out, conditions=conditions,
+             dispute_gap=cfg.get("dispute_score_gap", 0.5))
     print(f"judge summary written: {Path(args.out) / 'summary.json'}")
 
 

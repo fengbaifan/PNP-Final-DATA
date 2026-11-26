@@ -155,20 +155,30 @@ def write_run_dir(run_dir: Path, entities: list[dict], relations: list[dict],
                   entity_meta: list[dict] | None = None,
                   relation_meta: list[dict] | None = None,
                   mentions: list[dict] | None = None,
-                  source_units: list[dict] | None = None) -> Path:
+                  source_units: list[dict] | None = None,
+                  external_provenance: list[dict] | None = None) -> Path:
     """写 runs 布局目录；空可选文件不落盘。
 
     核心表保持冻结三列/六列契约以兼容全部既有运行器与测试；v12/Schema v3 扩展信息
-    （英文/中文双语名、别名集、块/段溯源列表、实体/边描述、无向边标记、提及偏移、源块原文）
-    经旁路表 entity_meta.csv / relation_meta.csv / mentions.csv / source_units.jsonl 落盘。
+    （英文/中文双语名、别名集、块/段溯源列表、实体/边描述、无向边标记、提及偏移、源块原文、
+    双源标记 origin/prov_ids 与外部可复现快照 external_provenance.jsonl）
+    经旁路表 entity_meta.csv / relation_meta.csv / mentions.csv / source_units.jsonl /
+    external_provenance.jsonl 落盘。
     """
     run_dir.mkdir(parents=True, exist_ok=True)
 
     def _w(name, header, rows):
         with open(run_dir / name, "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=header)
+            w = csv.DictWriter(fh, fieldnames=header, restval="", extrasaction="ignore")
             w.writeheader()
             w.writerows(rows)
+
+    def _ext_header(base: list[str], rows: list[dict]) -> list[str]:
+        hdr = list(base)
+        for extra in ("origin", "prov_ids"):
+            if any(extra in r for r in rows):
+                hdr.append(extra)
+        return hdr
 
     _w("entities.csv", ["entity_id", "name", "type"], entities)
     _w("relations.csv",
@@ -180,11 +190,11 @@ def write_run_dir(run_dir: Path, entities: list[dict], relations: list[dict],
         _w("evidence.csv", ["item_id", "source_file", "source_span"], evidence)
     if entity_meta:
         _w("entity_meta.csv",
-           ["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"],
+           _ext_header(["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"], entity_meta),
            entity_meta)
     if relation_meta:
         _w("relation_meta.csv",
-           ["relation_id", "undirected", "source_units", "description"],
+           _ext_header(["relation_id", "undirected", "source_units", "description"], relation_meta),
            relation_meta)
     if mentions:
         _w("mentions.csv",
@@ -194,6 +204,10 @@ def write_run_dir(run_dir: Path, entities: list[dict], relations: list[dict],
         with open(run_dir / "source_units.jsonl", "w", encoding="utf-8") as fh:
             for u in source_units:
                 fh.write(json.dumps(u, ensure_ascii=False) + "\n")
+    if external_provenance:
+        with open(run_dir / "external_provenance.jsonl", "w", encoding="utf-8") as fh:
+            for rec in external_provenance:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
     with open(run_dir / "cost.jsonl", "w", encoding="utf-8") as fh:
         for row in cost_rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")

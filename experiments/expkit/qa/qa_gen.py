@@ -42,7 +42,9 @@ def build_ku_candidate_map(manifest_rows: list[dict],
     return mapping, ambig, missing
 
 
-def generate(tables, out, counts: dict, seed: int) -> list[dict]:
+def generate(tables, out, counts: dict, seed: int,
+             sources_root: Path | str | None = None) -> list[dict]:
+    from experiments.expkit.analysis import spans
     tp = Path(tables)
     rels = list(inputs.read_csv_rows(tp / "relations.csv"))
     names = {r["ku_id"]: (r["canonical_name"], r["name_en"])
@@ -53,11 +55,13 @@ def generate(tables, out, counts: dict, seed: int) -> list[dict]:
                  if (tp / "entity-candidates.csv").exists() else [])
     manifest_rows = list(inputs.read_csv_rows(tp / "ku-manifest.csv"))
     mapping, ambig, unmatched = build_ku_candidate_map(manifest_rows, cand_rows)
+    resolver = spans.make_resolver(Path(sources_root)) if sources_root is not None else None
 
     rows: list[dict] = []
-    rows += qa.gen_single_hop(rels, names, counts.get("single", 0), seed)
-    rows += qa.gen_multi_hop(rels, names, counts.get("multi", 0), seed)
-    rows += qa.gen_qualifier(rels, names, counts.get("qualifier", 0), seed)
+    rows += qa.gen_single_hop(rels, names, counts.get("single", 0), seed, resolver=resolver)
+    rows += qa.gen_multi_hop(rels, names, counts.get("multi", 0), seed, resolver=resolver)
+    rows += qa.gen_qualifier(rels, names, counts.get("qualifier", 0), seed, resolver=resolver)
+    # unsupported 保持对全表（book ∪ external，任意 status）无边且无同段共现的最严筛选
     rows += qa.gen_unsupported(rels, mentions, mapping, names,
                                counts.get("unsupported", 0), seed)
 
@@ -71,11 +75,17 @@ def generate(tables, out, counts: dict, seed: int) -> list[dict]:
                            for r in rows), encoding="utf-8")
     gen_counts = {t: sum(1 for r in rows if r["qtype"] == t)
                   for t in ("single", "multi", "qualifier", "unsupported")}
+    ext_skipped = sum(
+        1 for r in rels
+        if r.get("status") == "formal" and str(r.get("origin") or "").strip().lower() != "book"
+    )
     meta = {
         "counts": counts, "seed": seed, "generated": gen_counts,
+        "origin_policy": "book_only_for_answerable__all_origins_excluded_for_unsupported",
         "shortfall": {t: counts.get(t, 0) - gen_counts[t] for t in gen_counts},
         "skips": {"ku_candidate_ambiguous": ambig,
-                  "ku_candidate_unmatched": unmatched},
+                  "ku_candidate_unmatched": unmatched,
+                  "formal_non_book_excluded": ext_skipped},
         "tables_sha256": {name: _sha256(tp / name) for name in CONSUMED
                           if (tp / name).exists()},
     }
@@ -84,19 +94,22 @@ def generate(tables, out, counts: dict, seed: int) -> list[dict]:
     return rows
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     import argparse
 
-    ap = argparse.ArgumentParser(description="QA 题集生成（确定性，默认配额同 spec）")
+    ap = argparse.ArgumentParser(description="QA 题集生成（确定性、纯书内可定位口径，默认配额同 spec）")
     ap.add_argument("--tables", required=True, help="04-knowledge/tables 目录")
     ap.add_argument("--out", required=True, help="输出 qa.jsonl 路径")
+    ap.add_argument("--sources-root", default=str(inputs.REPO_ROOT),
+                    help="原书 Markdown 解析根目录（核验每条证据行号真实存在）")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-single", type=int, default=50)
     ap.add_argument("--n-multi", type=int, default=35)
     ap.add_argument("--n-qualifier", type=int, default=15)
     ap.add_argument("--n-unsupported", type=int, default=20)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     rows = generate(tables=args.tables, out=args.out, seed=args.seed,
+                    sources_root=args.sources_root,
                     counts={"single": args.n_single, "multi": args.n_multi,
                             "qualifier": args.n_qualifier,
                             "unsupported": args.n_unsupported})

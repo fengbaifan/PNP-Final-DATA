@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-11-26：路线 2 双视图分源裁剪与 E1–E4 自包含全可复现闭环
+
+- **背景问题**：`Ours-Full`（原 `S-Full`）除原书语义抽取外还包含 S3/S5 外部知识核证与补充（`origin=external`）。原方案将 `external` 实体与关系直接混入 37 段纯书内窗口金标评测分母，导致外部真事实被误计为假阳性（压低 P/F1）、外部 `https://` URL 被行号解析器判为 0 分（压低证据定位/支持率），且现存 `qa.jsonl` 中有 36/120 题抽自 `origin=external` 造成跨条件信息源不公。
+- **用户裁决（路线 2 + 四大实验自包含全可复现闭环）**：
+  1. **E1 双视图分源与外部快照门禁**：保留 `Ours-*` 完整 S0–S7 运行，强制外部采纳项写入 `external_provenance.jsonl` 快照清册，`relation_meta.csv` 升格为必供文件（`origin=book` 必填原书 `segment_id`），`entity_meta.description` 严格只写书内陈述；`window_scope` 默认切出纯书内窗口子图 $G_{\text{win}}^{\text{book}}$ 驱动 `cli_match` / `rule_layer` / `judge_layer --mode e1` / `fact_retention` / `blind_pool`，同时单列 `external_expansion` 统计块，新增 `runpack --strict-ours` 强校验门禁；
+  2. **E2 自动统计评分器**：新增 `scoring/audit_score.py`（及 `reportgen.render_e2`），输出五层样本精确率（Wilson 95% CI）、Cochran 分层母体加权无偏估计与 `book/external` 分口径及 `origin_correct` 零污染率；
+  3. **E3 题集去污染与双模 KB 索引**：`qa.py` 有据题强制限定 `origin=="book"` 且原书 `.md` 行号可解析，按 `seed=7` 重生 120 题；`retrieval --mode kb` 新增 `--kb-scope {book,all}`（主表 `KB` / `BookPlusKB` 默认 `book` 同源公平对比，可选 `KB-Enriched` 用 `all` 验证外部扩展无副作用），修复 `KB` 条目顶层 `source_file/source_span` 透传与外部引证分桶；
+  4. **E4 沙箱与扰动闭环 + 全 CLI 补齐**：新增 `runners/prepare_e4.py` 组装 10 个闭卷隔离沙箱，明确 `repeat/r1` 同步导出书内 `entities.csv` / `relations.csv` 衔接 `perturb` 不变性，并为 `judge_layer`（`e1`/`map-predicates`）、`fact_retention`、`blind_pool` 补齐命令行入口。
+
+---
+
 ## 2026-11-25：全局代号体系自明化重构（消除命名撞车与历史债务）
 
 按用户裁决，将全目录、条件名、运行器、模型角色、阶段门禁、版本号与文档同步升级为自明命名体系（仅保留顶层实验组 `E1–E4` 与 `cost.jsonl` 的 `usd` 字段契约）：

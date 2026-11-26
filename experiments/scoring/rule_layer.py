@@ -117,20 +117,19 @@ def score_run(
     compat_classes: set[frozenset] | None = None,
     symmetric_preds: set[str] | None = None,
 ) -> dict:
-    raw_entities = {r["entity_id"]: r for r in _read_required_csv(run_dir / "entities.csv")}
-    raw_relations = _read_required_csv(run_dir / "relations.csv")
+    _read_required_csv(run_dir / "entities.csv")
+    _read_required_csv(run_dir / "relations.csv")
+    from experiments.expkit.eval import window_scope
     if windows_dir is not None:
-        from experiments.expkit.eval import window_scope
         proj = window_scope.project_run_to_window(run_dir, windows_dir)
-        entities = proj["entities"]
-        relations = proj["relations"]
-        rel_meta = proj["relation_meta"]
         membership = proj["membership"]
     else:
-        entities = raw_entities
-        relations = raw_relations
-        rel_meta = {r["relation_id"]: r for r in _read_csv(run_dir / "relation_meta.csv")}
+        proj = window_scope.filter_book_run(run_dir)
         membership = None
+    entities = proj["entities"]
+    relations = proj["relations"]
+    rel_meta = proj["relation_meta"]
+    ext_exp = proj["external_expansion"]
     matches = _select_run_matches(
         gold["matches"],
         sys_name=run_dir.parent.name,
@@ -143,9 +142,16 @@ def score_run(
     if membership is not None:
         result["window_scope"] = {
             k: membership[k]
-            for k in ("mode", "entities_total", "entities_in_window",
-                      "relations_total", "relations_in_window", "units_summary")
+            for k in ("mode", "book_only", "entities_total", "entities_book_total",
+                      "entities_in_window", "relations_total", "relations_book_total",
+                      "relations_in_window", "units_summary")
         }
+    if (
+        ext_exp["external_entities_total"] > 0
+        or ext_exp["external_relations_total"] > 0
+        or ext_exp["external_provenance_records"] > 0
+    ):
+        result["external_expansion"] = ext_exp
     result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
     result["entity_errors"] = metrics.classify_entity_errors(
         gold["entities"], entities, matches)
@@ -171,7 +177,9 @@ def score_run(
         result["qualification"] = metrics.qualification_accuracy(
             _qualifier_pairs(gold["relations"], gold_q, relations, g2s, sys_q))
     if gold.get("span_resolver") is not None:   # None 即桩：--sources 缺省时不输出定位率
-        evidence = _read_csv(run_dir / "evidence.csv")
+        eval_rel_ids = {r["relation_id"] for r in relations}
+        raw_ev = _read_csv(run_dir / "evidence.csv")
+        evidence = [e for e in raw_ev if e.get("item_id") in eval_rel_ids]
         result["evidence_localization"] = metrics.evidence_localization_rate(
             evidence, resolver=gold["span_resolver"])
     grounded = set(gold["entities"]) | set(entities)

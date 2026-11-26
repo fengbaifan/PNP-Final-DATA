@@ -16,7 +16,7 @@ from pathlib import Path
 
 from experiments.expkit.runtime import jsonio
 
-CONDITIONS = ("ClosedBook", "BookRAG", "KB", "BookPlusKB", "GraphRAG", "LightRAG")
+CONDITIONS = ("ClosedBook", "BookRAG", "KB", "BookPlusKB", "GraphRAG", "LightRAG", "KB-Enriched")
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "qa_answer.md"
 
 
@@ -34,18 +34,22 @@ def _norm_items(hits: list[dict]) -> list[dict]:
     out = []
     for h in hits:
         it = h["item"]
+        ev_list = it.get("evidence") or []
+        sf = it.get("source_file") or (ev_list[0].get("source_file", "") if ev_list else "")
+        ss = it.get("source_span") or (ev_list[0].get("source_span", "") if ev_list else "")
         out.append({"n": len(out) + 1, "kind": it.get("kind", "chunk"),
-                    "source_file": it.get("source_file", ""),
-                    "source_span": it.get("source_span", ""),
+                    "origin": it.get("origin", "book"),
+                    "source_file": sf,
+                    "source_span": ss,
                     "text": it.get("text", ""),
-                    "evidence": it.get("evidence", [])})
+                    "evidence": ev_list})
     return out
 
 
 def build_context(cond: str, question: str, deps: Deps) -> tuple[list[dict], dict]:
     if cond == "ClosedBook":
         return [], {"note": "闭卷作答，无资料"}
-    if cond in ("BookRAG", "KB"):
+    if cond in ("BookRAG", "KB", "KB-Enriched"):
         retriever = (deps.book_retriever if cond == "BookRAG" else deps.kb_retriever)
         if retriever is None:
             raise ValueError(f"条件 {cond} 需要 {'--book-index' if cond == 'BookRAG' else '--kb-index'}")
@@ -180,9 +184,9 @@ def main() -> None:
         emb = embed_mod.EmbedClient(models["roles"]["embed_unified"])
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.book_retriever = _npz_retriever(args.book_index, emb, rr)
-    if args.condition in ("KB", "BookPlusKB"):
+    if args.condition in ("KB", "BookPlusKB", "KB-Enriched"):
         if not args.kb_index:
-            raise SystemExit("条件 KB/BookPlusKB 需要 --kb-index")
+            raise SystemExit("条件 KB/BookPlusKB/KB-Enriched 需要 --kb-index")
         emb = embed_mod.EmbedClient(models["roles"]["embed_unified"])
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.kb_retriever = _npz_retriever(args.kb_index, emb, rr)

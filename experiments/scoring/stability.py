@@ -85,7 +85,7 @@ def write_outputs(res: dict, out_dir) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     serial = {}
     for k, v in res.items():
-        if k == "cost":
+        if k in ("cost", "perturb_invariance"):
             serial[k] = v
         else:
             serial[k] = {**v, "pairs": {f"{a}|{b}": j for (a, b), j in v["pairs"].items()}}
@@ -98,26 +98,50 @@ def write_outputs(res: dict, out_dir) -> None:
         lines.append(f"| {artifact} | {v['mean']} | {v['min']} |")
     c = res["cost"]
     lines += ["", f"成本：n={c['n']}，mean={c['mean']}，std={c['std']}"]
+    if res.get("perturb_invariance"):
+        lines += ["", "| 扰动变体 | entity_matched_fraction | relations_jaccard |", "|---|---|---|"]
+        for tv, pv in sorted(res["perturb_invariance"].items()):
+            lines.append(f"| {tv} | {pv['entity_matched_fraction']} | {pv['relations_jaccard']} |")
     (out_dir / "stability.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _book_entity_ids(run_dir: Path) -> set[str]:
+    ent_path = run_dir / "entities.csv"
+    if not ent_path.exists():
+        return set()
+    ext_meta = set()
+    em_path = run_dir / "entity_meta.csv"
+    if em_path.exists():
+        with open(em_path, encoding="utf-8-sig", newline="") as fh:
+            for r in csv.DictReader(fh):
+                if str(r.get("origin") or "").strip().lower() == "external":
+                    ext_meta.add(r["entity_id"])
+    out = set()
+    with open(ent_path, encoding="utf-8-sig", newline="") as fh:
+        for r in csv.DictReader(fh):
+            eid = (r.get("entity_id") or "").strip()
+            if not eid:
+                continue
+            if str(r.get("origin") or "").strip().lower() == "external" or eid in ext_meta:
+                continue
+            out.add(eid)
+    return out
+
+
 def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
-    """扰动不变性（spec §9：输出语义不变性，同一匹配协议）。
-    matches.csv = matching.write_match_draft 产物（gold=baseline 侧，sys=perturbed 侧，
-    confirmed=true 才算）；entity_matched_fraction = confirmed / max(两侧实体数)；
-    relations_jaccard = perturbed 关系端点经映射回 baseline 空间后 (subj,pred,obj)
-    三元组 Jaccard；未映射端点的关系原样保留（不可映射即不变性损失）。"""
+    """扰动不变性（spec §9：输出语义不变性，同一匹配协议，严格限定书内实体与关系）。"""
     baseline_dir = Path(baseline_dir)
     perturbed_dir = Path(perturbed_dir)
-    base_ents = _first_col_keys(baseline_dir / "entities.csv")
-    per_ents = _first_col_keys(perturbed_dir / "entities.csv")
+    base_ents = _book_entity_ids(baseline_dir) or _first_col_keys(baseline_dir / "entities.csv")
+    per_ents = _book_entity_ids(perturbed_dir) or _first_col_keys(perturbed_dir / "entities.csv")
     sys2gold: dict[str, str] = {}
     confirmed = 0
     with open(matches_csv, encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
             if str(row.get("confirmed", "")).strip().lower() == "true":
-                sys2gold[row["sys_id"]] = row["gold_id"]
-                confirmed += 1
+                if row["gold_id"] in base_ents and row["sys_id"] in per_ents:
+                    sys2gold[row["sys_id"]] = row["gold_id"]
+                    confirmed += 1
 
     def triples(run_dir: Path, mapping: dict[str, str] | None = None) -> set[tuple]:
         out = set()
@@ -126,9 +150,11 @@ def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
             return out
         with open(path, encoding="utf-8-sig", newline="") as fh:
             for row in csv.DictReader(fh):
+                if str(row.get("origin") or "").strip().lower() == "external":
+                    continue
                 subj, obj = row["subject_id"], row["object_id"]
                 if mapping is not None:
-                    subj = mapping.get(subj, subj)   # 未映射端点原样保留
+                    subj = mapping.get(subj, subj)
                     obj = mapping.get(obj, obj)
                 out.add((subj, row["predicate"], obj))
         return out
@@ -142,14 +168,29 @@ def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
             "entities_perturbed": len(per_ents)}
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="E4 稳定性评分（四集 Jaccard + 成本波动）")
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="E4 稳定性评分（四集 Jaccard + 成本波动 + 扰动不变性）")
     ap.add_argument("--runs", required=True, help="E4 根目录（runs/E4）")
     ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--groups", default="repeat/*,crossmodel/*",
                     help="逗号分隔的 glob（相对 E4 根）")
-    args = ap.parse_args()
+    ap.add_argument("--perturb-baseline", default=None,
+                    help="可选：扰动对比基线目录（如 experiments/data/runs/E4/repeat/r1-20261126）")
+    ap.add_argument("--perturb-matches-dir", default=None,
+                    help="可选：存放 <变换名-p1|p2>.csv 匹配表的目录，自动汇总 6 组扰动不变性")
+    args = ap.parse_args(argv)
     res = compare_rounds(args.runs, groups=tuple(args.groups.split(",")))
+    if args.perturb_baseline and args.perturb_matches_dir:
+        bdir = Path(args.perturb_baseline)
+        mdir = Path(args.perturb_matches_dir)
+        p_root = Path(args.runs) / "perturb"
+        pinv = {}
+        if p_root.is_dir():
+            for pd in sorted(p for p in p_root.iterdir() if p.is_dir() and not p.name.startswith("_")):
+                mcsv = mdir / f"{pd.name}.csv"
+                if mcsv.exists():
+                    pinv[pd.name] = invariance(bdir, pd, mcsv)
+        res["perturb_invariance"] = pinv
     write_outputs(res, args.out)
     print(f"E4 稳定性评分完成：{args.out}/stability.json")
 

@@ -60,10 +60,10 @@ ABLATION_DEF = {
 }
 
 EVIDENCE_CLAUSE = {
-    "Ours-Full": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
-    "Ours-NoAlign": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "Ours-Full": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
+    "Ours-NoAlign": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
     "Ours-NoEvidence": "evidence.csv 不产出（本消融允许缺省）",
-    "Ours-NoContext": "evidence.csv（每条 formal 关系对应 source_file/source_span）",
+    "Ours-NoContext": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
 }
 
 
@@ -177,32 +177,40 @@ def apply_trim(cond: str, box: Path) -> list[str]:
 # ---------------- 文档 ----------------
 
 def agents_md(cond: str, run_id: str) -> str:
+    ext_rule = (
+        "3. 本条件（Ours-NoAlign）依消融定义跳过 S3 跨名语义消歧与外部身份核对；S5 若采用外部权威源补足，"
+        "须遵守第 4 条双源隔离与快照归档。"
+        if cond == "Ours-NoAlign" else
+        "3. 外部检索受控边界（路线 2）：S3 外部身份对齐与 S5 缺口补足允许访问公开权威外部库"
+        "（Wikidata/Wikipedia/Getty/VIAF/DBI/馆藏目录等），但严禁搜索本项目仓库，严禁拿转引/复述"
+        " Haskell 本书的二手网页充当书内依据或倒填原书 S2 未抽出的断言。"
+    )
     return f"""# {cond} 冻结实验运行沙箱（run_id {run_id}）
 
 这是 E1 方法对照实验的 Ours-* 运行沙箱，不是主仓库工作区。本文件是本目录内的最高入口规则。
 
 ## 边界（硬约束）
 
-1. 只读本目录内的文件，不得访问目录外任何路径（包括主仓库与本沙箱的兄弟目录）。
-2. 输入只有：`02-sources/02-Markdown/07_CHP-7.md`、`02-sources/02-Markdown/15_CHP-15.md`
+1. 本地文件系统只读本目录内的文件，不得访问本目录外任何本地路径（包括主仓库 `04-knowledge/`、`experiments/data/gold/` 与兄弟沙箱）。
+2. 原书输入只有：`02-sources/02-Markdown/07_CHP-7.md`、`02-sources/02-Markdown/15_CHP-15.md`
    （冻结哈希见 `manifest.sandbox.json`，组装时已复验），以及 `.agents/`、`01-domain/`
-   规则快照（钉定 commit 与裁剪清单见 `PROVENANCE.json`）。
-3. 全书知识表、金标、其他章节、历史运行产物、原书索引一概不存在也不得引用；
-   S1 候选来自两章阅读本身，不使用索引种子（索引不在冻结输入内）。
-4. 所有产物只写本目录：最终投影文件写运行目录根，中间产物写 `work/`。
-5. 执行规程见 `PROTOCOL.md`；消融差异见 `ABLATION.md`。
-6. 优先级：本文件 > ABLATION.md > PROTOCOL.md 与 skills/规则快照。
+   规则快照（钉定 commit 与裁剪清单见 `PROVENANCE.json`）。全书表、金标、其余章节、原书索引一概不存在；S1 候选完全来自两章阅读本身。
+{ext_rule}
+4. 双视图分源与可复现快照铁律：
+   - 凡两章原文直接提及的实体与原书陈述支持的关系标 `origin=book`，`entity_meta.csv` 的 `description` **严格只写两章书内陈述**（防外部文本泄漏至 Track B）；
+   - 凡 S5/S6 补充的外部关系与 `candidate-backlog` 新建纯外部端点一律标 `origin=external`，且逐条写入运行目录根 `external_provenance.jsonl`（必填键：`prov_id, target_id, source_name, url_or_id, accessed_date, excerpt_quote, sha256`），中间抓取缓存放 `work/external_cache/`。
+5. 所有产物只写本目录：最终投影文件写运行目录根，中间产物写 `work/`。
+6. 执行规程见 `PROTOCOL.md`；消融差异见 `ABLATION.md`。优先级：本文件 > ABLATION.md > PROTOCOL.md 与 skills/规则快照。
 
 ## 任务
 
 按 PROTOCOL.md 执行 {cond} 运行（{ABLATION_DEF[cond]}）：
 
-- 最终投影（运行目录根）：`entities.csv`（`name` 列统一填英文规范名 `name_en`）、`entity_meta.csv`、`mentions.csv`、`relations.csv`（使用 v12 单向规范谓词）、`qualifiers.csv`（非空才写）、
-  {EVIDENCE_CLAUSE[cond]}、`cost.jsonl`、`_meta.json`（含 ablation_delta、direction_decisions、会话要点）。
-- 流水线中间状态（切分、提及、断言等）与过程记录放 `work/`。
-- cost.jsonl 每阶段一行；tokens 按上下文用量如实估算，note 标 `estimated`；
-  `system` 字段 = `{cond}`。
-- 完成后停止：不自行校验（主仓库侧执行 runpack.validate），不修改本文件与规则快照。
+- 最终投影（运行目录根）：`entities.csv`（`name` 列统一填英文规范名 `name_en`）、`entity_meta.csv`（含 `origin,prov_ids`）、`mentions.csv`、`relations.csv`（v12 单向规范谓词，区分 `book/external`）、`relation_meta.csv`（`origin=book` 必填原书 `source_units` 段 ID，`origin=external` 必填 `prov_ids`）、`qualifiers.csv`（非空才写）、
+  {EVIDENCE_CLAUSE[cond]}、`external_provenance.jsonl`（含 external 项时必供）、`cost.jsonl`、`_meta.json`（含 ablation_delta、direction_decisions、external_sources_summary、会话要点）。
+- 流水线中间状态（切分、提及、断言、外部缓存等）与过程记录放 `work/`。
+- cost.jsonl 每阶段一行；tokens 按上下文用量如实估算，note 标 `estimated`；`system` 字段 = `{cond}`。
+- 完成后停止：主仓库侧执行 `python -m experiments.expkit.gate.runpack <dir> --strict-ours` 校验，不修改本文件与规则快照。
 """
 
 
@@ -310,17 +318,21 @@ def assemble(cond: str, run_id: str, full: dict) -> Path:
     return box
 
 
-def main() -> None:
-    args = sys.argv[1:]
+def main(argv: list[str] | None = None) -> None:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    from_worktree = False
+    if "--from-worktree" in raw_args:
+        from_worktree = True
+        raw_args.remove("--from-worktree")
     full = json.loads(FULL_MANIFEST.read_text(encoding="utf-8"))
     today = datetime.now().strftime("%Y%m%d")
-    if not args:
+    if not raw_args:
         plan = [(c, f"r1-{today}") for c in CONDITIONS]
-    elif len(args) == 2 and args[0] in CONDITIONS:
-        plan = [(args[0], args[1])]
+    elif len(raw_args) == 2 and raw_args[0] in CONDITIONS:
+        plan = [(raw_args[0], raw_args[1])]
     else:
         sys.exit(__doc__)
-    extract_base()
+    extract_base(from_worktree=from_worktree)
     for cond, run_id in plan:
         box = assemble(cond, run_id, full)
         n_files = sum(1 for _ in box.rglob("*") if _.is_file())

@@ -66,14 +66,16 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 - **书索引**（供 `BookRAG` / `BookPlusKB` 检索）：
   `python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Markdown --out experiments/.work/index/book.npz`
-- **KB 事实索引**（供 `KB` / `BookPlusKB` 检索）：
-  `python -m experiments.expkit.qa.retrieval --mode kb --inputs <快照 tables> --out experiments/.work/index/kb.npz`
+- **KB 纯书内事实索引**（供主条件 `KB` / `BookPlusKB` 同源公平检索，默认 `--kb-scope book`）：
+  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --inputs <快照 tables> --out experiments/.work/index/kb.npz`
+- **KB 含外部补足扩展索引**（可选，供扩展对照 `KB-Enriched` 验证外部补足不损伤书内问答与拒答率）：
+  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --inputs <快照 tables> --out experiments/.work/index/kb_enriched.npz`
 - **`GraphRAG` / `LightRAG` 全章索引**：两章合一一次索引，同时充当 E1 基线产物与 E3 检索条件（`GraphRAG` / `LightRAG`），两处复用。
 
 ## 4 八系统构建运行（E1 方法对照与消融）
 
 - `Oneshot` / `Twostage`（两条脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本（CLI `--chapter` 单章调用仅用于冒烟/排查）；
-- `Ours-*` 代理运行按 `protocols/agent-runs.md`：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、读取权限仅限该目录；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `runpack.validate` 通过后拷入正式 `experiments/data/runs/` 冻结；
+- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，书内关系在 `relation_meta.csv` 填齐原书 `segment_id`；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结；
 - `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
 
 ## 5 问答作答（E3：同一题集、六种检索条件）
@@ -92,8 +94,8 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 ## 6 稳定性轮次（E4）
 
-按 `protocols/e4-runs.md`：`repeat` ×3（第 7 章 S2+S3）、`perturb` 3 变换 × 2 变体 `p1`/`p2`（`perturb.transform` 产扰动文本后跑 S2）、`crossmodel` ×1（`e4_cross` 角色）。
-评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/synth-draft/e4`。
+先执行 `python -m experiments.runners.prepare_e4` 组装 10 个闭卷隔离沙箱，按 `protocols/e4-runs.md` 执行：`repeat` ×3（第 7 章闭卷 S2+S3，`r1` 同步导出书内 `entities.csv` / `relations.csv` 作扰动基线）、`perturb` 3 变换 × 2 变体 `p1`/`p2`（沙箱内仅含确定性扰动文本）、`crossmodel` ×1（`e4_cross` 角色）。
+评分：`python -m experiments.scoring.stability --runs experiments/data/runs/E4 --out experiments/data/output/scores/synth-draft/e4 [--perturb-baseline ... --perturb-matches-dir ...]`。
 
 ## 7 收口
 

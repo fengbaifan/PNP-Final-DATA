@@ -85,12 +85,21 @@ def ku_display(ku_names: dict, ku_id: str) -> str:
     return f"{zh}（{en}）" if en else zh
 
 
-def serialize_kb_facts(tables_dir: Path, ku_names: dict) -> list[dict]:
+def serialize_kb_facts(
+    tables_dir: Path,
+    ku_names: dict,
+    *,
+    kb_scope: str = "book",
+) -> list[dict]:
     """formal 关系 + book 断言 → KB 事实行；证据引用统一 {source_file, source_span}。
 
-    断言的 segment_id 经 segments.jsonl 映射为 L 行号区间；映射缺失的断言跳过
-    并计数（调用方写进产物 meta）。
+    kb_scope ∈ {'book', 'all'}：
+    - 'book'（默认，主条件 KB / BookPlusKB 同源公平口径）：仅序列化 origin=='book' 的正式关系与书内断言，
+      与 BookRAG / GraphRAG / LightRAG 严格共享同一原书信息源，且保证全部引证均可定位原书行号；
+    - 'all'（扩展对照 KB-Enriched）：同时纳入 origin=='external' 正式关系，用于实证外部补足不损伤书内问答与拒答纪律。
     """
+    if kb_scope not in ("book", "all"):
+        raise ValueError(f"kb_scope 须为 'book' 或 'all'，收到 {kb_scope!r}")
     tables = Path(tables_dir)
     seg_span = {}
     for rec in inputs.read_jsonl(tables / "segments.jsonl"):
@@ -101,21 +110,32 @@ def serialize_kb_facts(tables_dir: Path, ku_names: dict) -> list[dict]:
     for r in inputs.read_csv_rows(tables / "relations.csv"):
         if r.get("status") != "formal":
             continue
+        orig = str(r.get("origin") or "book").strip().lower()
+        if kb_scope == "book" and orig != "book":
+            continue
         text = (f"{ku_display(ku_names, r['subject_ku_id'])} "
                 f"{r['predicate']} {ku_display(ku_names, r['object_ku_id'])}")
-        for key in ("time", "role", "scope"):
-            if r.get(key):
-                text += f"｜{key}={r[key]}"
+        for key in ("polarity", "modality", "attribution", "time", "role", "scope"):
+            val = str(r.get(key) or "").strip()
+            if val and not (key == "polarity" and val == "affirmed") and not (key == "modality" and val == "stated"):
+                text += f"｜{key}={val}"
+        sf = r.get("source_file", "")
+        ss = r.get("source_span", "")
         facts.append({"fact_id": r["relation_id"], "kind": "relation",
+                      "origin": orig,
+                      "source_file": sf,
+                      "source_span": ss,
                       "text": text,
-                      "evidence": [{"source_file": r["source_file"],
-                                    "source_span": r["source_span"]}]})
+                      "evidence": [{"source_file": sf, "source_span": ss}]})
     for s in inputs.read_jsonl(tables / "book-statements.jsonl"):
         span = seg_span.get(s.get("segment_id"))
         if span is None:
             continue
         text = f"{s.get('original_quote', '')}（{s.get('predicate', '')}）"
         facts.append({"fact_id": s["statement_id"], "kind": "statement",
+                      "origin": "book",
+                      "source_file": span["source_file"],
+                      "source_span": span["source_span"],
                       "text": text, "evidence": [span]})
     return facts
 
@@ -146,17 +166,18 @@ def build_book_index(md_files: list[tuple[str, str]], out_path: Path,
     return idx
 
 
-def build_kb_index(tables_dir: Path, out_path: Path, embed_client) -> VectorIndex:
-    """tables 目录 → 事实序列化（内部读 ku-manifest 取名）→ 索引 → 存 .npz（KB）。"""
+def build_kb_index(tables_dir: Path, out_path: Path, embed_client,
+                   *, kb_scope: str = "book") -> VectorIndex:
+    """tables 目录 → 事实序列化（默认仅 origin=='book'，可选 'all'）→ 索引 → 存 .npz。"""
     tp = Path(tables_dir)
     names = {r["ku_id"]: (r["canonical_name"], r["name_en"])
              for r in inputs.read_csv_rows(tp / "ku-manifest.csv")}
-    idx = VectorIndex(serialize_kb_facts(tp, names)).build(embed_client)
+    idx = VectorIndex(serialize_kb_facts(tp, names, kb_scope=kb_scope)).build(embed_client)
     idx.save(out_path)
     return idx
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     import argparse
 
     from experiments.expkit.runtime import embed as embed_mod, llm as llm_mod
@@ -165,9 +186,11 @@ def main() -> None:
     ap.add_argument("--inputs", required=True,
                     help="book=markdown 目录；kb=04-knowledge/tables 目录")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--kb-scope", choices=["book", "all"], default="book",
+                    help="mode=kb 时的事实范围：book（默认，纯书内同源公平口径）或 all（含外部补足 KB-Enriched）")
     ap.add_argument("--window", type=int, default=1200)
     ap.add_argument("--overlap", type=int, default=150)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     models = llm_mod.load_models("experiments/configs/models.json")
     client = embed_mod.EmbedClient(models["roles"]["embed_unified"])
     src = Path(args.inputs)
@@ -183,7 +206,7 @@ def main() -> None:
         build_book_index(pairs, Path(args.out), client,
                          window=args.window, overlap=args.overlap)
     else:
-        build_kb_index(src, Path(args.out), client)
+        build_kb_index(src, Path(args.out), client, kb_scope=args.kb_scope)
     print(f"index written: {args.out}")
 
 

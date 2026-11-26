@@ -8,7 +8,14 @@
 
 ## 1 草稿适配与实体对齐（产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
 
-- `synth-draft` 分母 = 双模型**一致项**（`diff` 步 `merged-*` 中 `disagree_fields` 为空的行）；分歧项排除并披露 `disagreement_rate`。适配产物落 `experiments/data/drafting/adapted-synth-draft/`——不得写入 `experiments/data/gold/`。
+- **草稿适配（Schema v3 四表答案键生成）**：`synth-draft` 分母 = 双模型**一致项**（`diff` 步 `merged-windows-*` 中 `disagree_fields` 为空的行）；分歧项排除并保留在 `review-windows-*` 待 `Stage2-Gold` 审定。适配产物落 `experiments/data/drafting/adapted-synth-draft/`——命令内置红线护栏，禁止写入 `experiments/data/gold/`：
+
+  ```bash
+  python -m experiments.expkit.synth.cli_synth build-gold \
+      --synth experiments/data/drafting/synth --chapters 7,15 \
+      --mode synth-draft --out experiments/data/drafting/adapted-synth-draft
+  ```
+
 - **端点对齐（按 `system` + `run_id` 轮次隔离生成 `entity_matches.csv`）**：
   - 离线零 API 成本空跑（Tier 1 跨度/唯一名称精确锁定预置 `confirmed=true`，Tier 2 低置信候选与多配对落败项不预置、进入 `entity_matches_ambiguity.csv`）：
 
@@ -51,12 +58,35 @@ python -m experiments.scoring.judge_layer \
 - `GraphRAG` / `LightRAG` 引证降级口径：框架上下文无逐条原文跨度，上下文条目整体作为被引对象——不可与 `BookRAG` / `KB` / `BookPlusKB` 直接并比；
 - `disputes.csv`（双裁判分歧）只记录不处理（`Stage2-Eval` 统一裁决）。
 
-## 4 E1 裁判补充与谓词映射（Python 入口）
+## 4 E1 裁判补充、谓词映射、E2 分层审计与单盲池化（全 CLI 入口）
 
-- 证据支持率（`Ours-*`）：`judge_layer.score_e1` → `data/output/scores/synth-draft/e1/evidence-support.csv`。
-- `GraphRAG` / `LightRAG` 自由谓词映射（映射到 v12 受控 59 单向规范谓词表）：`judge_layer.map_predicates`。
-- Track B 架构中立原子事实保留率与认识论保真度：`fact_retention.score_fact_retention` → `data/output/scores/<version>/e1/fact-retention-summary.json`。
-- `Stage2-Eval` 阶段补充：运行后单盲池化补漏（`expkit.synth.blind_pool.build_blind_pool` → 人工盲审 `blind_pool_sheet.csv` → `apply_blind_pool` 产 `gold/pooled`）。
+```bash
+# E1 书内窗口证据支持率（自动排除 origin=external 外部链接）
+python -m experiments.scoring.judge_layer --mode e1 \
+    --runs experiments/data/runs --windows experiments/data/drafting/windows \
+    --judges judge_a --out experiments/data/output/scores/synth-draft/e1
+
+# GraphRAG / LightRAG 自由谓词映射到 v12 受控 59 单向规范谓词表
+python -m experiments.scoring.judge_layer --mode map-predicates \
+    --runs experiments/data/runs --windows experiments/data/drafting/windows \
+    --predicates experiments/configs/predicates.json --judges judge_a \
+    --out experiments/data/output/scores/synth-draft/e1
+
+# E1 Track B 架构中立原子事实保留率与认识论保真度（纯书内窗口子图）
+python -m experiments.scoring.fact_retention \
+    --runs experiments/data/runs \
+    --gold experiments/data/drafting/adapted-synth-draft \
+    --windows experiments/data/drafting/windows \
+    --out experiments/data/output/scores/synth-draft/e1
+
+# E2 全书建成库五层母体加权与 book/external 零污染审计（Stage2-Eval 填妥裁决列后出正式数）
+python -m experiments.scoring.audit_score \
+    --audit experiments/data/audit \
+    --out experiments/data/output/scores/synth-draft/e2
+```
+
+- `Stage2-Eval` 阶段单盲池化补漏（仅抽纯书内窗口未匹配候选，自动排除 `origin=external`）：
+  `python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/drafting/windows --out experiments/data/gold/pooled` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.synth.blind_pool apply --sheet ... --secret ... --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled`。
 
 ## 5 裁判校准（50 题校准题集；本手册唯一需要人工前置填表的一步）
 
