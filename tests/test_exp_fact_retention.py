@@ -117,3 +117,79 @@ def test_score_fact_retention_dual_judges_and_epistemic_fidelity(tmp_path):
     out = rt_single.run_metric("fact_retention", {"statement": stmts[0], "subgraph_context": "[节点] s_w: Saint Petronilla"})
     assert out["score"] == 0.5
     assert json.loads((tmp_path / "out" / "fact-retention-summary.json").read_text(encoding="utf-8"))["B2"]["disputes"] == 1
+
+
+# ---------------- 认识论标记的判定口径：普通陈述句 = modality 为 stated ----------------
+# 字段规范（01-domain/stage-artifact-schema.md）与金标里，平铺直叙的句子 modality 取默认值 stated；
+# 早期夹具写成 factual。二者都表示“无语气标记”，其余取值才算带标记。
+
+def test_plain_statement_with_schema_default_modality_is_not_epistemic_marked():
+    plain = {"polarity": "affirmed", "attribution": ""}
+    assert fact_retention.is_marked_epistemic({**plain, "modality": "stated"}) is False
+    assert fact_retention.is_marked_epistemic({**plain, "modality": ""}) is False       # 空值按规范默认值处理
+    assert fact_retention.is_marked_epistemic({**plain, "modality": "  "}) is False
+    assert fact_retention.is_marked_epistemic(plain) is False                           # 缺列同样视为普通陈述句
+    assert fact_retention.is_marked_epistemic({**plain, "modality": "factual"}) is False  # 早期夹具写法
+    for mod in ("uncertain", "hypothetical", "attributed_claim"):
+        assert fact_retention.is_marked_epistemic({**plain, "modality": mod}) is True
+    assert fact_retention.is_marked_epistemic({"polarity": "negated", "modality": "stated", "attribution": ""}) is True
+    assert fact_retention.is_marked_epistemic({"polarity": "affirmed", "modality": "stated", "attribution": "Pascoli"}) is True
+
+
+def test_plain_statement_null_verdict_stays_out_of_epistemic_denominator(tmp_path):
+    """裁判对普通陈述句回答 null（不适用）时，不得记成“未保留”，也不得进入认识论保真度的分母。"""
+    plain = {
+        "statement_id": "st_plain", "statement_kind": "relational",
+        "quote": "On a ceiling of the Queen's house, built by Inigo Jones, he painted canvases.",
+        "subj": "g_house", "pred": "erected_by", "obj": "g_jones",
+        "polarity": "affirmed", "modality": "stated", "attribution": "",
+    }
+    hedged = {
+        "statement_id": "st_hedged", "statement_kind": "relational",
+        "quote": "when he was induced to come to England, probably at the end of 1625",
+        "subj": "g_gentileschi", "pred": "travelled_to", "obj": "g_england",
+        "polarity": "affirmed", "modality": "uncertain", "attribution": "",
+    }
+    subgraphs = {"B1": {
+        "g2s": {"g_house": "s_house", "g_jones": "s_jones", "g_gentileschi": "s_gent", "g_england": "s_england"},
+        "entities": {sid: {"name": sid, "type": ""} for sid in ("s_house", "s_jones", "s_gent", "s_england")},
+        "relations": [],
+    }}
+    judge = ScriptJudge([
+        '{"entailment": 1, "epistemic_preserved": null, "reason": "普通陈述句，不适用"}',
+        '{"entailment": 1, "epistemic_preserved": true, "reason": "保留了 probably"}',
+    ])
+    rt = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(judge))
+    out_dir = tmp_path / "out"
+
+    summary = fact_retention.score_fact_retention([plain, hedged], subgraphs, [rt], out_dir)["B1"]
+
+    assert summary["n_statements"] == 2                 # 两条都评事实保留度
+    assert summary["n_epistemic_marked"] == 1           # 只有带语气的那条进认识论分母
+    assert summary["epistemic_fidelity_rate"] == 1.0
+    rows = [json.loads(line) for line in (out_dir / "fact-judgements.jsonl").read_text(encoding="utf-8").splitlines()]
+    by_id = {r["statement_id"]: r for r in rows}
+    assert by_id["st_plain"]["epistemic_preserved"] is None
+    assert by_id["st_hedged"]["epistemic_preserved"] is True
+
+
+def test_judge_prompt_treats_stated_as_plain_and_fills_stated_when_modality_is_missing():
+    """裁判说明与代码同一口径：普通陈述句即 modality 为 stated；缺值时呈现给裁判的也是 stated。"""
+    template = fact_retention.PROMPT_PATH.read_text(encoding="utf-8")
+    assert 'modality="stated"' in template
+    assert "factual" not in template
+
+    class Recorder:
+        def __init__(self):
+            self.prompts = []
+
+        def chat(self, messages, temperature=0.0, max_tokens=None):
+            self.prompts.append(messages[0]["content"])
+            return '{"entailment": 1, "epistemic_preserved": null, "reason": "普通陈述句"}', {}
+
+    rec = Recorder()
+    stmt = {"statement_kind": "relational", "quote": "They are now badly worn.", "subj": "g", "pred": "unmapped",
+            "obj": "", "polarity": "affirmed", "modality": "", "attribution": ""}
+    res = fact_retention.FactRetentionMetric(rec).measure(stmt, "[节点] g: canvases of the Muses and Virtues")
+    assert "modality=stated" in rec.prompts[0]
+    assert res["epistemic_preserved"] is None

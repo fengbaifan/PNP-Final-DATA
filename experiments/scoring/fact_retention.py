@@ -34,11 +34,20 @@ class FactRetentionVerdict(BaseModel):
         return fv
 
 
+# 情态列（modality）表示“平铺直叙”的取值：字段规范与金标的默认值是 stated；factual 是早期夹具的写法，
+# 同样视为无标记。其余取值（uncertain / hypothetical / attributed_claim）才是带认识论标记。
+PLAIN_MODALITY = ("stated", "factual")
+
+
+def _plain_if_blank(value: object) -> str:
+    return str(value or "").strip().lower() or "stated"
+
+
 def is_marked_epistemic(stmt: dict) -> bool:
     pol = str(stmt.get("polarity") or "affirmed").strip().lower()
-    mod = str(stmt.get("modality") or "factual").strip().lower()
+    mod = _plain_if_blank(stmt.get("modality"))
     attr = str(stmt.get("attribution") or "").strip()
-    return (pol != "affirmed") or (mod != "factual") or bool(attr)
+    return (pol != "affirmed") or (mod not in PLAIN_MODALITY) or bool(attr)
 
 
 class FactRetentionMetric:
@@ -67,7 +76,7 @@ class FactRetentionMetric:
             self._tpl.replace("{FACT_TEXT}", str(statement.get("quote") or statement.get("text") or ""))
             .replace("{FACT_SLOTS}", slots)
             .replace("{POLARITY}", str(statement.get("polarity") or "affirmed"))
-            .replace("{MODALITY}", str(statement.get("modality") or "factual"))
+            .replace("{MODALITY}", _plain_if_blank(statement.get("modality")))
             .replace("{ATTRIBUTION}", str(statement.get("attribution") or ""))
             .replace("{QUALIFIERS}", quals)
             .replace("{SUBGRAPH_CONTEXT}", subgraph_context.strip())
