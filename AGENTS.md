@@ -75,3 +75,19 @@ Codex 为本项目执行客户端。规范文件名为 `AGENTS.md`，不另建 a
 
 只使用 main，不创建其他分支或 worktree。Git 提交、推送按明确授权执行，并单独核验远端。
 系统调整过程和结果记 `06-runtime/governance/CHANGELOG.md`；权限以实际 Codex 环境为准，不维护另一套权限表或假定 Hook 生效。
+
+## Agent skills
+
+本节是 Matt Pocock 工程技能（`/to-spec`、`/to-tickets`、`/triage`、`/wayfinder`、`/domain-modeling` 等）在本仓库的运行配置入口，只作导航，不构成第二套规则入口。
+
+### Issue tracker
+
+议题（issue）记在本仓库的 GitHub Issues，经 `gh` CLI 读写。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+分诊（triage）沿用五个默认标签名，名称与角色名相同。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单语境（single-context）：根目录术语表（GLOSSARY）加 `docs/adr/`，均由 `/domain-modeling` 按需创建。见 `docs/agents/domain.md`。
