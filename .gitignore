@@ -1,5 +1,6 @@
 # Local conversation history
 .specstory/
+.workbuddy/
 .opencli/
 .legacy/
 scripts/archive/
