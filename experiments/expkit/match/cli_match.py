@@ -29,6 +29,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from experiments.expkit import run_bundle
 from experiments.expkit.freeze import inputs
 from experiments.expkit.match import matching
 
@@ -40,7 +41,7 @@ SCOPED_AMB_HEADER = [
     "confidence", "reason", "reason_code",
 ]
 
-# E4 与 QA 子目录不属 E1 构建运行目录
+# E4 与 QA 子目录下放的不是 E1 的 run 目录
 _NON_E1_SYSTEM_DIRS = frozenset({"E4", "qa"})
 
 
@@ -102,23 +103,20 @@ def match_all_runs(
         for run_dir in sorted(system_dir.iterdir()):
             if not run_dir.is_dir() or run_dir.name.startswith("_"):
                 continue
-            if not (run_dir / "entities.csv").exists():
+            if not run_bundle.is_run_dir(run_dir):
                 continue
 
             sys_name = system_dir.name
             run_id = run_dir.name
+            from experiments.expkit.eval import window_scope
             if windows_dir is not None:
-                from experiments.expkit.eval import window_scope
                 proj = window_scope.project_run_to_window(run_dir, windows_dir)
-                sys_entities = proj["entities"]
-                sys_relations = proj["relations"]
-                entity_meta = proj["entity_meta"]
-                sys_mentions = proj["mentions"]
             else:
-                sys_entities = {r["entity_id"]: r for r in _read_required_csv(run_dir / "entities.csv")}
-                sys_relations = _read_optional_csv(run_dir / "relations.csv")
-                entity_meta = {r["entity_id"]: r for r in _read_optional_csv(run_dir / "entity_meta.csv")}
-                sys_mentions = _read_optional_csv(run_dir / "mentions.csv")
+                proj = window_scope.filter_book_run(run_dir)   # 全章口径：与 rule_layer 同口径，只留书内对象
+            sys_entities = proj["entities"]
+            sys_relations = proj["relations"]
+            entity_meta = proj["entity_meta"]
+            sys_mentions = proj["mentions"]
 
             dropped: list[int] = []
             pairs = matching.match_entities_funnel(

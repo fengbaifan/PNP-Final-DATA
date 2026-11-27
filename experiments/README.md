@@ -55,12 +55,13 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 │   ├── audit/                     # E2 审计抽样表
 │   ├── eval/                      # 窗口子图确定性裁剪（window_scope.py）
 │   ├── freeze/                    # 输入冻结
-│   ├── gate/                      # 运行包校验（runpack.py）与阶段门槛（stage1.py）
+│   ├── gate/                      # 运行包校验（runpack.py）与阶段门槛（stage1.py；对 Ours-* 目录自动按严格口径校验）
 │   ├── match/                     # 三级漏斗端点匹配与答案键适配
 │   ├── qa/                        # 题集与检索索引
 │   ├── runtime/                   # LLM / CLI 代理调用与计费
 │   ├── stability/                 # E4 稳定性扰动（p1/p2）
-│   └── synth/                     # 金标草稿审定链与赛后单盲池化
+│   ├── synth/                     # 金标草稿审定链与赛后单盲池化
+│   └── run_bundle.py              # 运行产物：打开一个 run 目录的唯一入口（契约文件名、列清单与验收、评分共用的事实只在这里定义）
 ├── protocols/                     # 代理会话执行规程（Ours-* 沙箱运行、E4 轮次）
 ├── runners/                       # 基线运行器、QA 作答、Ours 沙箱准备及 RUNBOOK/冒烟记录
 ├── scoring/                       # 评分层（CLI 入口 + judges.py / judge_metrics.py 库件）
@@ -87,6 +88,8 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 | synth-draft / adjudicated / pooled | 答案键三态：双模型一致项合成草稿（**非金标**，空跑专用） / 事前人工审定金标 / 赛后单盲池化补漏金标 |
 | Oneshot / Twostage / GraphRAG / LightRAG | E1 四个抽取基线：朴素全章单发 / 分块两阶段受控词表 / 官方 GraphRAG CLI 索引 / LightRAG 库索引 |
 | Ours-Full / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext | E1 本项目流水线四个条件：完整 S0–S7 / 跳过 S3 身份对齐 / 免掉行级证据（段落锚点照常保留） / 移除语境分类边界规则 |
+| 轮次 / run 目录 | 一个参评系统在冻结输入上的一次执行；每轮一个 run 目录，即存放这一轮产物的地方（不说“运行目录”，它指代理执行时的工作目录，即沙箱运行目录） |
+| 运行产物（run bundle） | 一轮落在自己 run 目录里的全部契约文件，合起来是一个整体；验收（`runpack`）校验它、评分读取它，指的都是这个整体（不叫“运行包”，那是验收命令 `runpack` 的名字） |
 | ClosedBook / BookRAG / KB / BookPlusKB / GraphRAG / LightRAG | E3 问答六个检索条件：闭卷 / 原书向量+重排 / 知识库事实向量+重排 / 书+KB 合并 / GraphRAG 局部图检索 / LightRAG 混合图检索 |
 | entities / statements / relations / decisions / fields | E2 审计五层样本层名：实体（提及）、断言、关系、对齐决定、字段 |
 | draft_a / draft_b | 合成草稿两侧异构角色（`draft_a` 走单发 API，`draft_b` 走本机 `claude -p` 零工具无头〔模型 `glm-5.3`〕） |
@@ -105,9 +108,10 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 - **生产输出契约 v12（单向规范存储 + 双向视图投影）**：存储态受控谓词采用 **59 个单向规范谓词**（39 个展示反向名转入 `inverse_display_only`，仅在卡片与可读视图按需投影）；`located_at` 按端点类型确定性分流至 `active_at / located_in / housed_at`（作品→地点泛空间保底留 `located_at`）；`book-statements.jsonl` 显式拆分 `statement_kind ∈ {relational, attribute, generalization}`，`relations.csv` 增补认识论列 `polarity / modality / attribution`；导出包新增剥离 UI 列宽布局字段的 `entity-attributes.jsonl`。
 - **金标标注 Schema v3（原文引文优先 + 确定性字符偏移 + 并集审定 + 跨段聚类）**：LLM 仅输出精确原文子串 `surface / quote` 与同段第几次出现 `occurrence`，由 `expkit/synth/grounding.py` 100% 确定性反算 `[start_char, end_char]`；`diff.py` 按同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；正式评分后经 `expkit/synth/blind_pool.py` 做剥离系统标签的单盲池化补漏产 `gold/pooled`。
 - **公平可复现评测流水线**：
-  1. **窗口子图确定性裁剪（`expkit/eval/window_scope.py`）**：保留两整章冻结运行不变，按块/段溯源旁路表（`entity_meta.csv / relation_meta.csv / source_units.jsonl`）切出 37 段窗口子图再计精确率与 F1；
-  2. **可扩展三级漏斗对齐（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧；
-  3. **双轨评分**：**Track A（结构化图质量，`scoring/rule_layer.py`）** 同报严格/免类型实体 F1、对称谓词与框架无向边友好的严格/宽松关系 F1 及范围/认识论限定分维准确率；**Track B（架构中立事实保留率，`scoring/fact_retention.py`）** 基于系统窗口 1-hop 子图评估原子事实保留率与否定/情态/归因认识论保真度。
+  1. **运行产物（`expkit/run_bundle.py`）**：打开一个 run 目录的唯一入口——十个契约文件的名字与列清单，以及“什么算外部”“快照是否背书”“书内对象有没有段级溯源”三条事实只在这里定义一次；验收（`gate/runpack.py`）与评分各入口（`window_scope`、`rule_layer`、`fact_retention`、`judge_layer`、`cli_match`、`blind_pool`、E4 评分）都从它取，收口检查对 `Ours-*` 目录自动按严格口径校验；
+  2. **窗口子图确定性裁剪（`expkit/eval/window_scope.py`）**：保留两整章冻结运行不变，按块/段溯源旁路表（`entity_meta.csv / relation_meta.csv / source_units.jsonl`）切出 37 段窗口子图再计精确率与 F1；
+  3. **可扩展三级漏斗对齐（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧；
+  4. **双轨评分**：**Track A（结构化图质量，`scoring/rule_layer.py`）** 同报严格/免类型实体 F1、对称谓词与框架无向边友好的严格/宽松关系 F1 及范围/认识论限定分维准确率；**Track B（架构中立事实保留率，`scoring/fact_retention.py`）** 基于系统窗口 1-hop 子图评估原子事实保留率与否定/情态/归因认识论保真度。
 
 ## 用法
 

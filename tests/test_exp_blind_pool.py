@@ -146,3 +146,68 @@ def test_blind_pool_scoped_matches_prevent_cross_system_suppression(tmp_path):
     assert audit["rescued_by_system"] == {"Twostage": 1}
     pooled_matches = list(csv.DictReader(open(gold_pooled / "entity_matches.csv", encoding="utf-8-sig")))
     assert any(m["system"] == "Twostage" and m["run_id"] == "r1" and m["sys_id"] == "e2" for m in pooled_matches)
+
+
+def test_main_build_reads_each_system_round_without_a_window(tmp_path):
+    """命令入口对照用例：不带 --windows 时 blind_pool 自己读各系统首轮的 run 目录，未命中金标的关系进盲审池。"""
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "entities.csv").write_text("gold_id,name,type\ng1,Guercino,person\ng2,Rome,place\n", encoding="utf-8-sig")
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\ngr1,g1,g2,active_at,->\n", encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\ng2,e2,exact,true,init\n",
+        encoding="utf-8-sig")
+    common.write_run_dir(
+        tmp_path / "runs" / "Twostage" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "e2", "name": "Rome", "type": "place"},
+                  {"entity_id": "e3", "name": "Cento", "type": "place"}],
+        relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "active_at", "direction": "->", "origin": "book"},
+                   {"relation_id": "r2", "subject_id": "e1", "object_id": "e3",
+                    "predicate": "born_in", "direction": "->", "origin": "book"}],
+        qualifiers=[], evidence=[], cost_rows=[],
+        relation_meta=[{"relation_id": "r2", "undirected": "false", "source_units": "chunk001",
+                        "description": "Guercino was born in Cento."}],
+    )
+
+    out = tmp_path / "pool"
+    blind_pool.main(["build", "--runs", str(tmp_path / "runs"), "--gold", str(gold), "--out", str(out)])
+
+    with open(out / "blind_pool_sheet.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert [(r["subj_name"], r["predicate"], r["obj_name"], r["context_note"]) for r in rows] == [
+        ("Guercino", "born_in", "Cento", "Guercino was born in Cento.")]
+    secret = json.loads((out / "pool_key_secret.json").read_text(encoding="utf-8"))
+    assert secret["items"][rows[0]["pool_id"]]["contributors"] == [
+        {"system": "Twostage", "run_dir": str(tmp_path / "runs" / "Twostage" / "r1"),
+         "relation_id": "r2", "subject_id": "e1", "object_id": "e3"}]
+
+
+def test_blind_pool_without_a_window_leaves_out_external_objects(tmp_path):
+    """不带窗口目录时，命令说明里的“自动排除 external”同样成立：外部扩展的关系不进盲审池。"""
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "entities.csv").write_text("gold_id,name,type\ng1,Guercino,person\n", encoding="utf-8-sig")
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\n", encoding="utf-8-sig")
+    common.write_run_dir(
+        tmp_path / "runs" / "Ours-Full" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "e2", "name": "Cento", "type": "place"},
+                  {"entity_id": "e3", "name": "Bologna", "type": "place"}],
+        relations=[{"relation_id": "r-book", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "born_in", "direction": "->", "origin": "book"},
+                   {"relation_id": "r-ext", "subject_id": "e1", "object_id": "e3",
+                    "predicate": "worked_in", "direction": "->", "origin": "external"}],
+        qualifiers=[], evidence=[], cost_rows=[])
+
+    meta = blind_pool.build_blind_pool(
+        {"Ours-Full": tmp_path / "runs" / "Ours-Full" / "r1"},
+        gold_dir=gold, windows_dir=None, out_dir=tmp_path / "pool")
+
+    assert meta["pool_size"] == 1
+    with open(tmp_path / "pool" / "blind_pool_sheet.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows[0]["predicate"] == "born_in"

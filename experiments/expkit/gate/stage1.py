@@ -2,7 +2,7 @@
 
 check(stage, ...) 以 configs/stage1-manifest.json 为期待清单做存在性检查：
 - Stage1-Run：各参评系统期待轮数（run_id 首段 r<N> 计轮），run 目录走
-  runpack.validate（报错按 missing 计）；E4 三组（repeat r1–r3 / crossmodel
+  runpack.validate（报错按 missing 计；Ours-* 目录自动按严格口径校验，与评分层同一口径）；E4 三组（repeat r1–r3 / crossmodel
   r1 四集 CSV，目录名同样按 r<N> 前缀认领；perturb 六目录 p1/p2）与 E3 问答六条件作答目录只验产物存在；
   索引、审计抽样表五层（experiments/data/audit/）+ 原文窗口两章
   （experiments/data/drafting/windows/）。
@@ -15,6 +15,7 @@ import argparse
 import json
 from pathlib import Path
 
+from experiments.expkit import run_bundle
 from experiments.expkit.gate import runpack
 
 MANIFEST = Path(__file__).resolve().parents[2] / "configs" / "stage1-manifest.json"
@@ -50,7 +51,9 @@ def _check_run(cfg: dict, runs_root: Path, indexes_root: Path,
                 missing.append(f"{system}: 第 {i} 轮 run 目录缺失（{rid}，需 {rounds} 轮）")
                 continue
             for d in dirs:
-                res = runpack.validate(d)
+                # Ours-* 目录自动按严格口径校验（与评分层同一口径）：缺旁路表的轮次在收口这一步就报出来，
+                # 不必依赖“拷回前手工跑一遍 runpack --strict-ours”这一步不被遗漏
+                res = runpack.validate(d, strict_ours=run_bundle.is_ours_run(d))
                 for err in res["errors"]:
                     missing.append(f"{system}/{d.name}: {err}")
 

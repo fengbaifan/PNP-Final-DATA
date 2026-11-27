@@ -11,6 +11,7 @@ import os
 import re
 from pathlib import Path
 
+from experiments.expkit import run_bundle
 from experiments.expkit.runtime import envload
 from experiments.expkit.freeze import inputs
 # E1 目标词表（spec §5.1/§5.2 公平性控制，2026-11-20）：GraphRAG/LightRAG 框架索引
@@ -163,7 +164,7 @@ def write_run_dir(run_dir: Path, entities: list[dict], relations: list[dict],
     （英文/中文双语名、别名集、块/段溯源列表、实体/边描述、无向边标记、提及偏移、源块原文、
     双源标记 origin/prov_ids 与外部可复现快照 external_provenance.jsonl）
     经旁路表 entity_meta.csv / relation_meta.csv / mentions.csv / source_units.jsonl /
-    external_provenance.jsonl 落盘。
+    external_provenance.jsonl 落盘。各表的列清单取自 expkit/run_bundle——读方与校验面用的是同一份。
     """
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -173,42 +174,31 @@ def write_run_dir(run_dir: Path, entities: list[dict], relations: list[dict],
             w.writeheader()
             w.writerows(rows)
 
-    def _ext_header(base: list[str], rows: list[dict]) -> list[str]:
-        hdr = list(base)
-        for extra in ("origin", "prov_ids"):
-            if any(extra in r for r in rows):
-                hdr.append(extra)
-        return hdr
+    def _table(name: str, rows: list[dict], *, dual_source: bool = False) -> None:
+        header = list(run_bundle.COLUMNS[name])
+        if dual_source:      # 两张 meta 表：行里带了哪一列双源列，表头才多哪一列
+            header += [c for c in run_bundle.EXT_COLUMNS if any(c in r for r in rows)]
+        _w(name, header, rows)
 
-    _w("entities.csv", ["entity_id", "name", "type"], entities)
-    _w("relations.csv",
-       ["relation_id", "subject_id", "object_id", "predicate", "direction", "origin"],
-       relations)
+    _table(run_bundle.ENTITIES_FILE, entities)
+    _table(run_bundle.RELATIONS_FILE, relations)
     if qualifiers:
-        _w("qualifiers.csv", ["relation_id", "qual_key", "qual_value"], qualifiers)
+        _table(run_bundle.QUALIFIERS_FILE, qualifiers)
     if evidence:
-        _w("evidence.csv", ["item_id", "source_file", "source_span"], evidence)
+        _table(run_bundle.EVIDENCE_FILE, evidence)
     if entity_meta:
-        _w("entity_meta.csv",
-           _ext_header(["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"], entity_meta),
-           entity_meta)
+        _table(run_bundle.ENTITY_META_FILE, entity_meta, dual_source=True)
     if relation_meta:
-        _w("relation_meta.csv",
-           _ext_header(["relation_id", "undirected", "source_units", "description"], relation_meta),
-           relation_meta)
+        _table(run_bundle.RELATION_META_FILE, relation_meta, dual_source=True)
     if mentions:
-        _w("mentions.csv",
-           ["mention_id", "entity_id", "segment_id", "surface_form", "start_char", "end_char"],
-           mentions)
-    if source_units:
-        with open(run_dir / "source_units.jsonl", "w", encoding="utf-8") as fh:
-            for u in source_units:
-                fh.write(json.dumps(u, ensure_ascii=False) + "\n")
-    if external_provenance:
-        with open(run_dir / "external_provenance.jsonl", "w", encoding="utf-8") as fh:
-            for rec in external_provenance:
-                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    with open(run_dir / "cost.jsonl", "w", encoding="utf-8") as fh:
+        _table(run_bundle.MENTIONS_FILE, mentions)
+    for name, records in ((run_bundle.SOURCE_UNITS_FILE, source_units),
+                          (run_bundle.PROVENANCE_FILE, external_provenance)):
+        if records:
+            with open(run_dir / name, "w", encoding="utf-8") as fh:
+                for rec in records:
+                    fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    with open(run_dir / run_bundle.COST_FILE, "w", encoding="utf-8") as fh:
         for row in cost_rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     return run_dir

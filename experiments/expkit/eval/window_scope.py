@@ -20,6 +20,9 @@
 - 有界扩展增量视图 external_expansion（随 window_membership.json 与评分器同报）：
   * 定量统计纯外部新增实体数、外部正式关系数、触达窗口书内实体的外部扩展边数、
     external_provenance.jsonl 快照绑定率与外部端点未声明率，直接支撑论文贡献三。
+
+run 目录里的文件、什么算外部、快照背书、段级溯源这些事实都取自 expkit/run_bundle（打开一次
+运行产物），本模块只负责“某段落不落在 37 段窗口里”这一件窗口归属的事。
 """
 from __future__ import annotations
 
@@ -27,15 +30,8 @@ import json
 import unicodedata
 from pathlib import Path
 
+from experiments.expkit import run_bundle
 from experiments.expkit.freeze import inputs
-
-
-def is_external(val: object) -> bool:
-    return str(val or "").strip().lower() == "external"
-
-
-def _split_semi(val: object) -> list[str]:
-    return [x.strip() for x in str(val or "").split(";") if x.strip()]
 
 
 def _norm_space(s: str) -> str:
@@ -131,56 +127,22 @@ def _classify_unit(unit_text: str, win_norm: str, out_norm: str) -> str:
     return "out"
 
 
-def _load_run_bundle(run_dir: Path) -> tuple[dict, list[dict], dict, dict, list[dict], list[dict], list[dict]]:
-    entities = {r["entity_id"]: r for r in inputs.read_csv_rows(run_dir / "entities.csv")}
-    relations = inputs.read_csv_rows(run_dir / "relations.csv")
-    ent_meta = (
-        {r["entity_id"]: r for r in inputs.read_csv_rows(run_dir / "entity_meta.csv")}
-        if (run_dir / "entity_meta.csv").exists() else {}
-    )
-    rel_meta = (
-        {r["relation_id"]: r for r in inputs.read_csv_rows(run_dir / "relation_meta.csv")}
-        if (run_dir / "relation_meta.csv").exists() else {}
-    )
-    mentions = (
-        inputs.read_csv_rows(run_dir / "mentions.csv")
-        if (run_dir / "mentions.csv").exists() else []
-    )
-    source_units = (
-        inputs.read_jsonl(run_dir / "source_units.jsonl")
-        if (run_dir / "source_units.jsonl").exists() else []
-    )
-    ext_prov = (
-        inputs.read_jsonl(run_dir / "external_provenance.jsonl")
-        if (run_dir / "external_provenance.jsonl").exists() else []
-    )
-    return entities, relations, ent_meta, rel_meta, mentions, source_units, ext_prov
+def _open_run(run_dir: Path) -> run_bundle.RunBundle:
+    """打开一轮的运行产物。连 entities.csv 都没有的目录不是一轮：报错并点名，不静默当成空产物。"""
+    b = run_bundle.load_run_bundle(run_dir)
+    if b is None:
+        raise run_bundle.RunBundleError(f"{run_dir}：不是一轮 run 目录（没有 {run_bundle.ROUND_MARKER}）")
+    return b
 
 
-def summarize_external_expansion(
-    entities: dict[str, dict],
-    relations: list[dict],
-    ent_meta: dict[str, dict],
-    rel_meta: dict[str, dict],
-    ext_prov: list[dict],
-    scope_book_eids: set[str],
-) -> dict:
+def summarize_external_expansion(b: run_bundle.RunBundle, scope_book_eids: set[str]) -> dict:
     """汇总有界外部扩展增量与可复现快照闭合度（支撑论文贡献三，不混入书内金标 FP）。"""
-    ext_eids = {
-        eid for eid, row in entities.items()
-        if is_external(row.get("origin")) or is_external(ent_meta.get(eid, {}).get("origin"))
-    }
-    ext_rels = [
-        r for r in relations
-        if is_external(r.get("origin")) or is_external(rel_meta.get(r["relation_id"], {}).get("origin"))
-    ]
-    prov_ids = {str(p.get("prov_id", "")).strip() for p in ext_prov if str(p.get("prov_id", "")).strip()}
-    prov_targets = {str(p.get("target_id", "")).strip() for p in ext_prov if str(p.get("target_id", "")).strip()}
+    ext_rels = [r for r in b.relations if r["relation_id"] in b.external_relation_ids]
 
     touching = 0
     backed = 0
     ungrounded = 0
-    all_declared = set(entities)
+    all_declared = set(b.entities)
     for r in ext_rels:
         rid = r["relation_id"]
         s_id, o_id = r["subject_id"], r["object_id"]
@@ -188,16 +150,16 @@ def summarize_external_expansion(
             touching += 1
         if s_id not in all_declared or o_id not in all_declared:
             ungrounded += 1
-        pids = _split_semi(rel_meta.get(rid, {}).get("prov_ids"))
-        if rid in prov_targets or (pids and all(p in prov_ids for p in pids)):
+        pids = run_bundle.split_ids(b.relation_meta.get(rid, {}).get("prov_ids"))
+        if b.is_provenance_backed(rid, pids):
             backed += 1
 
     ext_rel_n = len(ext_rels)
     return {
-        "external_entities_total": len(ext_eids),
+        "external_entities_total": len(b.external_entity_ids),
         "external_relations_total": ext_rel_n,
         "external_relations_touching_window": touching,
-        "external_provenance_records": len(ext_prov),
+        "external_provenance_records": len(b.provenance),
         "external_backed_relations": backed,
         "external_provenance_rate": (backed / ext_rel_n) if ext_rel_n else None,
         "external_ungrounded_endpoints": ungrounded,
@@ -207,68 +169,42 @@ def summarize_external_expansion(
 
 def filter_book_run(run_dir: Path | str, *, include_external: bool = False) -> dict:
     """全章（未启用窗口裁剪）模式下的双视图分源过滤器。"""
-    run_dir = Path(run_dir)
-    entities, relations, ent_meta, rel_meta, mentions, _, ext_prov = _load_run_bundle(run_dir)
+    b = _open_run(Path(run_dir))
     if include_external:
-        kept_eids = set(entities)
-        kept_rels = list(relations)
+        kept_eids = set(b.entities)
+        kept_rels = list(b.relations)
     else:
-        kept_eids = {
-            eid for eid, row in entities.items()
-            if not (is_external(row.get("origin")) or is_external(ent_meta.get(eid, {}).get("origin")))
-        }
-        kept_rels = [
-            r for r in relations
-            if not (is_external(r.get("origin")) or is_external(rel_meta.get(r["relation_id"], {}).get("origin")))
-        ]
-    ext_summary = summarize_external_expansion(
-        entities, relations, ent_meta, rel_meta, ext_prov, scope_book_eids=kept_eids
-    )
+        kept_eids = set(b.entities) - b.external_entity_ids
+        kept_rels = [r for r in b.relations if r["relation_id"] not in b.external_relation_ids]
+    ext_summary = summarize_external_expansion(b, scope_book_eids=kept_eids)
     return {
-        "entities": {eid: entities[eid] for eid in sorted(kept_eids)},
+        "entities": {eid: b.entities[eid] for eid in sorted(kept_eids)},
         "relations": kept_rels,
-        "entity_meta": {eid: ent_meta[eid] for eid in kept_eids if eid in ent_meta},
-        "relation_meta": {r["relation_id"]: rel_meta[r["relation_id"]]
-                          for r in kept_rels if r["relation_id"] in rel_meta},
-        "mentions": [m for m in mentions if m.get("entity_id") in kept_eids],
+        "entity_meta": {eid: b.entity_meta[eid] for eid in kept_eids if eid in b.entity_meta},
+        "relation_meta": {r["relation_id"]: b.relation_meta[r["relation_id"]]
+                          for r in kept_rels if r["relation_id"] in b.relation_meta},
+        "mentions": [m for m in b.mentions if m.get("entity_id") in kept_eids],
         "external_expansion": ext_summary,
     }
 
 
-def _ours_provenance_problems(entities: dict, relations: list[dict], ent_meta: dict, rel_meta: dict,
-                               ext_eids: set[str], ext_rids: set[str]) -> list[str]:
-    """Ours-* 产物里缺段落锚点的书内对象清单（协议规定每个书内实体与关系都登记出自哪一段）。"""
-    problems: list[str] = []
-    for eid in entities:
-        if eid in ext_eids:
-            continue
-        meta = ent_meta.get(eid)
-        if meta is None:
-            problems.append(f"实体 {eid} 在 entity_meta.csv 没有行")
-        elif not _split_semi(meta.get("source_units")):
-            problems.append(f"实体 {eid} 的 source_units 为空")
-    for r in relations:
-        rid = r["relation_id"]
-        if rid in ext_rids:
-            continue
-        meta = rel_meta.get(rid)
-        if meta is None:
-            problems.append(f"关系 {rid} 在 relation_meta.csv 没有行")
-        elif not _split_semi(meta.get("source_units")):
-            problems.append(f"关系 {rid} 的 source_units 为空")
-    return problems
+def _provenance_problem_text(kind: str, obj_id: str, reason: str) -> str:
+    label, table = ("实体", "entity_meta.csv") if kind == "entity" else ("关系", "relation_meta.csv")
+    if reason == "no_meta_row":
+        return f"{label} {obj_id} 在 {table} 没有行"
+    return f"{label} {obj_id} 的 source_units 为空"
 
 
-def _refuse_ours_without_provenance(run_dir: Path, entities: dict, relations: list[dict], ent_meta: dict,
-                                    rel_meta: dict, ext_eids: set[str], ext_rids: set[str]) -> None:
+def _refuse_ours_without_provenance(run_dir: Path, b: run_bundle.RunBundle) -> None:
     """Ours-* 缺段落锚点即拒评。
 
     窗口归属按段原文判定，缺锚点的书内对象只能被整体丢弃，评分会静默偏低——“无证据”消融
     尤其容易被读成“段落也不用标”而把关系全部丢光，得出假的消融结论。与其静默算成 0，
     不如在这里报错并指向验收门禁。
     """
-    problems = _ours_provenance_problems(entities, relations, ent_meta, rel_meta, ext_eids, ext_rids)
-    if problems:
+    found = b.missing_segment_provenance()
+    if found:
+        problems = [_provenance_problem_text(kind, obj_id, reason) for kind, obj_id, reason in found]
         raise ValueError(
             f"{run_dir}: Ours-* 产物有 {len(problems)} 处书内对象缺段级溯源"
             f"（示例：{'；'.join(problems[:5])}）。窗口归属按段原文判定，这些对象会被整体丢弃、"
@@ -287,7 +223,7 @@ def project_run_to_window(
 ) -> dict:
     """将单个 run_dir 投影到 37 段金标窗口，默认剔除 origin=='external' 并单列扩展统计。
 
-    Ours-* 运行目录名以 "Ours-" 开头：书内实体或关系缺段落锚点时直接 raise ValueError（见
+    Ours-* 的 run 目录（上一级目录名以 "Ours-" 开头）：书内实体或关系缺段落锚点时直接 raise ValueError（见
     _refuse_ours_without_provenance）；四基线不受此约束。被丢弃的书内关系按原因计数写入
     membership（relations_dropped_*）。
     """
@@ -297,21 +233,15 @@ def project_run_to_window(
     win_norm = ctx["win_norm_text"]
     out_norm = ctx["outside_norm_text"]
 
-    entities, relations, ent_meta, rel_meta, mentions, source_units, ext_prov = _load_run_bundle(run_dir)
-
-    ext_eids = {
-        eid for eid, row in entities.items()
-        if is_external(row.get("origin")) or is_external(ent_meta.get(eid, {}).get("origin"))
-    }
-    ext_rids = {
-        r["relation_id"] for r in relations
-        if is_external(r.get("origin")) or is_external(rel_meta.get(r["relation_id"], {}).get("origin"))
-    }
+    b = _open_run(run_dir)
+    entities, relations = b.entities, b.relations
+    ent_meta, rel_meta = b.entity_meta, b.relation_meta
+    mentions, source_units = b.mentions, b.source_units
+    ext_eids, ext_rids = b.external_entity_ids, b.external_relation_ids
     cand_eids = set(entities) if include_external else (set(entities) - ext_eids)
 
-    if run_dir.parent.name.startswith("Ours-"):
-        _refuse_ours_without_provenance(
-            run_dir, entities, relations, ent_meta, rel_meta, ext_eids, ext_rids)
+    if run_bundle.is_ours_run(run_dir):
+        _refuse_ours_without_provenance(run_dir, b)
 
     unit_status: dict[str, str] = {}
     for u in source_units:
@@ -330,7 +260,7 @@ def project_run_to_window(
         base_row = entities[eid]
         meta_row = ent_meta.get(eid, {})
         cand = [base_row.get("name", ""), meta_row.get("name_en", ""), meta_row.get("name_zh", "")]
-        cand.extend(_split_semi(meta_row.get("aliases", "")))
+        cand.extend(run_bundle.split_ids(meta_row.get("aliases", "")))
         return [x for x in cand if x]
 
     has_provenance = bool(source_units or mentions or any(
@@ -345,8 +275,7 @@ def project_run_to_window(
             if eid in mention_win_eids:
                 kept_eids.add(eid)
                 continue
-            su_raw = str(ent_meta.get(eid, {}).get("source_units", "")).strip()
-            uids = _split_semi(su_raw)
+            uids = run_bundle.split_ids(ent_meta.get(eid, {}).get("source_units", ""))
             if any(u in win_segs or unit_status.get(u) == "in" for u in uids):
                 kept_eids.add(eid)
             elif any(unit_status.get(u) == "straddle" for u in uids):
@@ -373,7 +302,7 @@ def project_run_to_window(
         if has_provenance and rel_meta:
             rm = rel_meta.get(rid)
             if rm is not None:
-                uids = _split_semi(rm.get("source_units", ""))
+                uids = run_bundle.split_ids(rm.get("source_units", ""))
                 if uids and any(u in win_segs or unit_status.get(u) in ("in", "straddle") for u in uids):
                     kept_relations.append(r)
                 else:
@@ -381,9 +310,7 @@ def project_run_to_window(
                 continue
         kept_relations.append(r)
 
-    ext_summary = summarize_external_expansion(
-        entities, relations, ent_meta, rel_meta, ext_prov, scope_book_eids=kept_eids
-    )
+    ext_summary = summarize_external_expansion(b, scope_book_eids=kept_eids)
 
     membership = {
         "mode": mode,

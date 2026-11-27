@@ -87,16 +87,11 @@ def build_blind_pool(
 
         if windows_dir is not None:
             proj = window_scope.project_run_to_window(rpath, windows_dir, write_membership=False)
-            ents = proj["entities"]
-            rels = proj["relations"]
-            rmeta = proj["relation_meta"]
         else:
-            ents = {r["entity_id"]: r for r in inputs.read_csv_rows(rpath / "entities.csv")}
-            rels = inputs.read_csv_rows(rpath / "relations.csv")
-            rmeta = (
-                {r["relation_id"]: r for r in inputs.read_csv_rows(rpath / "relation_meta.csv")}
-                if (rpath / "relation_meta.csv").exists() else {}
-            )
+            proj = window_scope.filter_book_run(rpath)   # 全章口径：同样只留书内对象，外部扩展不进盲审池
+        ents = proj["entities"]
+        rels = proj["relations"]
+        rmeta = proj["relation_meta"]
 
         unmatched: list[dict] = []
         for r in rels:

@@ -165,3 +165,80 @@ def test_run_metric_dispatch_by_type():
     assert evid.calls == [("f", "s")]
     with pytest.raises(ValueError):
         j.run_metric("no_such_type", {})
+
+
+def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch):
+    """命令入口对照用例：--mode e1 自己枚举系统、读各轮的证据表与实体表；目录里没有证据表的系统记 N/A，不报错。"""
+    from experiments.runners import common
+
+    common.write_run_dir(
+        tmp_path / "runs" / "Ours-Full" / "r1",
+        entities=[{"entity_id": "w1", "name": "祭坛画", "type": "work"},
+                  {"entity_id": "g1", "name": "Guercino", "type": "person"}],
+        relations=[{"relation_id": "rel-1", "subject_id": "w1", "object_id": "g1",
+                    "predicate": "created_by", "direction": "->", "origin": "book"}],
+        qualifiers=[],
+        evidence=[{"item_id": "rel-1", "source_file": "a.md", "source_span": "L1-2"}],
+        cost_rows=[])
+    (tmp_path / "runs" / "GraphRAG" / "r1").mkdir(parents=True)    # 没有证据表的系统
+
+    class Metric:
+        def __init__(self):
+            self.calls = []
+
+        def measure(self, fact, span_text):
+            self.calls.append((fact, span_text))
+            return {"score": 1, "supported": True}
+
+    metric = Metric()
+    runtime = jl.JudgeRuntime("judge_a", evidence_metric=metric)
+    monkeypatch.setattr(jl.JudgeRuntime, "build",
+                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+
+    out = tmp_path / "out"
+    jl.main(["--mode", "e1", "--runs", str(tmp_path / "runs"),
+             "--sources", str(tmp_path), "--out", str(out)])
+
+    with open(out / "evidence-support.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = {r["system"]: r for r in csv.DictReader(fh)}
+    assert rows["Ours-Full"]["n"] == "1" and rows["Ours-Full"]["rate"] == "1.0"
+    assert "evidence N/A" in rows["GraphRAG"]["note"]
+    assert [c[0] for c in metric.calls] == ["祭坛画 created_by Guercino"]
+
+
+def test_main_map_predicates_without_a_window_reads_book_relations_only(tmp_path, monkeypatch):
+    """谓词映射不带 --windows 时是全章口径：origin=external 的扩展关系不进映射，与其他回退分支同一口径。"""
+    from experiments.runners import common
+
+    common.write_run_dir(
+        tmp_path / "runs" / "Ours-Full" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "e2", "name": "Cento", "type": "place"}],
+        relations=[{"relation_id": "r-book", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "painted for", "direction": "->", "origin": "book"},
+                   {"relation_id": "r-ext", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "sourced from", "direction": "->", "origin": "external"}],
+        qualifiers=[], evidence=[], cost_rows=[])
+    pred_json = tmp_path / "predicates.json"
+    pred_json.write_text(json.dumps({"domain_range": {"created_by": {}}}), encoding="utf-8")
+
+    asked = []
+
+    class Judge:
+        def chat(self, messages, temperature=0.0, max_tokens=None):
+            asked.append(messages[0]["content"])
+            return '{"controlled": null}', {}      # 表内没有相容谓词
+
+    runtime = jl.JudgeRuntime("judge_a")
+    runtime.judge_llm = Judge()
+    monkeypatch.setattr(jl.JudgeRuntime, "build",
+                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+
+    out = tmp_path / "out"
+    jl.main(["--mode", "map-predicates", "--runs", str(tmp_path / "runs"),
+             "--systems", "Ours-Full", "--predicates", str(pred_json), "--out", str(out)])
+
+    with open(out / "predicate-map.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert [r["system_predicate"] for r in rows] == ["painted for"]   # 外部关系的谓词不进映射
+    assert len(asked) == 1 and "painted for" in asked[0]

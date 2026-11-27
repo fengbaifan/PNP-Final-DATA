@@ -153,6 +153,7 @@ def score_e1(
     - 输出/续写 evidence-support.csv（system/n/rate/wilson_lo/wilson_hi/note，
       已有系统的行被同系统新结果替换，跨调用按系统累积）。
     """
+    from experiments.expkit import run_bundle
     from experiments.expkit.analysis.stats import wilson_ci
     from experiments.expkit.eval import window_scope
 
@@ -173,33 +174,32 @@ def score_e1(
         sys_dir = runs_root / system
         run_dirs = sorted(p for p in sys_dir.glob("*") if p.is_dir() and not p.name.startswith("_")) if sys_dir.is_dir() else []
         for run in run_dirs:
-            ev_path = run / "evidence.csv"
-            if not ev_path.exists():
+            if not (run / run_bundle.EVIDENCE_FILE).is_file():
                 continue
             saw_evidence = True
-            if (run / "entities.csv").exists() and (run / "relations.csv").exists():
+            b = run_bundle.load_run_bundle(run)
+            if b is None:      # 有证据表却连 entities.csv 都没有：无从重建事实，照旧只记“见过证据表”
+                names, rels, evidence_rows = {}, {}, []
+            else:
                 if windows_dir is not None:
                     proj = window_scope.project_run_to_window(run, windows_dir, write_membership=False)
                 else:
                     proj = window_scope.filter_book_run(run)
                 names = {eid: (r.get("name") or eid) for eid, r in proj["entities"].items()}
                 rels = {r["relation_id"]: r for r in proj["relations"]}
-            else:
-                names = {}
-                rels = {}
-            with open(ev_path, encoding="utf-8-sig", newline="") as fh:
-                for ev in csv.DictReader(fh):
-                    rel = rels.get(ev.get("item_id"))
-                    if rel is None:
-                        continue
-                    fact = " ".join([
-                        names.get(rel.get("subject_id"), rel.get("subject_id") or ""),
-                        rel.get("predicate") or "",
-                        names.get(rel.get("object_id"), rel.get("object_id") or "")])
-                    span = resolver(ev.get("source_file"), ev.get("source_span"))
-                    r = metric.measure(fact, span)
-                    if r.get("score") is not None:
-                        scores.append(int(r["score"]))
+                evidence_rows = b.evidence
+            for ev in evidence_rows:
+                rel = rels.get(ev.get("item_id"))
+                if rel is None:
+                    continue
+                fact = " ".join([
+                    names.get(rel.get("subject_id"), rel.get("subject_id") or ""),
+                    rel.get("predicate") or "",
+                    names.get(rel.get("object_id"), rel.get("object_id") or "")])
+                span = resolver(ev.get("source_file"), ev.get("source_span"))
+                r = metric.measure(fact, span)
+                if r.get("score") is not None:
+                    scores.append(int(r["score"]))
         n = len(scores)
         k = sum(scores)
         merged[system] = {
@@ -443,7 +443,7 @@ def main(argv: list[str] | None = None) -> None:
             for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
                 rels = (
                     window_scope.project_run_to_window(rdir, args.windows, write_membership=False)["relations"]
-                    if args.windows else inputs.read_csv_rows(rdir / "relations.csv")
+                    if args.windows else window_scope.filter_book_run(rdir)["relations"]   # 全章口径：只留书内关系
                 )
                 for r in rels:
                     p = str(r.get("predicate") or "").strip()

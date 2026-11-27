@@ -312,7 +312,7 @@ def _normalize_gold_statement(row: dict) -> dict:
 
 def main(argv: list[str] | None = None) -> None:
     import argparse
-    from collections import defaultdict
+    from experiments.expkit import run_bundle
     from experiments.expkit.eval import window_scope
     from experiments.expkit.freeze import inputs
     from experiments.scoring import judge_layer
@@ -342,8 +342,9 @@ def main(argv: list[str] | None = None) -> None:
         if sys_filter and sdir.name not in sys_filter:
             continue
         for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
-            if not (rdir / "entities.csv").exists():
+            if not run_bundle.is_run_dir(rdir):
                 continue
+            b = run_bundle.load_run_bundle(rdir)   # 限定表重复键、文件读不动，在打开运行产物时报错
             proj = (
                 window_scope.project_run_to_window(rdir, args.windows, write_membership=False)
                 if args.windows else window_scope.filter_book_run(rdir)
@@ -359,17 +360,13 @@ def main(argv: list[str] | None = None) -> None:
                     continue
                 if m.get("sys_id") in proj["entities"]:
                     g2s[m["gold_id"]] = m["sys_id"]
-            quals: dict[str, dict] = defaultdict(dict)
-            if (rdir / "qualifiers.csv").exists():
-                for q in inputs.read_csv_rows(rdir / "qualifiers.csv"):
-                    quals[q["relation_id"]][q["qual_key"]] = q["qual_value"]
             subgraphs[f"{sdir.name}/{rdir.name}"] = {
                 "g2s": g2s,
                 "entities": proj["entities"],
                 "relations": proj["relations"],
                 "entity_meta": proj["entity_meta"],
                 "relation_meta": proj["relation_meta"],
-                "qualifiers": dict(quals),
+                "qualifiers": b.qualifiers,
             }
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))

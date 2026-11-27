@@ -21,6 +21,11 @@ errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工�
   与 mentions 的 segment_id 必须引用其中的段：评分层按段原文判定窗口归属、不按段 ID
   （Ours-* 段 ID 取自整章文件，与金标窗口取自分节文件的段 ID 不重合），缺这张表时
   合规产物会在窗口投影里被清零。
+
+run 目录由 expkit/run_bundle 打开一次（宽松模式：问题收齐而不抛），本模块对着打开的运行产物
+做校验：文件齐不齐、引用完整不完整、成本行与外部快照的结构。“什么算外部”“快照是否背书”
+“书内对象有没有段级溯源”取自运行产物——与评分层（window_scope 的拒评）是同一份定义，
+门禁与评分层的口径因此一致。
 """
 from __future__ import annotations
 
@@ -28,18 +33,8 @@ import argparse
 import hashlib
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import run_bundle
 from experiments.expkit.runtime.cost import NUM
-
-REQUIRED_CSV = {
-    "entities.csv": ("entity_id",),
-    "relations.csv": ("relation_id", "subject_id", "object_id"),
-    "qualifiers.csv": ("relation_id", "qual_key"),
-    "evidence.csv": ("item_id",),
-    "entity_meta.csv": ("entity_id",),
-    "relation_meta.csv": ("relation_id",),
-    "mentions.csv": ("mention_id", "entity_id", "segment_id", "surface_form"),
-}
 
 EXTERNAL_PROV_KEYS = (
     "prov_id",
@@ -52,43 +47,36 @@ EXTERNAL_PROV_KEYS = (
 )
 
 
-def _is_external(val: object) -> bool:
-    return str(val or "").strip().lower() == "external"
-
-
-def _split_ids(val: object) -> list[str]:
-    return [x.strip() for x in str(val or "").split(";") if x.strip()]
-
-
-def _read_csv(path: Path, name: str, errors: list[str]) -> list[dict] | None:
-    """读 CSV；缺失返回 None（调用方按可选/必备自行记错），坏行记 errors。"""
-    if not path.exists():
-        return None
-    try:
-        rows = inputs.read_csv_rows(path)
-    except Exception as exc:  # 编码/句法坏文件：报文件名，不让异常穿透
-        errors.append(f"{name}: 无法解析（{exc}）")
-        return []
-    for i, row in enumerate(rows, start=2):  # 表头占第 1 行
-        for col in REQUIRED_CSV[name]:
-            if row.get(col) is None or str(row.get(col, "")).strip() == "":
-                errors.append(f"{name}: 第 {i} 行缺 {col} 列（行内容 {row}）")
-    return rows
-
-
 def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]]:
     """校验单个 run 目录，返回 {"errors": [...], "warnings": [...]}。"""
     errors: list[str] = []
     warnings: list[str] = []
     run_dir = Path(run_dir)
     system = run_dir.parent.name
+    b = run_bundle.load_run_bundle(run_dir, strict=False)
 
-    ent_rows = _read_csv(run_dir / "entities.csv", "entities.csv", errors)
-    if ent_rows is None:
-        errors.append("entities.csv: 缺失（runs 布局必备）")
-    rel_rows = _read_csv(run_dir / "relations.csv", "relations.csv", errors)
-    if rel_rows is None:
-        errors.append("relations.csv: 缺失（runs 布局必备）")
+    def table(name: str) -> list[dict] | None:
+        """某个契约文件的原始行；文件不存在返回 None。打开运行产物时记下的问题（读不动、缺契约列、
+        限定表重复键）在这里照原样列出；读不动的文件按空表处理。"""
+        rows = b.rows_of(name)
+        if name in b.read_errors:
+            problem = b.read_errors[name]
+            if problem == "缺失":
+                errors.append(f"{name}: 缺失（runs 布局必备）")
+                return None
+            errors.append(f"{name}: {problem}")
+            return rows or []
+        if name in b.foreign_files:
+            errors.append(f"{name}: 不是契约文件（{b.foreign_files[name]}）")
+            return []
+        for i, row in enumerate(rows or [], start=2):  # 表头占第 1 行
+            for col in run_bundle.KEY_COLUMNS[name]:
+                if row.get(col) is None or str(row.get(col, "")).strip() == "":
+                    errors.append(f"{name}: 第 {i} 行缺 {col} 列（行内容 {row}）")
+        return rows
+
+    ent_rows = table("entities.csv")
+    rel_rows = table("relations.csv")
 
     entity_ids: set[str] = set()
     if ent_rows:
@@ -119,7 +107,7 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                             f"relations.csv 行 {rid}: 端点 {ep}（{col}）"
                             "未在 entities.csv 声明——幻觉端点由指标层裁决，不阻断打包")
 
-    qual_rows = _read_csv(run_dir / "qualifiers.csv", "qualifiers.csv", errors)
+    qual_rows = table("qualifiers.csv")
     if qual_rows and rel_rows is not None:
         for row in qual_rows:
             rid = row.get("relation_id") or "?"
@@ -127,8 +115,7 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                 errors.append(f"qualifiers.csv 行 {rid}/{row.get('qual_key')}: "
                               f"引用不存在的 relation_id {rid}")
 
-    ev_path = run_dir / "evidence.csv"
-    ev_rows = _read_csv(ev_path, "evidence.csv", errors)
+    ev_rows = table("evidence.csv")
     if ev_rows is None:
         if strict_ours and system != "Ours-NoEvidence":
             errors.append(f"evidence.csv: {system} 严格验收模式下必备")
@@ -142,21 +129,21 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                 errors.append(f"evidence.csv 行 {iid}: item_id 引用"
                               f"不存在的 relation_id {iid}")
 
-    em_rows = _read_csv(run_dir / "entity_meta.csv", "entity_meta.csv", errors)
+    em_rows = table("entity_meta.csv")
     if em_rows and ent_rows is not None:
         for row in em_rows:
             eid = row.get("entity_id") or "?"
             if eid not in entity_ids:
                 errors.append(f"entity_meta.csv 行 {eid}: 引用不存在的 entity_id {eid}")
 
-    rm_rows = _read_csv(run_dir / "relation_meta.csv", "relation_meta.csv", errors)
+    rm_rows = table("relation_meta.csv")
     if rm_rows and rel_rows is not None:
         for row in rm_rows:
             rid = row.get("relation_id") or "?"
             if rid not in relation_ids:
                 errors.append(f"relation_meta.csv 行 {rid}: 引用不存在的 relation_id {rid}")
 
-    m_rows = _read_csv(run_dir / "mentions.csv", "mentions.csv", errors)
+    m_rows = table("mentions.csv")
     if m_rows and ent_rows is not None:
         for row in m_rows:
             eid = row.get("entity_id") or "?"
@@ -167,13 +154,10 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
     # 逐行结构检查只在 Ours-* 严格口径下做，四基线的非严格校验口径不变。
     su_rows: list[dict] | None = None
     unit_ids: set[str] = set()
-    su_path = run_dir / "source_units.jsonl"
-    if su_path.exists():
-        try:
-            su_rows = inputs.read_jsonl(su_path)
-        except Exception as exc:
-            su_rows = []
-            errors.append(f"source_units.jsonl: 无法解析（{exc}）")
+    if "source_units.jsonl" in b.read_errors:
+        errors.append(f"source_units.jsonl: {b.read_errors['source_units.jsonl']}")
+    if "source_units.jsonl" in b.present_files:
+        su_rows = b.source_units      # 读不动时为空表，问题已列在上面
         for idx, u in enumerate(su_rows, start=1):
             uid = str(u.get("unit_id") or "").strip()
             if not uid or not str(u.get("text") or "").strip():
@@ -185,15 +169,13 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
             unit_ids.add(uid)
 
     # 外部来源可复现快照清册校验
-    prov_path = run_dir / "external_provenance.jsonl"
+    prov_present = "external_provenance.jsonl" in b.present_files
+    if "external_provenance.jsonl" in b.read_errors:
+        errors.append(f"external_provenance.jsonl: {b.read_errors['external_provenance.jsonl']}")
     prov_ids: set[str] = set()
     prov_targets: set[str] = set()
-    if prov_path.exists():
-        try:
-            prov_rows = inputs.read_jsonl(prov_path)
-        except Exception as exc:
-            prov_rows = []
-            errors.append(f"external_provenance.jsonl: 无法解析（{exc}）")
+    if prov_present:
+        prov_rows = b.provenance
         valid_targets = entity_ids | relation_ids
         for idx, rec in enumerate(prov_rows, start=1):
             missing_p = [k for k in EXTERNAL_PROV_KEYS if not str(rec.get(k) or "").strip()]
@@ -226,8 +208,8 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
         ("relation_meta.csv", "relation_id", rm_rows or []),
     ):
         for row in meta_rows:
-            pids = _split_ids(row.get("prov_ids"))
-            if pids and not prov_path.exists():
+            pids = run_bundle.split_ids(row.get("prov_ids"))
+            if pids and not prov_present:
                 errors.append(f"{tbl_name} 行 {row.get(id_col)}: 引用 prov_ids={pids} 但缺 external_provenance.jsonl")
             else:
                 for pid in pids:
@@ -236,29 +218,16 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                             f"{tbl_name} 行 {row.get(id_col)}: 引用不存在的 prov_id {pid!r}"
                         )
 
-    em_by_id = {r["entity_id"]: r for r in (em_rows or []) if r.get("entity_id")}
-    rm_by_id = {r["relation_id"]: r for r in (rm_rows or []) if r.get("relation_id")}
-    ext_eids = {
-        r["entity_id"] for r in (ent_rows or [])
-        if r.get("entity_id") and (
-            _is_external(r.get("origin")) or _is_external(em_by_id.get(r["entity_id"], {}).get("origin"))
-        )
-    }
-    ext_rids = {
-        r["relation_id"] for r in (rel_rows or [])
-        if r.get("relation_id") and (
-            _is_external(r.get("origin")) or _is_external(rm_by_id.get(r["relation_id"], {}).get("origin"))
-        )
-    }
+    ext_eids, ext_rids = b.external_entity_ids, b.external_relation_ids
     if ext_eids or ext_rids:
         unbacked_ext = []
         for eid in sorted(ext_eids):
-            pids = _split_ids(em_by_id.get(eid, {}).get("prov_ids"))
-            if eid not in prov_targets and not (pids and all(p in prov_ids for p in pids)):
+            if not b.is_provenance_backed(
+                    eid, run_bundle.split_ids(b.entity_meta.get(eid, {}).get("prov_ids"))):
                 unbacked_ext.append(f"entity:{eid}")
         for rid in sorted(ext_rids):
-            pids = _split_ids(rm_by_id.get(rid, {}).get("prov_ids"))
-            if rid not in prov_targets and not (pids and all(p in prov_ids for p in pids)):
+            if not b.is_provenance_backed(
+                    rid, run_bundle.split_ids(b.relation_meta.get(rid, {}).get("prov_ids"))):
                 unbacked_ext.append(f"relation:{rid}")
         if unbacked_ext:
             msg = (f"存在未绑定 external_provenance.jsonl 快照的 external 对象"
@@ -269,12 +238,8 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                 warnings.append(msg)
 
     if strict_ours:
-        for req_sidecar, loaded in (
-            ("entity_meta.csv", em_rows),
-            ("relation_meta.csv", rm_rows),
-            ("mentions.csv", m_rows),
-        ):
-            if loaded is None:
+        for req_sidecar in ("entity_meta.csv", "relation_meta.csv", "mentions.csv"):
+            if req_sidecar not in b.present_files:
                 errors.append(f"{req_sidecar}: Ours-* 严格验收模式下必备")
         if su_rows is None:
             errors.append("source_units.jsonl: Ours-* 严格验收模式下必备"
@@ -288,7 +253,7 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                 ("mentions.csv", "mention_id", "segment_id", m_rows or []),
             ):
                 for row in rows_:
-                    missing = [x for x in _split_ids(row.get(col)) if x not in unit_ids]
+                    missing = [x for x in run_bundle.split_ids(row.get(col)) if x not in unit_ids]
                     if missing:
                         errors.append(
                             f"{tbl_name} 行 {row.get(id_col)}: {col} 引用了 "
@@ -296,20 +261,18 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                         )
         # 段落锚点是评分层判定窗口归属的依据：书内实体与书内关系一样必须登记，
         # 与 window_scope 的拒评规则同口径（“无证据”消融只免行级证据，不免段落锚点）
+        found = b.missing_segment_provenance()
         if ent_rows is not None:
-            for eid in sorted(entity_ids - ext_eids):
-                em = em_by_id.get(eid)
-                if em is None:
-                    errors.append(f"entity_meta.csv: 书内实体 {eid} 没有行，缺段级溯源 source_units")
-                elif not _split_ids(em.get("source_units")):
-                    errors.append(f"entity_meta.csv: 书内实体 {eid} 缺少段级溯源 source_units")
-        if rel_rows and rm_rows is not None:
-            for r in rel_rows:
-                rid = r.get("relation_id")
-                if not rid or rid in ext_rids:
+            for _, eid, _reason in sorted((f for f in found if f[0] == "entity"), key=lambda f: f[1]):
+                if not eid or eid not in entity_ids:
                     continue
-                rm = rm_by_id.get(rid)
-                if rm is None or not _split_ids(rm.get("source_units")):
+                if eid in b.entity_meta:
+                    errors.append(f"entity_meta.csv: 书内实体 {eid} 缺少段级溯源 source_units")
+                else:
+                    errors.append(f"entity_meta.csv: 书内实体 {eid} 没有行，缺段级溯源 source_units")
+        if rel_rows and "relation_meta.csv" in b.present_files:
+            for _, rid, _reason in (f for f in found if f[0] == "relation"):
+                if rid:
                     errors.append(
                         f"relation_meta.csv: 书内关系 {rid} 缺少原书段级溯源 source_units"
                     )
@@ -322,25 +285,20 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                     "避免污染书内行号定位率分母"
                 )
 
-    cost_path = run_dir / "cost.jsonl"
-    if not cost_path.exists():
+    if "cost.jsonl" in b.read_errors:
+        errors.append(f"cost.jsonl: {b.read_errors['cost.jsonl']}")
+    elif "cost.jsonl" not in b.present_files:
         errors.append("cost.jsonl: 缺失（runs 布局必备）")
-    else:
-        try:
-            cost_rows = inputs.read_jsonl(cost_path)
-        except Exception as exc:
-            cost_rows = []
-            errors.append(f"cost.jsonl: 无法解析（{exc}）")
-        for row in cost_rows:
-            where = f"cost.jsonl 行 stage={row.get('stage')!r}"
-            if row.get("system") != system:
-                errors.append(f"{where}: system={row.get('system')!r} 与目录名 "
-                              f"{system!r} 不一致")
-            if not row.get("stage"):
-                errors.append(f"{where}: 缺 stage（cost.aggregate 行契约）")
-            missing = [k for k in NUM if k not in row]
-            if missing:
-                errors.append(f"{where}: 缺 NUM 键 {', '.join(missing)}")
+    for row in b.cost_rows:
+        where = f"cost.jsonl 行 stage={row.get('stage')!r}"
+        if row.get("system") != system:
+            errors.append(f"{where}: system={row.get('system')!r} 与目录名 "
+                          f"{system!r} 不一致")
+        if not row.get("stage"):
+            errors.append(f"{where}: 缺 stage（cost.aggregate 行契约）")
+        missing = [k for k in NUM if k not in row]
+        if missing:
+            errors.append(f"{where}: 缺 NUM 键 {', '.join(missing)}")
 
     return {"errors": errors, "warnings": warnings}
 

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from experiments.scoring import fact_retention, judge_layer
 
 
@@ -193,3 +195,97 @@ def test_judge_prompt_treats_stated_as_plain_and_fills_stated_when_modality_is_m
     res = fact_retention.FactRetentionMetric(rec).measure(stmt, "[节点] g: canvases of the Muses and Virtues")
     assert "modality=stated" in rec.prompts[0]
     assert res["epistemic_preserved"] is None
+
+
+# ---------------- 命令入口对照用例：金标断言 + 匹配表 + 各轮 run 目录 → 汇总 ----------------
+
+def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, monkeypatch):
+    """fact_retention.main 不走窗口，自己读各轮 run 目录：实体描述、别名、关系与限定表都要进入裁判看到的邻域；
+    两端都没匹配上的断言自动判 0，不调裁判。"""
+    from experiments.runners import common
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "statements.csv").write_text(
+        "statement_id,statement_kind,subj_gold_id,obj_gold_id,polarity,modality,attribution,evidence_quote\n"
+        "st1,relational,g1,g2,affirmed,stated,,Guercino was active at Rome.\n"
+        "st2,relational,g9,g10,affirmed,stated,,Nobody was active at Rome.\n",
+        encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "gold_id,sys_id,match_type,confirmed,reason\n"
+        "g1,e1,exact,true,init\ng2,e2,exact,true,init\n",
+        encoding="utf-8-sig")
+    (tmp_path / "judges.json").write_text('{"dispute_score_gap": 0.5}', encoding="utf-8")
+    common.write_run_dir(
+        tmp_path / "runs" / "Twostage" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "e2", "name": "Rome", "type": "place"}],
+        relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "active_at", "direction": "->", "origin": "book"}],
+        qualifiers=[{"relation_id": "r1", "qual_key": "time", "qual_value": "1630"}],
+        evidence=[],
+        cost_rows=[],
+        entity_meta=[{"entity_id": "e1", "name_en": "Guercino", "name_zh": "",
+                      "aliases": "Guercino da Cento", "source_units": "chunk001",
+                      "description": "Italian Baroque painter"}],
+    )
+
+    class Recorder:
+        def __init__(self):
+            self.prompts = []
+
+        def chat(self, messages, temperature=0.0, max_tokens=None):
+            self.prompts.append(messages[0]["content"])
+            return '{"entailment": 1, "epistemic_preserved": null, "reason": "保留"}', {}
+
+    rec = Recorder()
+    runtime = judge_layer.JudgeRuntime(
+        "judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(rec))
+    monkeypatch.setattr(judge_layer.JudgeRuntime, "build",
+                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+
+    out = tmp_path / "out"
+    fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
+                         "--out", str(out), "--judges", "judge_a",
+                         "--config", str(tmp_path / "judges.json")])
+
+    summary = json.loads(
+        (out / "fact-retention-summary.json").read_text(encoding="utf-8"))["Twostage/r1"]
+    assert summary["n_statements"] == 2
+    assert summary["auto_zero_statements"] == 1        # st2 两端都没匹配上 → 自动判 0
+    assert summary["fact_retention_rate"] == 0.5
+    assert len(rec.prompts) == 1                       # 只有 st1 调了裁判
+    prompt = rec.prompts[0]
+    assert "Italian Baroque painter" in prompt         # entity_meta 的描述进入邻域
+    assert "Guercino da Cento" in prompt               # 别名进入邻域
+    assert "1630" in prompt                            # qualifiers.csv 的限定进入邻域
+    assert "active_at" in prompt
+
+
+def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path, monkeypatch):
+    """同一关系的同一个键出现两行：Track B 此前取后一行、Track A 报错；两轨统一为报错并点名。"""
+    from experiments.runners import common
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "statements.csv").write_text(
+        "statement_id,statement_kind,subj_gold_id,obj_gold_id\nst1,relational,g1,g2\n", encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\ng2,e2,exact,true,init\n",
+        encoding="utf-8-sig")
+    common.write_run_dir(
+        tmp_path / "runs" / "Twostage" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"}],
+        relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e1",
+                    "predicate": "friend_of", "direction": "<->", "origin": "book"}],
+        qualifiers=[{"relation_id": "r1", "qual_key": "time", "qual_value": "1630"},
+                    {"relation_id": "r1", "qual_key": "time", "qual_value": "1665"}],
+        evidence=[], cost_rows=[])
+
+    def _no_real_judge(cls, name, models_path=None, resolver=None):
+        raise AssertionError("走到了真实裁判的构造：重复键应当在打开运行产物时就被拦下")
+
+    monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(_no_real_judge))
+    with pytest.raises(ValueError, match="r1/time"):
+        fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
+                             "--out", str(tmp_path / "out")])

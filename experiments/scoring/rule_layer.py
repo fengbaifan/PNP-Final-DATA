@@ -14,13 +14,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import defaultdict
 from pathlib import Path
 
+from experiments.expkit import run_bundle
 from experiments.expkit.runtime import cost
 from experiments.expkit.freeze import inputs
 from experiments.expkit.analysis import metrics, reportgen, spans
 def _read_csv(path: Path) -> list[dict]:
+    """读答案键目录里的表（答案键不是 run 目录，不经运行产物模块）。"""
     return inputs.read_csv_rows(path) if path.exists() else []
 
 
@@ -28,18 +29,6 @@ def _read_required_csv(path: Path) -> list[dict]:
     if not path.exists():
         raise FileNotFoundError(f"核心文件缺失：{path}")
     return inputs.read_csv_rows(path)
-
-
-def _sys_qualifiers(run_dir: Path) -> dict[str, dict]:
-    """qualifiers.csv → {relation_id: {qual_key: qual_value}}。
-    重复 (relation_id, qual_key) raise，不静默 last-win。"""
-    sys_q: dict[str, dict] = defaultdict(dict)
-    for r in _read_csv(run_dir / "qualifiers.csv"):
-        if r["qual_key"] in sys_q[r["relation_id"]]:
-            raise ValueError(f"qualifiers.csv 重复 (relation_id, qual_key)："
-                             f"{r['relation_id']}/{r['qual_key']}（{run_dir / 'qualifiers.csv'}）")
-        sys_q[r["relation_id"]][r["qual_key"]] = r["qual_value"]
-    return sys_q
 
 
 def _parse_gold_qualifiers(row: dict) -> dict[str, str]:
@@ -118,8 +107,10 @@ def score_run(
     compat_classes: set[frozenset] | None = None,
     symmetric_preds: set[str] | None = None,
 ) -> dict:
-    _read_required_csv(run_dir / "entities.csv")
-    _read_required_csv(run_dir / "relations.csv")
+    b = run_bundle.load_run_bundle(run_dir)
+    if b is None:
+        # 这里认定系统目录下的每个子目录都是一轮：连 entities.csv 都没有即报错，不静默跳过
+        raise run_bundle.RunBundleError(f"{run_dir}：不是一轮 run 目录（没有 {run_bundle.ROUND_MARKER}）")
     from experiments.expkit.eval import window_scope
     if windows_dir is not None:
         proj = window_scope.project_run_to_window(run_dir, windows_dir)
@@ -174,15 +165,14 @@ def score_run(
         compat_classes=compat_classes,
         symmetric_preds=symmetric_preds,
     )
-    sys_q = _sys_qualifiers(run_dir)   # 无论 gold 是否接限定都校验输入合法性
+    sys_q = b.qualifiers   # 打开运行产物时已解析；重复 (relation_id, qual_key) 在那里报错，不静默 last-win
     gold_q = {r["id"]: _parse_gold_qualifiers(r) for r in gold["relations"]}
     if any(gold_q.values()):   # 答案键限定接线落地后才输出限定正确率
         result["qualification"] = metrics.qualification_accuracy(
             _qualifier_pairs(gold["relations"], gold_q, relations, g2s, sys_q))
     if gold.get("span_resolver") is not None:   # None 即桩：--sources 缺省时不输出定位率
         eval_rel_ids = {r["relation_id"] for r in relations}
-        raw_ev = _read_csv(run_dir / "evidence.csv")
-        evidence = [e for e in raw_ev if e.get("item_id") in eval_rel_ids]
+        evidence = [e for e in b.evidence if e.get("item_id") in eval_rel_ids]
         result["evidence_localization"] = metrics.evidence_localization_rate(
             evidence, resolver=gold["span_resolver"])
     grounded = set(gold["entities"]) | set(entities)
@@ -199,7 +189,7 @@ def score_run(
         refined = set(gold["entities"]) | matched_sys | name_grounded
         result["hallucinated_endpoints_refined"] = metrics.hallucinated_endpoint_rate(
             sys_rels, refined)
-    cost_log = inputs.read_jsonl(run_dir / "cost.jsonl") if (run_dir / "cost.jsonl").exists() else []
+    cost_log = b.cost_rows
     for row in cost_log:
         if row["system"] != run_dir.parent.name:
             raise ValueError(f"cost.jsonl 的 system={row['system']!r} 与目录 "

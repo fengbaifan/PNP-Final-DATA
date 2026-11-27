@@ -1,11 +1,13 @@
+import csv
 import json
 
 from experiments.expkit.gate import runpack
+
+
 def _write_run(run, entities=True, relations=True, qualifiers=None,
                cost_system=None, ghost_endpoint=False, bad_qual_ref=False,
                evidence=True, cost_drop=()):
     run.mkdir(parents=True, exist_ok=True)
-    import csv
 
     def w(name, header, rows):
         with open(run / name, "w", newline="", encoding="utf-8") as fh:
@@ -95,3 +97,27 @@ def test_cost_row_missing_num_key_error(tmp_path):
     _write_run(run, cost_system="Ours-Full", cost_drop=("usd",))
     res = runpack.validate(run)
     assert any("NUM" in e and "usd" in e for e in res["errors"])
+
+
+def test_duplicate_qualifier_key_is_reported(tmp_path):
+    """同一关系的同一个键出现两行是结构损坏：校验面与评分入口同一口径，都报错并点名。"""
+    run = tmp_path / "Ours-Full" / "r1"
+    _write_run(run, qualifiers=[{"relation_id": "r1", "qual_key": "time", "qual_value": "1665"},
+                                {"relation_id": "r1", "qual_key": "time", "qual_value": "1670"}],
+               cost_system="Ours-Full")
+
+    res = runpack.validate(run)
+
+    assert any("qualifiers.csv" in e and "r1/time" in e for e in res["errors"])
+
+
+def test_file_with_a_contract_name_but_foreign_columns_is_reported(tmp_path):
+    """同名却缺契约必备列的文件不是契约文件：哪怕只有表头、没有数据行，也要报出来。"""
+    run = tmp_path / "Ours-Full" / "r1"
+    _write_run(run, cost_system="Ours-Full")
+    with open(run / "mentions.csv", "w", newline="", encoding="utf-8") as fh:
+        csv.DictWriter(fh, fieldnames=["name"]).writeheader()
+
+    res = runpack.validate(run)
+
+    assert any("mentions.csv" in e and "mention_id" in e for e in res["errors"])

@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+from experiments.expkit import run_bundle
 from experiments.expkit.eval import window_scope
 from experiments.runners import common
 
@@ -93,3 +96,17 @@ def test_window_scope_straddling_and_outside_chunks(tmp_path):
     assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
     saved = json.loads((run_dir / "window_membership.json").read_text(encoding="utf-8"))
     assert saved["entities_in_window"] == 2
+
+
+def test_projection_and_book_filter_refuse_a_directory_that_is_not_a_round(tmp_path):
+    """连 entities.csv 都没有的目录不是一轮：窗口投影与全章过滤都报错并点名文件，不静默当成空产物。"""
+    wdir = _make_windows(tmp_path)
+    run_dir = tmp_path / "Twostage" / "r1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "relations.csv").write_text(
+        "relation_id,subject_id,object_id,predicate,direction,origin\n", encoding="utf-8")
+
+    with pytest.raises(run_bundle.RunBundleError, match="entities.csv"):
+        window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    with pytest.raises(run_bundle.RunBundleError, match="entities.csv"):
+        window_scope.filter_book_run(run_dir)

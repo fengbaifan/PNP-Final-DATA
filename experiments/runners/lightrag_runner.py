@@ -39,6 +39,7 @@ import shutil
 from functools import partial
 from pathlib import Path
 
+from experiments.expkit import run_bundle
 from experiments.expkit.runtime import jsonio, llm
 from experiments.runners import common
 
@@ -482,15 +483,15 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
         )
     ]
 
-    with open(run_dir / "entity_meta.csv", "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=["entity_id", "name_en", "name_zh", "aliases", "source_units", "description"])
+    with open(run_dir / run_bundle.ENTITY_META_FILE, "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=list(run_bundle.COLUMNS[run_bundle.ENTITY_META_FILE]))
         w.writeheader()
         w.writerows(entity_meta)
-    with open(run_dir / "relation_meta.csv", "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=["relation_id", "undirected", "source_units", "description"])
+    with open(run_dir / run_bundle.RELATION_META_FILE, "w", newline="", encoding="utf-8") as fh:
+        w = _csv.DictWriter(fh, fieldnames=list(run_bundle.COLUMNS[run_bundle.RELATION_META_FILE]))
         w.writeheader()
         w.writerows(relation_meta)
-    with open(run_dir / "source_units.jsonl", "w", encoding="utf-8") as fh:
+    with open(run_dir / run_bundle.SOURCE_UNITS_FILE, "w", encoding="utf-8") as fh:
         for u in source_units:
             fh.write(json.dumps(u, ensure_ascii=False) + "\n")
     return {

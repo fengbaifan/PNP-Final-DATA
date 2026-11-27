@@ -21,7 +21,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import run_bundle
 from experiments.expkit.match import cli_match
 
 PERTURB_GROUP = "perturb"
@@ -33,28 +33,25 @@ def _variants(e4_root: Path) -> list[str]:
     if not group.is_dir():
         raise FileNotFoundError(f"E4 根目录下没有 {PERTURB_GROUP}/ 组：{group}")
     names = sorted(p.name for p in group.iterdir()
-                   if p.is_dir() and not p.name.startswith("_") and (p / "entities.csv").exists())
+                   if p.is_dir() and not p.name.startswith("_") and run_bundle.is_run_dir(p))
     if not names:
         raise FileNotFoundError(f"{group} 下没有带 entities.csv 的扰动变体目录")
     return names
 
 
-def _write_gold_entities(baseline_dir: Path, gold_dir: Path) -> int:
+def _write_gold_entities(b: run_bundle.RunBundle, gold_dir: Path) -> int:
     """把基线轮的实体表改写成匹配器的金标侧（entity_id 改列名 gold_id）；别名取自 entity_meta.csv（如有）。"""
-    entities = inputs.read_csv_rows(baseline_dir / "entities.csv")
-    meta_path = baseline_dir / "entity_meta.csv"
-    meta = {r["entity_id"]: r for r in inputs.read_csv_rows(meta_path)} if meta_path.exists() else {}
     gold_dir.mkdir(parents=True, exist_ok=True)
     with open(gold_dir / "entities.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["gold_id", "name", "type", "name_zh", "aliases"])
         w.writeheader()
-        for r in entities:
-            m = meta.get(r["entity_id"], {})
+        for r in b.entity_rows:
+            m = b.entity_meta.get(r["entity_id"], {})
             aliases = ";".join(x for x in (str(r.get("aliases") or "").strip(),
                                            str(m.get("aliases") or "").strip()) if x)
             w.writerow({"gold_id": r["entity_id"], "name": r.get("name") or "", "type": r.get("type") or "",
                         "name_zh": m.get("name_zh") or "", "aliases": aliases})
-    return len(entities)
+    return len(b.entity_rows)
 
 
 def _split_by_variant(src: Path, out_dir: Path, variants: list[str], header: list[str], suffix: str) -> None:
@@ -77,8 +74,9 @@ def build_perturb_matches(e4_root, baseline_dir, out_dir, *, threshold: float = 
                           overwrite: bool = False) -> dict:
     """为每个扰动变体生成匹配表，返回写入 perturb_matches_meta.json 的汇总。"""
     e4_root, baseline_dir, out_dir = Path(e4_root), Path(baseline_dir), Path(out_dir)
-    if not (baseline_dir / "entities.csv").exists():
+    if not run_bundle.is_run_dir(baseline_dir):
         raise FileNotFoundError(f"基线轮目录缺 entities.csv：{baseline_dir}")
+    baseline = run_bundle.load_run_bundle(baseline_dir)   # 基线轮里 E4 自己的那张 mentions.csv 不是契约文件，会被忽略
     variants = _variants(e4_root)
     out_dir.mkdir(parents=True, exist_ok=True)
     existing = [f"{v}{s}" for v in variants for s in ("", ".ambiguity") if (out_dir / f"{v}{s}.csv").exists()]
@@ -88,7 +86,7 @@ def build_perturb_matches(e4_root, baseline_dir, out_dir, *, threshold: float = 
 
     with tempfile.TemporaryDirectory(prefix="perturb-match-") as tmp:
         tmp = Path(tmp)
-        n_gold = _write_gold_entities(baseline_dir, tmp / "gold")
+        n_gold = _write_gold_entities(baseline, tmp / "gold")
         meta = cli_match.match_all_runs(
             str(e4_root), str(tmp / "gold"), windows_dir=None,
             out_csv=tmp / "main.csv", ambiguity_csv=tmp / "ambiguity.csv", meta_json=tmp / "match_meta.json",

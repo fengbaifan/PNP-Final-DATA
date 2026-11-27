@@ -17,6 +17,8 @@ import sys
 from itertools import combinations
 from pathlib import Path
 
+from experiments.expkit import run_bundle
+
 ARTIFACT_KEYS = {"mentions.csv": "name", "statements.csv": "statement_id",
                  "identity-groups.csv": "group_key", "relation-candidates.csv": "cand_key"}
 
@@ -108,26 +110,27 @@ def write_outputs(res: dict, out_dir) -> None:
     (out_dir / "stability.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _book_entity_ids(run_dir: Path) -> set[str]:
-    ent_path = run_dir / "entities.csv"
-    if not ent_path.exists():
+def _book_entity_ids(b: run_bundle.RunBundle | None) -> set[str]:
+    """书内实体编号：首尾空白去掉，空编号不计；本表或 meta 表标了 origin=external 的不计。"""
+    if b is None:
         return set()
-    ext_meta = set()
-    em_path = run_dir / "entity_meta.csv"
-    if em_path.exists():
-        with open(em_path, encoding="utf-8-sig", newline="") as fh:
-            for r in csv.DictReader(fh):
-                if str(r.get("origin") or "").strip().lower() == "external":
-                    ext_meta.add(r["entity_id"])
+    return {str(eid).strip() for eid in b.entities
+            if str(eid or "").strip() and eid not in b.external_entity_ids}
+
+
+def _book_triples(b: run_bundle.RunBundle | None, mapping: dict[str, str] | None = None) -> set[tuple]:
+    """书内关系三元组 (subj, predicate, obj)；给了映射（扰动轮实体 → 基线轮实体）就替换端点编号。"""
+    if b is None:
+        return set()
     out = set()
-    with open(ent_path, encoding="utf-8-sig", newline="") as fh:
-        for r in csv.DictReader(fh):
-            eid = (r.get("entity_id") or "").strip()
-            if not eid:
-                continue
-            if str(r.get("origin") or "").strip().lower() == "external" or eid in ext_meta:
-                continue
-            out.add(eid)
+    for row in b.relations:
+        if row["relation_id"] in b.external_relation_ids:
+            continue
+        subj, obj = row["subject_id"], row["object_id"]
+        if mapping is not None:
+            subj = mapping.get(subj, subj)
+            obj = mapping.get(obj, obj)
+        out.add((subj, row["predicate"], obj))
     return out
 
 
@@ -135,8 +138,10 @@ def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
     """扰动不变性（spec §9：输出语义不变性，同一匹配协议，严格限定书内实体与关系）。"""
     baseline_dir = Path(baseline_dir)
     perturbed_dir = Path(perturbed_dir)
-    base_ents = _book_entity_ids(baseline_dir) or _first_col_keys(baseline_dir / "entities.csv")
-    per_ents = _book_entity_ids(perturbed_dir) or _first_col_keys(perturbed_dir / "entities.csv")
+    base_b = run_bundle.load_run_bundle(baseline_dir)     # 不是一轮（没有 entities.csv）时为 None
+    per_b = run_bundle.load_run_bundle(perturbed_dir)
+    base_ents = _book_entity_ids(base_b) or _first_col_keys(baseline_dir / run_bundle.ENTITIES_FILE)
+    per_ents = _book_entity_ids(per_b) or _first_col_keys(perturbed_dir / run_bundle.ENTITIES_FILE)
     sys2gold: dict[str, str] = {}
     confirmed = 0
     retained = 0        # 两端都确实存在的配对（确认与否都算）
@@ -149,24 +154,8 @@ def invariance(baseline_dir, perturbed_dir, matches_csv) -> dict:
                 sys2gold[row["sys_id"]] = row["gold_id"]
                 confirmed += 1
 
-    def triples(run_dir: Path, mapping: dict[str, str] | None = None) -> set[tuple]:
-        out = set()
-        path = run_dir / "relations.csv"
-        if not path.exists():
-            return out
-        with open(path, encoding="utf-8-sig", newline="") as fh:
-            for row in csv.DictReader(fh):
-                if str(row.get("origin") or "").strip().lower() == "external":
-                    continue
-                subj, obj = row["subject_id"], row["object_id"]
-                if mapping is not None:
-                    subj = mapping.get(subj, subj)
-                    obj = mapping.get(obj, obj)
-                out.add((subj, row["predicate"], obj))
-        return out
-
-    base_triples = triples(baseline_dir)
-    per_triples = triples(perturbed_dir, sys2gold)
+    base_triples = _book_triples(base_b)
+    per_triples = _book_triples(per_b, sys2gold)
     denom = max(len(base_ents), len(per_ents))
     return {"entity_matched_fraction": confirmed / denom if denom else None,
             "relations_jaccard": jaccard(per_triples, base_triples),

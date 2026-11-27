@@ -303,3 +303,36 @@ def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
     assert by_run[("Oneshot", "r2")]["confirmed"] == "true"
     meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
     assert set(meta["runs"]["Oneshot"].keys()) == {"r1", "r2"}
+
+
+def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
+    """不带 --windows 是全章口径，与 rule_layer 的同类路径同一口径：origin=external 的扩展对象不进匹配表。"""
+    from experiments.expkit.match import cli_match
+    from experiments.runners import common
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "entities.csv").write_text(
+        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
+        "g1,Guercino,person,Guercino,s1\ng2,External Lord,person,External Lord,s1\n",
+        encoding="utf-8-sig",
+    )
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
+    common.write_run_dir(
+        tmp_path / "runs" / "Ours-Full" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "e-ext", "name": "External Lord", "type": "person"}],
+        relations=[], qualifiers=[], evidence=[], cost_rows=[],
+        entity_meta=[{"entity_id": "e1", "name_en": "Guercino", "origin": "book"},
+                     {"entity_id": "e-ext", "name_en": "External Lord", "origin": "external",
+                      "prov_ids": "prov-1"}],
+        external_provenance=[{"prov_id": "prov-1", "target_id": "e-ext"}],
+    )
+
+    cli_match.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold), "--no-llm", "--auto-confirm"])
+
+    with open(gold / "entity_matches.csv", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert sorted((r["gold_id"], r["sys_id"]) for r in rows) == [("g1", "e1")]
+    meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
+    assert meta["runs"]["Ours-Full"]["r1"]["sys_entities_in_scope"] == 1

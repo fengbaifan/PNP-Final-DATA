@@ -113,6 +113,6 @@ python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
 
 ## 7 收口
 
-1. `python -m experiments.expkit.gate.stage1 --stage Stage1-Run` 全绿（退出码 0）。
+1. `python -m experiments.expkit.gate.stage1 --stage Stage1-Run` 全绿（退出码 0）。各系统的 run 目录在这一步经 `runpack` 校验，`Ours-*` 目录自动按严格口径校验（旁路表、带原文的段表、书内对象的段落锚点、外部快照），不必再单独跑一遍 `runpack --strict-ours`；沙箱拷回前的那次强校验照旧。
 2. `experiments/data/runs/` 冻结：此后任何重跑用新 `run_id`、旧目录不改。
 3. 成本台账汇总：作答/检索（`runs` 下 `cost.jsonl`）、裁判（`scores` 下 `judge-cost.jsonl`）、构建（`data/drafting/drafts` 下 `cost.jsonl` + 框架 `usage.json` 单列）三口径分列，计价货币 CNY。
