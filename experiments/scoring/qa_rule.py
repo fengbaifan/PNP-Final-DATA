@@ -30,17 +30,38 @@ def score_rows(rows: list[dict], contexts: dict | None = None,
         n = len(sub)
         block: dict = {"n": n}
         if qtype == "single":
-            correct = sum(1 for r in sub
-                          if qa.score_single(r.get("answer", ""),
-                                             r.get("gold_aliases", [])) == 1)
-            block.update(correct=correct, rate=correct / n if n else None,
-                         wilson95=list(stats.wilson_ci(correct, n)) if n else None)
+            correct = 0
+            refusal_n = 0
+            wrong_n = 0
+            for r in sub:
+                ans = r.get("answer", "")
+                if qa.score_single(ans, r.get("gold_aliases", [])) == 1:
+                    correct += 1
+                elif qa.is_refusal(ans):
+                    refusal_n += 1
+                else:
+                    wrong_n += 1
+            block.update(
+                correct=correct,
+                rate=correct / n if n else None,
+                refusal=refusal_n,
+                refusal_rate=refusal_n / n if n else None,
+                wrong_answer=wrong_n,
+                wrong_answer_rate=wrong_n / n if n else None,
+                wilson95=list(stats.wilson_ci(correct, n)) if n else None,
+            )
         elif qtype == "multi":
+            refusal_n = sum(1 for r in sub if qa.is_refusal(r.get("answer", "")))
             block.update(rule_score=None,
-                         note="多跳正确性由裁判层 GEval 判，本层只计分母")
+                         refusal=refusal_n,
+                         refusal_rate=refusal_n / n if n else None,
+                         note="多跳正确性由裁判层 GEval 判，本层计分母与拒答数")
         elif qtype == "qualifier":
             hit = sum(1 for r in sub if _qualifier_all_hit(r))
+            refusal_n = sum(1 for r in sub if qa.is_refusal(r.get("answer", "")))
             block.update(all_keyword_hit=hit, rate=hit / n if n else None,
+                         refusal=refusal_n,
+                         refusal_rate=refusal_n / n if n else None,
                          wilson95=list(stats.wilson_ci(hit, n)) if n else None,
                          note="关键词参考信号，正式判分在裁判层限定保留率")
         elif qtype == "unsupported":

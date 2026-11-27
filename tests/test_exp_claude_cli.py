@@ -188,7 +188,7 @@ def test_cost_row_keys_match_chatclient(monkeypatch):
                      stage="extract_windows", seconds=1.2345)
     assert row == {"system": "synth", "run_id": "synth",
                    "stage": "extract_windows", "tokens_in": 13, "tokens_out": 5,
-                   "calls": 1, "usd": 0.0, "seconds": 1.234}
+                   "calls": 1, "usd": 0.0, "cny": 0.0, "currency": "CNY", "seconds": 1.234}
     priced = claude_cli.ClaudeCliClient(
         {**CFG, "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}})
     usd = priced.cost_row({"prompt_tokens": 13, "completion_tokens": 5},

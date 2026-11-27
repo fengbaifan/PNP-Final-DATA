@@ -25,6 +25,8 @@ def test_score_summary_per_qtype_and_refusal():
     s = qa_rule.score_rows(ROWS)
     assert s["single"]["correct"] == 1 and s["single"]["n"] == 2
     assert s["single"]["rate"] == 0.5
+    # M10：单跳有据题明确区分“拒答”与“实质答错”
+    assert s["single"]["refusal"] == 1 and s["single"]["wrong_answer"] == 0
     assert s["unsupported"]["refusal_rate"] == 0.5
     ci = s["single"]["wilson95"]
     assert 0.0 <= ci[0] <= 0.5 <= ci[1] <= 1.0

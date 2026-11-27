@@ -148,11 +148,12 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
         entities, relations, qualifiers, [], cost_rows,
         entity_meta=entity_meta, relation_meta=relation_meta, source_units=source_units,
     )
-    if role or role_cfg:
-        common.write_run_meta(
-            run_dir, system=SYSTEM_NAME, run_id=run_id,
-            role=role, role_cfg=role_cfg, prompt_paths=[Path(prompt_path)],
-        )
+    eff_cfg = role_cfg or getattr(client, "cfg", None)
+    common.write_run_meta(
+        run_dir, system=SYSTEM_NAME, run_id=run_id,
+        role=role, role_cfg=eff_cfg if isinstance(eff_cfg, dict) else None,
+        prompt_paths=[Path(prompt_path)],
+    )
     return run_dir
 
 

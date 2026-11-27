@@ -240,3 +240,62 @@ def test_build_stops_when_no_confirmed_pair_reaches_a_system_s_round(tmp_path):
 
     with pytest.raises(ValueError, match="Twostage/r1"):
         blind_pool.build_blind_pool(runs, gold, None, tmp_path / "pool")
+
+
+def test_apply_blind_pool_propagates_new_entity_match_to_unsampled_systems(tmp_path):
+    """M16 回归：当某条池化真值仅从 Onestep 抽中并被人工 accept 时，同样抽出了该实体与边的 GraphRAG
+    也必须同步获得 G_POOL 新实体配对，避免因未抽中反而白吃 FN。"""
+    gold = tmp_path / "gold_v1"
+    gold.mkdir()
+    (gold / "entities.csv").write_text("gold_id,canonical_name,type\ng1,Guercino,person\n", encoding="utf-8-sig")
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "system,run_id,gold_id,sys_id,match_type,tier,confirmed,reason\n"
+        "Onestep,r1,g1,os_e1,exact,tier1_exact,true,init\n"
+        "GraphRAG,r1,g1,gr_e1,exact,tier1_exact,true,init\n",
+        encoding="utf-8-sig",
+    )
+    run_os = tmp_path / "runs" / "Onestep" / "r1"
+    common.write_run_dir(
+        run_os,
+        entities=[{"entity_id": "os_e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "os_e2", "name": "Cento", "type": "place"}],
+        relations=[{"relation_id": "r1", "subject_id": "os_e1", "object_id": "os_e2",
+                    "predicate": "born_in", "direction": "->", "origin": "book"}],
+        qualifiers=[], evidence=[], cost_rows=[],
+    )
+    # GraphRAG 也有 Cento 与同一关系，但另有大量噪声边使其在 max_per_system=1 下未被抽进盲审表
+    gr_ents = [{"entity_id": "gr_e1", "name": "Guercino", "type": "person"},
+               {"entity_id": "gr_e2", "name": "Cento", "type": "place"}]
+    gr_rels = [{"relation_id": "gr_true", "subject_id": "gr_e1", "object_id": "gr_e2",
+                "predicate": "born in", "direction": "->", "origin": "framework"}]
+    for i in range(20):
+        nid = f"gr_n{i}"
+        gr_ents.append({"entity_id": nid, "name": f"Noise {i}", "type": "person"})
+        gr_rels.append({"relation_id": f"gr_r{i}", "subject_id": "gr_e1", "object_id": nid,
+                        "predicate": "mentioned with", "direction": "->", "origin": "framework"})
+    run_gr = tmp_path / "runs" / "GraphRAG" / "r1"
+    common.write_run_dir(run_gr, entities=gr_ents, relations=gr_rels, qualifiers=[], evidence=[], cost_rows=[])
+
+    pool_dir = tmp_path / "pool"
+    blind_pool.build_blind_pool(
+        {"Onestep": run_os, "GraphRAG": run_gr},
+        gold_dir=gold, windows_dir=None, out_dir=pool_dir, max_per_system=1, seed=1,
+    )
+    rows = list(csv.DictReader(open(pool_dir / "blind_pool_sheet.csv", encoding="utf-8-sig")))
+    for r in rows:
+        r["human_verdict"] = "accept" if r["obj_name"] == "Cento" else "reject"
+    with open(pool_dir / "blind_pool_sheet.csv", "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=blind_pool.SHEET_HEADER)
+        w.writeheader()
+        w.writerows(rows)
+
+    pooled = tmp_path / "gold_pooled"
+    audit = blind_pool.apply_blind_pool(
+        pool_dir / "blind_pool_sheet.csv",
+        pool_dir / "pool_key_secret.json",
+        gold, pooled,
+    )
+    matches = list(csv.DictReader(open(pooled / "entity_matches.csv", encoding="utf-8-sig")))
+    assert any(m["system"] == "GraphRAG" and m["sys_id"] == "gr_e2" and m["confirmed"] == "true" for m in matches)
+    assert audit["propagated_rescues_by_system"].get("GraphRAG") == 1

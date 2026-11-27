@@ -110,3 +110,58 @@ def test_projection_and_book_filter_refuse_a_directory_that_is_not_a_round(tmp_p
         window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
     with pytest.raises(run_bundle.RunBundleError, match="entities.csv"):
         window_scope.filter_book_run(run_dir)
+
+
+def test_real_windows_anchor_nonempty_outside_and_reach_all_synth_quotes():
+    """M13 + M21 回归：真实 37 段窗口对整章文件提取非空窗口外文本，且全部草稿引文 100% 可达。"""
+    import csv
+    from pathlib import Path
+
+    wdir = Path("experiments/data/drafting/windows")
+    ctx = window_scope.load_window_context(wdir, chapters=(7, 15))
+    assert len(ctx["outside_norm_text"]) > 40000
+    assert ctx["chapter_stats"]["7"]["anchored_to_full_chapter"] is True
+    assert ctx["chapter_stats"]["7"]["outside_norm_chars"] > 40000
+
+    stmts_csv = Path("experiments/data/drafting/adapted-synth-draft/statements.csv")
+    if stmts_csv.is_file():
+        with open(stmts_csv, encoding="utf-8-sig", newline="") as fh:
+            quotes = [r["evidence_quote"] for r in csv.DictReader(fh) if r.get("evidence_quote")]
+        reach = window_scope.verify_window_quotes_reachable(quotes, chapters=(7, 15))
+        assert reach["unreachable_count"] == 0, f"不可达引文：{reach['unreachable_quotes']}"
+
+
+def test_straddle_policy_sensitivity_recorded(tmp_path):
+    """M21 回归：显式跨界规则（grounded / strict_in / inclusive）及敏感性差值写入 membership。"""
+    wdir = _make_windows(tmp_path)
+    run_dir = tmp_path / "GraphRAG" / "r1"
+    common.write_run_dir(
+        run_dir,
+        entities=[
+            {"entity_id": "e1", "name": "Guercino", "type": "person"},
+            {"entity_id": "e2", "name": "Pope Gregory XV", "type": "person"},
+            {"entity_id": "e3", "name": "Rosalba Carriera", "type": "person"},
+        ],
+        relations=[
+            {"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+             "predicate": "worked for", "direction": "->", "origin": "framework"},
+        ],
+        qualifiers=[], evidence=[], cost_rows=[],
+        entity_meta=[
+            {"entity_id": "e1", "name_en": "Guercino", "name_zh": "", "aliases": "", "source_units": "tu1", "description": ""},
+            {"entity_id": "e2", "name_en": "Pope Gregory XV", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
+            {"entity_id": "e3", "name_en": "Rosalba Carriera", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
+        ],
+        relation_meta=[
+            {"relation_id": "r1", "undirected": "true", "source_units": "tu2", "description": ""},
+        ],
+        source_units=[
+            {"unit_id": "tu1", "text": "Guercino painted Saint Petronilla"},
+            {"unit_id": "tu2", "text": "for Pope Gregory XV in Rome. Much later in eighteenth-century Venice Rosalba Carriera painted pastels."},
+        ],
+    )
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,), straddle_policy="grounded")
+    sens = proj["membership"]["straddle_sensitivity"]
+    assert sens["strict_in"]["entities_in_window"] == 1
+    assert sens["grounded"]["entities_in_window"] == 2
+    assert sens["inclusive"]["entities_in_window"] == 3

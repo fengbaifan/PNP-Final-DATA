@@ -93,11 +93,12 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
 
     run_dir = common.write_run_dir(out_root / "Onestep" / run_id, entities, relations,
                                    qualifiers, [], cost_rows)
-    if role or role_cfg:
-        common.write_run_meta(
-            run_dir, system="Onestep", run_id=run_id,
-            role=role, role_cfg=role_cfg, prompt_paths=[Path(prompt_path)],
-        )
+    eff_cfg = role_cfg or getattr(client, "cfg", None)
+    common.write_run_meta(
+        run_dir, system="Onestep", run_id=run_id,
+        role=role, role_cfg=eff_cfg if isinstance(eff_cfg, dict) else None,
+        prompt_paths=[Path(prompt_path)],
+    )
     return run_dir
 
 

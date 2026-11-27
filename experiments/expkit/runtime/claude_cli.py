@@ -189,7 +189,9 @@ class ClaudeCliClient:
                  seconds: float) -> dict:
         usd = (usage["prompt_tokens"] / 1e6 * self.prices["in_per_1m"]
                + usage["completion_tokens"] / 1e6 * self.prices["out_per_1m"])
+        amt = round(usd, 8)
         return {"system": system, "run_id": run_id, "stage": stage,
                 "tokens_in": usage["prompt_tokens"],
                 "tokens_out": usage["completion_tokens"], "calls": 1,
-                "usd": round(usd, 8), "seconds": round(seconds, 3)}
+                "usd": amt, "cny": amt, "currency": "CNY",
+                "seconds": round(seconds, 3)}

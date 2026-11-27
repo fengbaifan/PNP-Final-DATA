@@ -141,18 +141,14 @@ def score_e1(
     out_dir,
     *,
     windows_dir: Path | str | None = None,
+    judges: list | None = None,
 ) -> list[dict]:
     """E1 证据支持率批量：对每个系统的评定集书内关系（排除 origin='external'，可选窗口裁剪）汇总裁判。
 
+    - 支持单 `metric`（兼容既有单测）或双裁判 `judges` 列表（M7：同跑双异源裁判，输出分裁判
+      `evidence-support-by-judge.csv` 与分歧队列 `evidence-disputes.csv`，避免仅用同族 `judge_a`）；
     - evidence.csv 缺失（四基线 / Ours-NoEvidence 无证据绑定）→ 该系统 n=0 行，note 标
-      “evidence N/A（该系统无证据绑定）”；
-    - 仅计入 origin != 'external' 的书内关系（传 windows_dir 时与 rule_layer 同口径裁剪至 37 段窗口），
-      防止外部 URL 证据被书内行号解析器误判 0 分；
-    - 事实重建 = “{subj_name} {predicate} {obj_name}”（名称取该 run
-      entities.csv；缺失回退 entity_id）；
-    - span_text 经 resolver（None 时由 metric 记“span 不可解析”计 0）；
-    - 输出/续写 evidence-support.csv（system/n/rate/wilson_lo/wilson_hi/note，
-      已有系统的行被同系统新结果替换，跨调用按系统累积）。
+      “evidence N/A（该系统无证据绑定）”。
     """
     from experiments.expkit import run_bundle
     from experiments.expkit.analysis.stats import wilson_ci
@@ -168,9 +164,18 @@ def score_e1(
             for r in csv.DictReader(fh):
                 merged[r["system"]] = r
 
+    if judges:
+        judge_metrics = [(getattr(j, "name", f"judge_{idx}"), j.evidence_metric) for idx, j in enumerate(judges)]
+    else:
+        judge_metrics = [("primary", metric)]
+
+    by_judge_rows: list[dict] = []
+    dispute_rows: list[dict] = []
+
     runs_root = Path(runs_root)
     for system in systems:
-        scores: list[int] = []
+        per_judge_scores: dict[str, list[int]] = {jname: [] for jname, _ in judge_metrics}
+        item_scores: list[float] = []
         saw_evidence = False
         sys_dir = runs_root / system
         run_dirs = sorted(p for p in sys_dir.glob("*") if p.is_dir() and not p.name.startswith("_")) if sys_dir.is_dir() else []
@@ -198,24 +203,67 @@ def score_e1(
                     rel.get("predicate") or "",
                     names.get(rel.get("object_id"), rel.get("object_id") or "")])
                 span = resolver(ev.get("source_file"), ev.get("source_span"))
-                r = metric.measure(fact, span)
-                if r.get("score") is not None:
-                    scores.append(int(r["score"]))
-        n = len(scores)
-        k = sum(scores)
+                cur_j: list[tuple[str, int]] = []
+                for jname, jm in judge_metrics:
+                    r = jm.measure(fact, span)
+                    if r.get("score") is not None:
+                        sc = int(r["score"])
+                        per_judge_scores[jname].append(sc)
+                        cur_j.append((jname, sc))
+                if cur_j:
+                    if len(cur_j) >= 2 and len({sc for _, sc in cur_j}) > 1:
+                        dispute_rows.append({
+                            "system": system,
+                            "run_id": run.name,
+                            "item_id": ev.get("item_id", ""),
+                            "judge_a": cur_j[0][0],
+                            "score_a": cur_j[0][1],
+                            "judge_b": cur_j[1][0],
+                            "score_b": cur_j[1][1],
+                            "human_score": "",
+                        })
+                    item_scores.append(sum(sc for _, sc in cur_j) / len(cur_j))
+
+        n = len(item_scores)
+        k_sum = sum(item_scores)
+        k_int = int(round(k_sum))
         merged[system] = {
             "system": system, "n": str(n),
-            "rate": str(round(k / n, 4)) if n else "",
-            "wilson_lo": f"{wilson_ci(k, n)[0]:.4f}" if n else "",
-            "wilson_hi": f"{wilson_ci(k, n)[1]:.4f}" if n else "",
+            "rate": str(round(k_sum / n, 4)) if n else "",
+            "wilson_lo": f"{wilson_ci(k_int, n)[0]:.4f}" if n else "",
+            "wilson_hi": f"{wilson_ci(k_int, n)[1]:.4f}" if n else "",
             "note": "" if saw_evidence or n
                     else "evidence N/A（该系统无证据绑定）"}
+        if judges:
+            for jname, _ in judge_metrics:
+                jsc = per_judge_scores[jname]
+                jn, jk = len(jsc), sum(jsc)
+                by_judge_rows.append({
+                    "system": system,
+                    "judge": jname,
+                    "n": str(jn),
+                    "rate": str(round(jk / jn, 4)) if jn else "",
+                    "wilson_lo": f"{wilson_ci(jk, jn)[0]:.4f}" if jn else "",
+                    "wilson_hi": f"{wilson_ci(jk, jn)[1]:.4f}" if jn else "",
+                })
 
     rows = [merged[s] for s in sorted(merged)]
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=fieldnames)
         w.writeheader()
         w.writerows(rows)
+    if judges:
+        with open(out / "evidence-support-by-judge.csv", "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.DictWriter(fh, fieldnames=["system", "judge", "n", "rate", "wilson_lo", "wilson_hi"])
+            w.writeheader()
+            w.writerows(by_judge_rows)
+        with open(out / "evidence-disputes.csv", "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.DictWriter(
+                fh,
+                fieldnames=["system", "run_id", "item_id", "judge_a", "score_a", "judge_b", "score_b", "human_score"],
+            )
+            w.writeheader()
+            w.writerows(dispute_rows)
     return rows
 
 
@@ -252,9 +300,11 @@ def predicate_map_judge(judge_llm):
 
 
 def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
-             out_dir, conditions: list[str], dispute_gap: float = 0.5) -> dict:
+             out_dir, conditions: list[str], dispute_gap: float = 0.5,
+             *, resolved_disputes: dict[tuple[str, str, str], float] | None = None) -> dict:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    resolved_disputes = resolved_disputes or {}
     judg_rows: list[dict] = []
     cost_rows: list[dict] = []
     skips: dict[str, int] = {"faithfulness_empty_context": 0}
@@ -340,12 +390,12 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
                              "judge_b": rows[1]["judge"],
                              "condition": cond, "question_id": qid,
                              "metric": metric, "score_a": s[0], "score_b": s[1],
-                             "gap": round(gap, 4)})
+                             "gap": round(gap, 4), "human_score": ""})
 
     with open(out / "disputes.csv", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=["judge_a", "judge_b", "condition",
                                            "question_id", "metric",
-                                           "score_a", "score_b", "gap"])
+                                           "score_a", "score_b", "gap", "human_score"])
         w.writeheader(); w.writerows(disputes)
     (out / "judgements.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in judg_rows),
@@ -354,17 +404,45 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in cost_rows),
         encoding="utf-8")
 
+    dispute_keys = {(d["condition"], d["question_id"], d["metric"]) for d in disputes}
     summary: dict = {}
     for cond in conditions:
         cond_rows = [r for r in judg_rows if r["condition"] == cond]
         block: dict = {}
+        by_judge: dict[str, dict] = {}
+        for j in judges:
+            j_block: dict = {}
+            for metric in sorted({r["metric"] for r in cond_rows if r["judge"] == j.name}):
+                j_vals = [float(r["score"]) for r in cond_rows
+                          if r["judge"] == j.name and r["metric"] == metric and r["score"] is not None]
+                j_block[metric] = {"n": len(j_vals),
+                                   "mean": (sum(j_vals) / len(j_vals)) if j_vals else None}
+            by_judge[j.name] = j_block
+
         for metric in sorted({r["metric"] for r in cond_rows}):
-            vals = [r["score"] for r in cond_rows
-                    if r["metric"] == metric and r["score"] is not None]
-            block[metric] = {"n": len(vals),
-                             "mean": (sum(vals) / len(vals)) if vals else None}
+            # M7：按题目聚合——若已提供人工分歧裁决则采用人工分，否则按题取均值并显式记录未裁决分歧数
+            by_qid: dict[str, list[float]] = {}
+            for r in cond_rows:
+                if r["metric"] == metric and r["score"] is not None:
+                    by_qid.setdefault(r["question_id"], []).append(float(r["score"]))
+            item_vals: list[float] = []
+            unresolved_n = 0
+            for qid, q_scores in sorted(by_qid.items()):
+                dkey = (cond, qid, metric)
+                if dkey in resolved_disputes:
+                    item_vals.append(float(resolved_disputes[dkey]))
+                else:
+                    if dkey in dispute_keys:
+                        unresolved_n += 1
+                    item_vals.append(sum(q_scores) / len(q_scores))
+            block[metric] = {
+                "n": len(item_vals),
+                "mean": (sum(item_vals) / len(item_vals)) if item_vals else None,
+                "unresolved_disputes": unresolved_n,
+            }
+        block["by_judge"] = by_judge
         block["skipped"] = {
-            "faithfulness": skips["faithfulness_empty_context"],
+            "faithfulness": skips["faithfulness_empty_context"] // max(1, len(judges)),
             "reason": "无上下文，语义退化（ANALYSIS-PLAN 披露；ClosedBook 为其特例）"}
         block["notes"] = notes
         summary[cond] = block
@@ -394,6 +472,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--judges", default="judge_a,judge_b")
     ap.add_argument("--models", default="experiments/configs/models.json")
     ap.add_argument("--config", default="experiments/configs/judges.json")
+    ap.add_argument("--resolved-disputes", default=None,
+                    help="可选：已人工填妥 human_score 的 disputes.csv 路径（消除 0/1 静默折中）")
     args = ap.parse_args(argv)
 
     if args.mode == "e1":
@@ -408,19 +488,21 @@ def main(argv: list[str] | None = None) -> None:
         )
         base_src = Path(args.sources) if args.sources else inputs.REPO_ROOT
         resolver = spans.make_resolver(base_src)
-        first_judge = args.judges.split(",")[0].strip()
-        rt = JudgeRuntime.build(name=first_judge, models_path=args.models, resolver=resolver)
+        j_names = [n.strip() for n in args.judges.split(",") if n.strip()]
+        rts = [JudgeRuntime.build(name=jn, models_path=args.models, resolver=resolver) for jn in j_names]
         rows = score_e1(
             runs_root=runs_root,
             systems=sys_list,
-            metric=rt.evidence_metric,
+            metric=rts[0].evidence_metric,
             resolver=resolver,
             out_dir=args.out,
             windows_dir=args.windows,
+            judges=rts if len(rts) > 1 else None,
         )
-        if rt.cost_sink:
+        all_cost = [c for rt in rts for c in (rt.cost_sink or ())]
+        if all_cost:
             (Path(args.out) / "judge-cost-e1.jsonl").write_text(
-                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rt.cost_sink),
+                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in all_cost),
                 encoding="utf-8",
             )
         print(f"e1 evidence-support written ({len(rows)} systems): {Path(args.out) / 'evidence-support.csv'}")
@@ -500,11 +582,19 @@ def main(argv: list[str] | None = None) -> None:
             rec = json.loads(line)
             contexts[rec["question_id"]] = rec.get("items", [])
 
+    resolved_map: dict[tuple[str, str, str], float] = {}
+    if args.resolved_disputes and Path(args.resolved_disputes).is_file():
+        for drow in inputs.read_csv_rows(Path(args.resolved_disputes)):
+            hs = str(drow.get("human_score") or "").strip()
+            if hs:
+                resolved_map[(drow["condition"], drow["question_id"], drow["metric"])] = float(hs)
+
     judges = [JudgeRuntime.build(name=n.strip(), models_path=args.models)
               for n in args.judges.split(",") if n.strip()]
     score_e3(answers=answers, qa=qa_map, contexts=contexts,
              judges=judges, out_dir=args.out, conditions=conditions,
-             dispute_gap=cfg.get("dispute_score_gap", 0.5))
+             dispute_gap=cfg.get("dispute_score_gap", 0.5),
+             resolved_disputes=resolved_map)
     print(f"judge summary written: {Path(args.out) / 'summary.json'}")
 
 

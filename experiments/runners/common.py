@@ -78,12 +78,28 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
     return checked
 
 
+def _git_head_commit() -> str:
+    import subprocess
+
+    try:
+        cp = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(inputs.REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return cp.stdout.strip() if cp.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
 def write_run_meta(run_dir: Path, *, system: str, run_id: str,
                    role: str | None = None, role_cfg: dict | None = None,
                    prompt_paths: list[Path] | None = None,
                    extra: dict | None = None) -> Path:
     """落盘 run_dir/_meta.json 运行复现元数据（6.D1 / M20）：角色、服务方、模型标识、
-    版本快照标识与提示词 SHA-256 指纹。契约外旁路文件，不影响 run_bundle 既有校验。"""
+    版本快照标识、代码 Git commit、显式计价币种与提示词 SHA-256 指纹。"""
     import hashlib
     from datetime import datetime, timezone
 
@@ -98,11 +114,14 @@ def write_run_meta(run_dir: Path, *, system: str, run_id: str,
         "run_id": run_id,
         "role": role or "",
         "provider": role_cfg.get("provider", ""),
+        "cli": role_cfg.get("cli", ""),
         "model": role_cfg.get("model", ""),
         "model_track": role_cfg.get("model_track", ""),
         "snapshot_id": role_cfg.get("snapshot_id", ""),
         "thinking": role_cfg.get("thinking"),
         "temperature": 0.0,
+        "cost_currency": "CNY",
+        "git_commit": _git_head_commit(),
         "prompt_sha256": prompts_sha,
         "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }

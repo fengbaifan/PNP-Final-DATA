@@ -380,13 +380,15 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
             continue                          # 该侧无调用（全缓存/未触发）
         usd = (tokens_in / 1e6 * role["prices"]["in_per_1m"]
                + tokens_out / 1e6 * role["prices"]["out_per_1m"])
+        amt = round(usd, 8)
         rows.append({"system": "LightRAG", "run_id": run_id, "stage": stage,
                      "tokens_in": tokens_in, "tokens_out": tokens_out,
-                     "calls": int(u.get("calls", 0)), "usd": round(usd, 8),
+                     "calls": int(u.get("calls", 0)), "usd": amt, "cny": amt, "currency": "CNY",
                      "seconds": 0.0, "note": "token-tracker-usage-json"})
     if not rows:                                   # 框架未产出可用量记录——如实记 0
         return [{"system": "LightRAG", "run_id": run_id, "stage": "index",
                  "tokens_in": 0, "tokens_out": 0, "calls": 0, "usd": 0.0,
+                 "cny": 0.0, "currency": "CNY",
                  "seconds": round(seconds, 3),
                  "note": "framework-reported-unavailable"}]
     rows[0]["seconds"] = round(seconds, 3)         # 墙钟时间只计首行
@@ -524,11 +526,15 @@ def run(chapter_text: str, out_root: Path, run_id: str,
     out_run_dir = common.write_run_dir(Path(out_root) / "LightRAG" / run_id, ents, rels,
                                        [], [], cost_rows)
     reproject_workdir(workdir, out_run_dir)
-    if role in models_cfg.get("roles", {}):
-        common.write_run_meta(
-            out_run_dir, system="LightRAG", run_id=run_id,
-            role=role, role_cfg=models_cfg["roles"][role],
-        )
+    fw_cfg = (
+        json.loads((_CONFIGS / "frameworks.json").read_text(encoding="utf-8"))
+        if (_CONFIGS / "frameworks.json").is_file() else {}
+    )
+    common.write_run_meta(
+        out_run_dir, system="LightRAG", run_id=run_id,
+        role=role, role_cfg=models_cfg.get("roles", {}).get(role),
+        extra={"framework": "lightrag-hku", "framework_version": fw_cfg.get("lightrag_hku", "")},
+    )
     return out_run_dir
 
 

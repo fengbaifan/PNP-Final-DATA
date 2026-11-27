@@ -49,10 +49,15 @@ def test_closed_book_no_context(tmp_path):
     run = qa_answer.run(QA, "ClosedBook", deps, tmp_path, run_id="r1")
     assert "{CONTEXT_BLOCK}" not in fc.prompts[0]
     assert "闭卷" in fc.prompts[0]
+    # M10：闭卷提示词不再出现“只依据给出的资料回答/资料中没有依据时回答书中无据”的强制拒答指令
+    assert "只依据给出的资料回答" not in fc.prompts[0]
+    assert "不要因为本次未提供参考资料而默认拒答" in fc.prompts[0]
     rows = list(csv_rows(run / "answers.csv"))
     assert rows[0]["answer"] == "答案 [1]" and rows[0]["condition"] == "ClosedBook"
     ctx = [json.loads(x) for x in (run / "contexts.jsonl").read_text(encoding="utf-8").splitlines()]
     assert ctx[0]["items"] == []
+    meta = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    assert meta["prompt_template"] == "qa_answer_closed.md"
 
 
 def test_book_rag_context_and_contexts_persisted(tmp_path):

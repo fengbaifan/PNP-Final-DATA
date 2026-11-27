@@ -133,3 +133,25 @@ def test_retrieve_ranked_with_rerank_fallback():
     assert out2["rerank"] == "used"
     # rerank 改写 embed 序：alpha（embed 相似度 0 但 rerank 分最高）置顶
     assert out2["items"][0]["item"]["text"] == "alpha"
+
+
+def test_select_canonical_markdown_files_deduplicates_split_chapters(tmp_path):
+    """BookRAG 索引去重回归：整章主文件存在时跳过 _intro / _sec_* 分节副本，无整章主文件时保留分节。"""
+    for name in (
+        "00_02_Preface_2nd_Ed.md",
+        "07_CHP-7.md",
+        "07_CHP-7_intro.md",
+        "07_CHP-7_sec_i.md",
+        "07_CHP-7_sec_v_visual-transcription.md",
+        "08_CHP-8_intro.md",
+        "08_CHP-8_sec_i.md",
+        "08_CHP-8_sec_i_visual-transcription.md",
+    ):
+        (tmp_path / name).write_text("text\n", encoding="utf-8")
+    kept = [p.name for p in retrieval.select_canonical_markdown_files(tmp_path)]
+    assert kept == [
+        "00_02_Preface_2nd_Ed.md",
+        "07_CHP-7.md",
+        "08_CHP-8_intro.md",
+        "08_CHP-8_sec_i.md",
+    ]

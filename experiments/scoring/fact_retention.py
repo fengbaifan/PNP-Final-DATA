@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, field_validator
@@ -18,10 +20,12 @@ from pydantic import BaseModel, field_validator
 from experiments.scoring.judges import extract_json
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "judge_fact_retention.md"
+_TOKEN_RE = re.compile(r"[0-9A-Za-z\u00C0-\u024F\u4e00-\u9fff]{3,}")
 
 
 class FactRetentionVerdict(BaseModel):
     entailment: float
+    fact_present: bool | None = None
     epistemic_preserved: bool | None = None
     reason: str
 
@@ -64,6 +68,7 @@ class FactRetentionMetric:
             return {
                 "metric": self.name,
                 "score": 0.0,
+                "fact_present": False,
                 "epistemic_preserved": False if marked else None,
                 "auto_zero": True,
                 "reason": "核心实体未命中系统子图",
@@ -83,16 +88,23 @@ class FactRetentionMetric:
         )
         text, _ = self.judge.chat([{"role": "user", "content": prompt}])
         v = FactRetentionVerdict.model_validate(extract_json(text))
+        ent = float(v.entailment)
+        present = bool(v.fact_present) if v.fact_present is not None else (ent > 0.0)
         ep = bool(v.epistemic_preserved) if marked and v.epistemic_preserved is not None else (
             False if marked else None
         )
         return {
             "metric": self.name,
-            "score": float(v.entailment),
+            "score": ent,
+            "fact_present": present,
             "epistemic_preserved": ep,
             "auto_zero": False,
             "reason": v.reason,
         }
+
+
+def _content_tokens(text: str) -> set[str]:
+    return {m.group(0).casefold() for m in _TOKEN_RE.finditer(str(text or ""))}
 
 
 def build_statement_subgraph_context(
@@ -104,9 +116,17 @@ def build_statement_subgraph_context(
     relation_meta: dict[str, dict] | None = None,
     sys_qualifiers: dict[str, dict] | None = None,
     max_edges_per_node: int = 12,
+    *,
+    include_descriptions: bool = True,
+    stats_out: dict | None = None,
 ) -> str | None:
-    """提取目标原子事实端点在系统窗口子图中的 1-hop 节点描述与邻接边文本。
-    若金标事实的 subj（及关系型事实的 obj）均未映射到系统实体，返回 None（触发零成本 0 分）。"""
+    """提取目标原子事实端点在系统窗口子图中的 1-hop 节点描述与邻接边文本（M5 相关性与确定性选边）。
+
+    选边规则（消除 CSV 文件顺序截断对高产出系统的负向偏差，且不使用受控词表防契约偏见）：
+    1. 两端均在 `target_set` 内的直接连接边（`s_id in target_set and o_id in target_set`）100% 保底保留，绝不截断；
+    2. 单端关联边按目标节点各自独立配额（`max_edges_per_node`）选取：优先保留另一端实体名或边文本与原书断言
+       `quote/text` 共享实词 token 的边，再按确定性 SHA-256 键排序（与输入文件行序无关）。
+    """
     entity_meta = entity_meta or {}
     relation_meta = relation_meta or {}
     sys_qualifiers = sys_qualifiers or {}
@@ -122,13 +142,15 @@ def build_statement_subgraph_context(
             matched_sids.append(obj_sid)
 
     if not matched_sids:
+        if stats_out is not None:
+            stats_out.update(direct_edges=0, selected_edges=0, total_incident_edges=0, truncated_edges=0)
         return None
 
     lines: list[str] = []
     for sid in matched_sids:
         ent = sys_entities[sid]
         meta = entity_meta.get(sid, {})
-        desc = str(meta.get("description") or "").strip()
+        desc = str(meta.get("description") or "").strip() if include_descriptions else ""
         aliases = str(meta.get("aliases") or "").strip()
         node_line = f"[节点] {sid}: {ent.get('name', '')} (type={ent.get('type', '')})"
         if aliases:
@@ -138,17 +160,60 @@ def build_statement_subgraph_context(
         lines.append(node_line)
 
     target_set = set(matched_sids)
-    edge_count = 0
+    stmt_tokens = _content_tokens(
+        f"{statement.get('quote') or statement.get('text') or ''} {statement.get('obj') or ''}"
+    )
+
+    direct_rels: list[tuple[str, dict]] = []
+    per_node_cands: dict[str, list[tuple[int, str, dict]]] = {sid: [] for sid in matched_sids}
+    incident_total = 0
+
     for r in sys_relations:
         s_id, o_id = r.get("subject_id", ""), r.get("object_id", "")
-        if s_id not in target_set and o_id not in target_set:
+        in_s, in_o = (s_id in target_set), (o_id in target_set)
+        if not in_s and not in_o:
             continue
+        incident_total += 1
+        rid = str(r.get("relation_id", ""))
+        s_name = str(sys_entities.get(s_id, {}).get("name", s_id))
+        o_name = str(sys_entities.get(o_id, {}).get("name", o_id))
+        pred = str(r.get("predicate", ""))
+        tie_hash = hashlib.sha256(f"{s_name}|{pred}|{o_name}|{rid}".encode("utf-8")).hexdigest()
+        if in_s and in_o:
+            direct_rels.append((tie_hash, r))
+        else:
+            anchor = s_id if in_s else o_id
+            peer_name = o_name if in_s else s_name
+            rdesc = str(relation_meta.get(rid, {}).get("description") or "") if include_descriptions else ""
+            cand_tokens = _content_tokens(f"{peer_name} {pred} {rdesc}")
+            overlap = len(stmt_tokens & cand_tokens) if stmt_tokens else 0
+            per_node_cands[anchor].append((-overlap, tie_hash, r))
+
+    direct_rels.sort(key=lambda x: x[0])
+    chosen_rels: list[dict] = [r for _, r in direct_rels]
+    chosen_keys: set[int] = {id(r) for r in chosen_rels}
+
+    if max_edges_per_node > 0:
+        for sid in matched_sids:
+            cands = sorted(per_node_cands[sid], key=lambda x: (x[0], x[1]))
+            taken = 0
+            for _, _, r in cands:
+                if id(r) in chosen_keys:
+                    continue
+                chosen_rels.append(r)
+                chosen_keys.add(id(r))
+                taken += 1
+                if taken >= max_edges_per_node:
+                    break
+
+    for r in chosen_rels:
+        s_id, o_id = r.get("subject_id", ""), r.get("object_id", "")
         rid = r.get("relation_id", "")
         rmeta = relation_meta.get(rid, {})
         s_name = sys_entities.get(s_id, {}).get("name", s_id)
         o_name = sys_entities.get(o_id, {}).get("name", o_id)
         pred = r.get("predicate", "")
-        rdesc = str(rmeta.get("description") or "").strip()
+        rdesc = str(rmeta.get("description") or "").strip() if include_descriptions else ""
         quals = sys_qualifiers.get(rid) or {}
         edge_line = f"[边] {s_name} --[{pred}]--> {o_name}"
         if quals:
@@ -156,11 +221,47 @@ def build_statement_subgraph_context(
         if rdesc:
             edge_line += f" | desc={rdesc}"
         lines.append(edge_line)
-        edge_count += 1
-        if edge_count >= max_edges_per_node * len(matched_sids):
-            break
 
+    if stats_out is not None:
+        stats_out.update(
+            direct_edges=len(direct_rels),
+            selected_edges=len(chosen_rels),
+            total_incident_edges=incident_total,
+            truncated_edges=max(0, incident_total - len(chosen_rels)),
+        )
     return "\n".join(lines)
+
+
+def _aggregate_verdict_rows(rows: list[dict]) -> dict:
+    """对单裁判或聚合后的逐断言结果汇总事实保留率、带标记事实保留率与条件认识论保真率（M4）。"""
+    n_stmt = len(rows)
+    fact_rate = (sum(float(r["score"]) for r in rows) / n_stmt) if n_stmt else 0.0
+    marked_rows = [r for r in rows if r.get("epistemic_preserved") is not None]
+    n_marked = len(marked_rows)
+    # M4 拆分：带标记事实在子图中被提及/触达（fact_present=True 或 score>0）的子集 vs 完全沉默漏抽
+    present_marked = [
+        r for r in marked_rows
+        if bool(r.get("fact_present")) or float(r.get("score", 0.0)) > 0.0
+    ]
+    n_marked_present = len(present_marked)
+    marked_retention = (n_marked_present / n_marked) if n_marked else None
+    cond_ep_fidelity = (
+        sum(float(r["epistemic_val"]) for r in present_marked) / n_marked_present
+        if n_marked_present else None
+    )
+    e2e_ep_fidelity = (
+        sum(float(r["epistemic_val"]) for r in marked_rows) / n_marked
+        if n_marked else None
+    )
+    return {
+        "n_statements": n_stmt,
+        "fact_retention_rate": fact_rate,
+        "n_epistemic_marked": n_marked,
+        "n_epistemic_present": n_marked_present,
+        "marked_fact_retention_rate": marked_retention,
+        "conditional_epistemic_fidelity_rate": cond_ep_fidelity,
+        "epistemic_fidelity_rate": e2e_ep_fidelity,
+    }
 
 
 def score_fact_retention(
@@ -169,16 +270,21 @@ def score_fact_retention(
     judges: list,
     out_dir: Path | str,
     dispute_gap: float = 0.5,
+    *,
+    max_edges_per_node: int = 12,
+    resolved_disputes: dict[tuple[str, str], dict] | None = None,
 ) -> dict:
     """对多系统批量运行事实保留评分（原子事实保留率与认识论保真率）的双裁判评分。
 
-    `systems_subgraphs[system]` 结构：
-      {"g2s": dict, "entities": dict, "relations": list,
-       "entity_meta"?: dict, "relation_meta"?: dict, "qualifiers"?: dict}
-    `judges` 元素需提供 `.name` 与 `.fact_retention_metric`（或本身具 `.chat`）。
+    - M4：同时输出带标记事实保留率 `marked_fact_retention_rate`、条件认识论保真率
+      `conditional_epistemic_fidelity_rate`（仅在已触达子集上评估未扭曲率，不把沉默当扭曲）
+      及端到端 `epistemic_fidelity_rate`；
+    - M5：邻域选边保底直连边并记录 `truncated_statements` 与边上限 `8/12/24` 上下文不变比例；
+    - M7：输出 `by_judge` 分裁判独立得分，支持传入人工裁决 `resolved_disputes` 消除 0/1 静默折中。
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    resolved_disputes = resolved_disputes or {}
 
     eval_stmts = [
         s for s in statements
@@ -193,9 +299,13 @@ def score_fact_retention(
         metrics_by_judge.append((getattr(j, "name", "judge"), m, j))
 
     judg_rows: list[dict] = []
+    trunc_stats_by_sys: dict[str, dict] = {}
     for sys_name, sg in sorted(systems_subgraphs.items()):
+        truncated_stmts = 0
+        cap_unchanged_8_24 = 0
         for idx, stmt in enumerate(eval_stmts):
             sid = str(stmt.get("statement_id") or stmt.get("id") or f"stmt_{idx}")
+            st_meta: dict = {}
             ctx = build_statement_subgraph_context(
                 stmt,
                 g2s=sg.get("g2s", {}),
@@ -204,7 +314,26 @@ def score_fact_retention(
                 entity_meta=sg.get("entity_meta"),
                 relation_meta=sg.get("relation_meta"),
                 sys_qualifiers=sg.get("qualifiers"),
+                max_edges_per_node=max_edges_per_node,
+                stats_out=st_meta,
             )
+            if st_meta.get("truncated_edges", 0) > 0:
+                truncated_stmts += 1
+            ctx_8 = build_statement_subgraph_context(
+                stmt, g2s=sg.get("g2s", {}), sys_entities=sg.get("entities", {}),
+                sys_relations=sg.get("relations", []), entity_meta=sg.get("entity_meta"),
+                relation_meta=sg.get("relation_meta"), sys_qualifiers=sg.get("qualifiers"),
+                max_edges_per_node=8,
+            )
+            ctx_24 = build_statement_subgraph_context(
+                stmt, g2s=sg.get("g2s", {}), sys_entities=sg.get("entities", {}),
+                sys_relations=sg.get("relations", []), entity_meta=sg.get("entity_meta"),
+                relation_meta=sg.get("relation_meta"), sys_qualifiers=sg.get("qualifiers"),
+                max_edges_per_node=24,
+            )
+            if ctx_8 == ctx == ctx_24:
+                cap_unchanged_8_24 += 1
+
             for jname, metric, _ in metrics_by_judge:
                 res = metric.measure(stmt, ctx)
                 judg_rows.append({
@@ -212,10 +341,18 @@ def score_fact_retention(
                     "system": sys_name,
                     "statement_id": sid,
                     "score": res["score"],
+                    "fact_present": res.get("fact_present", float(res["score"]) > 0.0),
                     "epistemic_preserved": res["epistemic_preserved"],
                     "auto_zero": res["auto_zero"],
                     "reason": res["reason"],
                 })
+        trunc_stats_by_sys[sys_name] = {
+            "max_edges_per_node": max_edges_per_node,
+            "truncated_statements": truncated_stmts,
+            "cap_8_12_24_identical_context_rate": (
+                cap_unchanged_8_24 / len(eval_stmts) if eval_stmts else 1.0
+            ),
+        }
 
     # 分歧队列
     grouped: dict[tuple[str, str], list[dict]] = {}
@@ -241,13 +378,16 @@ def score_fact_retention(
                 "epistemic_a": e0,
                 "epistemic_b": e1,
                 "gap": round(gap, 4),
+                "human_score": "",
+                "human_epistemic": "",
             })
 
     with open(out / "fact-disputes.csv", "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(
             fh,
             fieldnames=["judge_a", "judge_b", "system", "statement_id",
-                        "score_a", "score_b", "epistemic_a", "epistemic_b", "gap"],
+                        "score_a", "score_b", "epistemic_a", "epistemic_b", "gap",
+                        "human_score", "human_epistemic"],
         )
         w.writeheader()
         w.writerows(disputes)
@@ -265,30 +405,71 @@ def score_fact_retention(
         encoding="utf-8",
     )
 
+    dispute_keys = {(d["system"], d["statement_id"]) for d in disputes}
     summary: dict[str, dict] = {}
     for sys_name in sorted(systems_subgraphs):
         s_rows = [r for r in judg_rows if r["system"] == sys_name]
-        # 按 statement_id 取双裁判均值
         by_stmt: dict[str, list[dict]] = {}
         for r in s_rows:
             by_stmt.setdefault(r["statement_id"], []).append(r)
-        stmt_scores = [
-            sum(float(x["score"]) for x in rs) / len(rs)
-            for rs in by_stmt.values()
-        ]
-        ep_scores = [
-            sum(1.0 if x["epistemic_preserved"] else 0.0 for x in rs) / len(rs)
-            for rs in by_stmt.values()
-            if any(x["epistemic_preserved"] is not None for x in rs)
-        ]
+
+        merged_stmt_rows: list[dict] = []
+        unresolved_n = 0
+        for sid, rs in by_stmt.items():
+            human = resolved_disputes.get((sys_name, sid))
+            has_ep = any(x["epistemic_preserved"] is not None for x in rs)
+            if human is not None and human.get("score") is not None:
+                sc = float(human["score"])
+                fp = sc > 0.0 or any(bool(x.get("fact_present")) for x in rs)
+                ep_val = (
+                    (1.0 if human["epistemic"] else 0.0)
+                    if (has_ep and human.get("epistemic") is not None)
+                    else (
+                        sum(1.0 if x["epistemic_preserved"] else 0.0 for x in rs) / len(rs)
+                        if has_ep else None
+                    )
+                )
+            else:
+                if (sys_name, sid) in dispute_keys:
+                    unresolved_n += 1
+                sc = sum(float(x["score"]) for x in rs) / len(rs)
+                fp = any(bool(x.get("fact_present")) for x in rs) or sc > 0.0
+                ep_val = (
+                    sum(1.0 if x["epistemic_preserved"] else 0.0 for x in rs) / len(rs)
+                    if has_ep else None
+                )
+            merged_stmt_rows.append({
+                "statement_id": sid,
+                "score": sc,
+                "fact_present": fp,
+                "epistemic_preserved": ep_val,
+                "epistemic_val": ep_val,
+            })
+
+        agg_blk = _aggregate_verdict_rows(merged_stmt_rows)
+        by_judge_blk: dict[str, dict] = {}
+        for jname, _, _ in metrics_by_judge:
+            j_rows = [
+                {
+                    "statement_id": r["statement_id"],
+                    "score": float(r["score"]),
+                    "fact_present": bool(r.get("fact_present")) or float(r["score"]) > 0.0,
+                    "epistemic_preserved": r["epistemic_preserved"],
+                    "epistemic_val": (1.0 if r["epistemic_preserved"] else 0.0)
+                    if r["epistemic_preserved"] is not None else None,
+                }
+                for r in s_rows if r["judge"] == jname
+            ]
+            by_judge_blk[jname] = _aggregate_verdict_rows(j_rows)
+
         auto_zeros = sum(1 for rs in by_stmt.values() if all(x["auto_zero"] for x in rs))
         summary[sys_name] = {
-            "n_statements": len(by_stmt),
-            "fact_retention_rate": (sum(stmt_scores) / len(stmt_scores)) if stmt_scores else 0.0,
-            "n_epistemic_marked": len(ep_scores),
-            "epistemic_fidelity_rate": (sum(ep_scores) / len(ep_scores)) if ep_scores else None,
+            **agg_blk,
             "auto_zero_statements": auto_zeros,
             "disputes": sum(1 for d in disputes if d["system"] == sys_name),
+            "unresolved_disputes": unresolved_n,
+            "by_judge": by_judge_blk,
+            "neighborhood_truncation": trunc_stats_by_sys.get(sys_name, {}),
         }
 
     (out / "fact-retention-summary.json").write_text(
@@ -327,11 +508,25 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--models", default="experiments/configs/models.json")
     ap.add_argument("--config", default="experiments/configs/judges.json")
     ap.add_argument("--systems", default=None, help="可选：逗号分隔参评系统过滤")
+    ap.add_argument("--max-edges-per-node", type=int, default=12, help="每目标节点单端关联边上限（默认 12，直连边不截断）")
+    ap.add_argument("--resolved-disputes", default=None, help="可选：已人工填妥 human_score 的 fact-disputes.csv")
     args = ap.parse_args(argv)
 
     gold_dir = Path(args.gold)
     stmts = [_normalize_gold_statement(r) for r in inputs.read_csv_rows(gold_dir / "statements.csv")]
     matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv")
+
+    resolved_map: dict[tuple[str, str], dict] = {}
+    if args.resolved_disputes and Path(args.resolved_disputes).is_file():
+        for drow in inputs.read_csv_rows(Path(args.resolved_disputes)):
+            hs = str(drow.get("human_score") or "").strip()
+            he = str(drow.get("human_epistemic") or "").strip().lower()
+            if hs:
+                ep_bool = (True if he in ("true", "1", "yes") else (False if he in ("false", "0", "no") else None))
+                resolved_map[(drow["system"], drow["statement_id"])] = {
+                    "score": float(hs),
+                    "epistemic": ep_bool,
+                }
 
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
     runs_root = Path(args.runs)
@@ -365,7 +560,10 @@ def main(argv: list[str] | None = None) -> None:
     judges = [judge_layer.JudgeRuntime.build(name=n.strip(), models_path=args.models)
               for n in args.judges.split(",") if n.strip()]
     score_fact_retention(
-        stmts, subgraphs, judges, args.out, dispute_gap=cfg.get("dispute_score_gap", 0.5)
+        stmts, subgraphs, judges, args.out,
+        dispute_gap=cfg.get("dispute_score_gap", 0.5),
+        max_edges_per_node=args.max_edges_per_node,
+        resolved_disputes=resolved_map,
     )
     print(f"fact-retention summary written: {Path(args.out) / 'fact-retention-summary.json'}")
 

@@ -167,13 +167,67 @@ def build_blind_pool(
     return {"pool_size": len(sheet_rows), "sheet_path": str(sheet_path), "secret_path": str(secret_path)}
 
 
+def _entity_norm_names(eid: str, ents: dict, ent_meta: dict) -> set[str]:
+    row = ents.get(eid, {})
+    meta = ent_meta.get(eid, {})
+    cands = [row.get("name", ""), meta.get("name_en", ""), meta.get("name_zh", "")]
+    for raw_al in (row.get("aliases", ""), meta.get("aliases", "")):
+        cands.extend(x.strip() for x in str(raw_al or "").split(";") if x.strip())
+    return {_norm(x) for x in cands if _norm(x)}
+
+
+def _discover_sibling_runs(
+    secret: dict,
+    runs_root: Path | str | None,
+    windows_dir: Path | str | None,
+) -> list[tuple[str, str, dict]]:
+    """发现参评系统各轮次子图，以便将池化新增实体公平传播至全部未抽中系统（M16 bug 修复）。"""
+    from experiments.expkit import run_bundle
+
+    roots: set[Path] = set()
+    if runs_root is not None and Path(runs_root).is_dir():
+        roots.add(Path(runs_root).resolve())
+    else:
+        for sec in secret.values():
+            for c in sec.get("contributors", ()):
+                rdir_str = c.get("run_dir", "")
+                if rdir_str:
+                    rp = Path(rdir_str)
+                    if rp.parent.parent.is_dir():
+                        roots.add(rp.parent.parent.resolve())
+
+    discovered: list[tuple[str, str, dict]] = []
+    seen: set[tuple[str, str]] = set()
+    for root in sorted(roots):
+        for sdir in sorted(root.iterdir()):
+            if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in ("E4", "qa"):
+                continue
+            for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
+                if not run_bundle.is_run_dir(rdir):
+                    continue
+                key = (sdir.name, rdir.name)
+                if key in seen:
+                    continue
+                seen.add(key)
+                proj = (
+                    window_scope.project_run_to_window(rdir, windows_dir, write_membership=False)
+                    if windows_dir is not None
+                    else window_scope.filter_book_run(rdir)
+                )
+                discovered.append((sdir.name, rdir.name, proj))
+    return discovered
+
+
 def apply_blind_pool(
     sheet_csv: Path | str,
     secret_json: Path | str,
     gold_v1_dir: Path | str,
     out_gold_v1_1_dir: Path | str,
+    *,
+    runs_root: Path | str | None = None,
+    windows_dir: Path | str | None = None,
 ) -> dict:
-    """将单盲审定通过（human_verdict == 'accept'）的遗漏真值合入 gold/pooled 并披露各系统挽回数。"""
+    """将单盲审定通过（human_verdict == 'accept'）的遗漏真值合入 gold/pooled 并同步传播跨系统实体配对。"""
     gold_v1_dir = Path(gold_v1_dir)
     out_dir = Path(out_gold_v1_1_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -193,22 +247,54 @@ def apply_blind_pool(
         if (r.get("name") or r.get("canonical_name"))
     }
     scoped_matches = bool(g_matches and ("system" in g_matches[0] or "run_id" in g_matches[0]))
-    existing_match_pairs = {
-        (
-            str(m.get("system") or ""),
-            str(m.get("run_id") or ""),
-            m["gold_id"],
-            m["sys_id"],
-        ) if scoped_matches else ("", "", m["gold_id"], m["sys_id"])
-        for m in g_matches
-    }
+    existing_match_pairs: set[tuple[str, str, str, str]] = set()
+    used_gold_per_run: dict[tuple[str, str], set[str]] = {}
+    used_sys_per_run: dict[tuple[str, str], set[str]] = {}
+    for m in g_matches:
+        scope = (str(m.get("system") or ""), str(m.get("run_id") or "")) if scoped_matches else ("", "")
+        existing_match_pairs.add((*scope, m["gold_id"], m["sys_id"]))
+        if str(m.get("confirmed") or "").strip().lower() == "true":
+            used_gold_per_run.setdefault(scope, set()).add(m["gold_id"])
+            used_sys_per_run.setdefault(scope, set()).add(m["sys_id"])
+
+    def _add_match_if_free(sys_name: str, run_id: str, gid: str, sid: str, reason: str) -> bool:
+        scope = (sys_name, run_id) if scoped_matches else ("", "")
+        mkey = (*scope, gid, sid)
+        if mkey in existing_match_pairs:
+            return True
+        if gid in used_gold_per_run.get(scope, set()) or sid in used_sys_per_run.get(scope, set()):
+            return False
+        existing_match_pairs.add(mkey)
+        used_gold_per_run.setdefault(scope, set()).add(gid)
+        used_sys_per_run.setdefault(scope, set()).add(sid)
+        new_m = {
+            "gold_id": gid,
+            "sys_id": sid,
+            "match_type": "exact",
+            "confirmed": "true",
+            "reason": reason,
+        }
+        if scoped_matches:
+            full_m = {col: "" for col in g_matches[0].keys()}
+            full_m.update({
+                **new_m,
+                "system": sys_name,
+                "run_id": run_id,
+                **({"tier": "blind_pool"} if "tier" in full_m else {}),
+            })
+            g_matches.append(full_m)
+        else:
+            g_matches.append(new_m)
+        return True
 
     sheet_rows = inputs.read_csv_rows(Path(sheet_csv))
     secret = json.loads(Path(secret_json).read_text(encoding="utf-8"))["items"]
+    sibling_runs = _discover_sibling_runs(secret, runs_root, windows_dir)
 
     accepted = 0
     rejected = 0
     rescued_by_system: dict[str, int] = {}
+    propagated_rescues_by_system: dict[str, int] = {}
 
     def _ensure_gold_entity(name: str, etype: str) -> str:
         k = _norm(name)
@@ -244,32 +330,45 @@ def apply_blind_pool(
                 g_rels.append(full_rel)
             else:
                 g_rels.append(rel_base)
+            contrib_scopes: set[tuple[str, str]] = set()
             for contrib in sec.get("contributors", ()):
                 sys_name = contrib["system"]
                 run_id = Path(contrib.get("run_dir", "")).name
+                contrib_scopes.add((sys_name, run_id))
                 rescued_by_system[sys_name] = rescued_by_system.get(sys_name, 0) + 1
                 for gid, sid in ((s_gid, contrib["subject_id"]), (o_gid, contrib["object_id"])):
-                    mkey = (sys_name, run_id, gid, sid) if scoped_matches else ("", "", gid, sid)
-                    if mkey not in existing_match_pairs:
-                        existing_match_pairs.add(mkey)
-                        new_m = {
-                            "gold_id": gid,
-                            "sys_id": sid,
-                            "match_type": "exact",
-                            "confirmed": "true",
-                            "reason": f"blind_pool:{pid}",
-                        }
-                        if scoped_matches:
-                            full_m = {col: "" for col in g_matches[0].keys()}
-                            full_m.update({
-                                **new_m,
-                                "system": sys_name,
-                                "run_id": run_id,
-                                **({"tier": "blind_pool"} if "tier" in full_m else {}),
-                            })
-                            g_matches.append(full_m)
-                        else:
-                            g_matches.append(new_m)
+                    _add_match_if_free(sys_name, run_id, gid, sid, f"blind_pool:{pid}")
+
+            # M16 跨系统公平传播：为未抽中该池化项但同样抽出了对应实体的全部参评轮次补齐精确名称配对
+            s_norm = _norm(row["subj_name"])
+            o_norm = _norm(row["obj_name"])
+            for sib_sys, sib_rid, sib_proj in sibling_runs:
+                scope = (sib_sys, sib_rid) if scoped_matches else ("", "")
+                sib_ents = sib_proj["entities"]
+                sib_meta = sib_proj["entity_meta"]
+                for gid, target_nm in ((s_gid, s_norm), (o_gid, o_norm)):
+                    if not target_nm or gid in used_gold_per_run.get(scope, set()):
+                        continue
+                    cands = [
+                        eid for eid in sib_ents
+                        if eid not in used_sys_per_run.get(scope, set())
+                        and target_nm in _entity_norm_names(eid, sib_ents, sib_meta)
+                    ]
+                    if len(cands) == 1:
+                        _add_match_if_free(sib_sys, sib_rid, gid, cands[0], f"blind_pool_propagated:{pid}")
+                if (sib_sys, sib_rid) not in contrib_scopes:
+                    # 统计因跨系统传播而同步挽回的未抽中轮次命中
+                    g2s_sib = {
+                        m["gold_id"]: m["sys_id"]
+                        for m in g_matches
+                        if (not scoped_matches or (m.get("system") == sib_sys and m.get("run_id") == sib_rid))
+                        and str(m.get("confirmed") or "").strip().lower() == "true"
+                    }
+                    ms, mo = g2s_sib.get(s_gid), g2s_sib.get(o_gid)
+                    if ms and mo and any(
+                        {r["subject_id"], r["object_id"]} == {ms, mo} for r in sib_proj["relations"]
+                    ):
+                        propagated_rescues_by_system[sib_sys] = propagated_rescues_by_system.get(sib_sys, 0) + 1
         elif verdict == "reject":
             rejected += 1
 
@@ -289,6 +388,7 @@ def apply_blind_pool(
         "accepted": accepted,
         "rejected": rejected,
         "rescued_by_system": rescued_by_system,
+        "propagated_rescues_by_system": propagated_rescues_by_system,
     }
     (out_dir / "blind_pool_audit.json").write_text(
         json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -315,6 +415,8 @@ def main(argv: list[str] | None = None) -> None:
     p_a.add_argument("--secret", required=True, help="pool_key_secret.json")
     p_a.add_argument("--gold-in", required=True, help="输入 gold/adjudicated 目录")
     p_a.add_argument("--gold-out", required=True, help="输出 gold/pooled 目录")
+    p_a.add_argument("--runs", default=None, help="可选：runs 根目录（用于向未抽中系统同步传播新增金标实体配对）")
+    p_a.add_argument("--windows", default=None, help="可选：37 段窗口目录")
 
     args = ap.parse_args(argv)
     if args.cmd == "build":
@@ -332,7 +434,10 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(f"blind pool built ({res['pool_size']} items): {res['sheet_path']}")
     else:
-        res = apply_blind_pool(args.sheet, args.secret, args.gold_in, args.gold_out)
+        res = apply_blind_pool(
+            args.sheet, args.secret, args.gold_in, args.gold_out,
+            runs_root=args.runs, windows_dir=args.windows,
+        )
         print(f"blind pool applied (accepted={res['accepted']}, rejected={res['rejected']}): {args.gold_out}")
 
 

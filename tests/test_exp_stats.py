@@ -43,3 +43,35 @@ def test_holm_known_values():
     assert adj == [0.03, 0.06, 0.06]
     assert stats.holm([0.5]) == [0.5]
     assert stats.holm([]) == []
+
+
+def test_cluster_bootstrap_open_extraction_prf_and_paired_diff():
+    """M15 回归：开放抽取段级块重采样保留假阳性（FP）波动，并支持双系统成对比较。"""
+    import random
+
+    rng = random.Random(42)
+    # 模拟 37 个窗口段上系统 A（高精度）与系统 B（大量假阳性）的 (tp, fp, fn)
+    clusters_a = [(rng.randint(2, 5), rng.randint(0, 2), rng.randint(1, 3)) for _ in range(37)]
+    clusters_b = [(c[0], rng.randint(8, 15), c[2]) for c in clusters_a]
+
+    res_a = stats.cluster_bootstrap_counts(clusters_a, n_boot=500, seed=7)
+    for k in ("precision", "recall", "f1"):
+        lo, hi, pt = res_a[k]
+        assert 0.0 <= lo <= pt <= hi <= 1.0
+
+    def _f1_of(table):
+        def _eval(sampled_idxs):
+            tp = sum(table[i][0] for i in sampled_idxs)
+            fp = sum(table[i][1] for i in sampled_idxs)
+            fn = sum(table[i][2] for i in sampled_idxs)
+            p = tp / (tp + fp) if (tp + fp) else 0.0
+            r = tp / (tp + fn) if (tp + fn) else 0.0
+            return 2 * p * r / (p + r) if (p + r) else 0.0
+        return _eval
+
+    paired = stats.paired_cluster_bootstrap(
+        list(range(37)), _f1_of(clusters_a), _f1_of(clusters_b), n_boot=500, seed=7
+    )
+    d_lo, d_hi, d_pt = paired["diff"]
+    assert d_lo > 0.0 and d_lo <= d_pt <= d_hi
+    assert paired["p_two_sided"] < 0.01

@@ -32,9 +32,10 @@ def test_chat_ok_and_cost_row(monkeypatch):
     text, usage = c.chat([{"role": "user", "content": "hi"}])
     assert text == "hello" and usage == {"prompt_tokens": 10, "completion_tokens": 5}
     row = c.cost_row(usage, system="Onestep", run_id="r1", stage="onestep", seconds=1.5)
+    amt = round(10 / 1e6 * 1.0 + 5 / 1e6 * 2.0, 8)
     assert row == {"system": "Onestep", "run_id": "r1", "stage": "onestep",
                    "tokens_in": 10, "tokens_out": 5, "calls": 1,
-                   "usd": round(10 / 1e6 * 1.0 + 5 / 1e6 * 2.0, 8), "seconds": 1.5}
+                   "usd": amt, "cny": amt, "currency": "CNY", "seconds": 1.5}
     sent = t.calls[0]["payload"]
     assert sent["model"] == "m" and sent["temperature"] == 0.0
     assert t.calls[0]["url"].endswith("/chat/completions")

@@ -100,11 +100,12 @@ def score_run(
     if membership is not None:
         result["window_scope"] = {
             k: membership[k]
-            for k in ("mode", "book_only", "entities_total", "entities_book_total",
+            for k in ("mode", "straddle_policy", "book_only", "entities_total", "entities_book_total",
                       "entities_in_window", "relations_total", "relations_book_total",
-                      "relations_in_window", "units_summary",
+                      "relations_in_window", "units_summary", "straddle_sensitivity",
                       "relations_dropped_endpoint_outside", "relations_dropped_outside_window",
                       "relations_dropped_no_provenance")
+            if k in membership
         }
     if (
         ext_exp["external_entities_total"] > 0

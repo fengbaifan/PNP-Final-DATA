@@ -203,7 +203,8 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
         rows = {r["system"]: r for r in csv.DictReader(fh)}
     assert rows["Ours-Full"]["n"] == "1" and rows["Ours-Full"]["rate"] == "1.0"
     assert "evidence N/A" in rows["GraphRAG"]["note"]
-    assert [c[0] for c in metric.calls] == ["祭坛画 created_by Guercino"]
+    # 默认 --judges judge_a,judge_b 同跑双裁判，各判 1 次
+    assert [c[0] for c in metric.calls] == ["祭坛画 created_by Guercino"] * 2
 
 
 def test_main_map_predicates_without_a_window_reads_book_relations_only(tmp_path, monkeypatch):
@@ -242,3 +243,42 @@ def test_main_map_predicates_without_a_window_reads_book_relations_only(tmp_path
         rows = list(csv.DictReader(fh))
     assert [r["system_predicate"] for r in rows] == ["painted for"]   # 外部关系的谓词不进映射
     assert len(asked) == 1 and "painted for" in asked[0]
+
+
+def test_main_e1_runs_dual_judges_and_writes_per_judge_and_disputes(tmp_path, monkeypatch):
+    """M7 回归：--mode e1 支持双异源裁判同跑，输出分裁判统计与分歧队列，不再硬截首个同族裁判。"""
+    from experiments.runners import common
+
+    common.write_run_dir(
+        tmp_path / "runs" / "Ours-Full" / "r1",
+        entities=[{"entity_id": "w1", "name": "祭坛画", "type": "work"},
+                  {"entity_id": "g1", "name": "Guercino", "type": "person"}],
+        relations=[{"relation_id": "rel-1", "subject_id": "w1", "object_id": "g1",
+                    "predicate": "created_by", "direction": "->", "origin": "book"}],
+        qualifiers=[],
+        evidence=[{"item_id": "rel-1", "source_file": "a.md", "source_span": "L1-2"}],
+        cost_rows=[],
+    )
+
+    class ConstMetric:
+        def __init__(self, val):
+            self.val = val
+
+        def measure(self, fact, span_text):
+            return {"score": self.val, "supported": bool(self.val)}
+
+    rta = jl.JudgeRuntime("judge_a", evidence_metric=ConstMetric(1))
+    rtb = jl.JudgeRuntime("judge_b", evidence_metric=ConstMetric(0))
+    monkeypatch.setattr(
+        jl.JudgeRuntime, "build",
+        classmethod(lambda cls, name, models_path=None, resolver=None: rta if name == "judge_a" else rtb),
+    )
+
+    out = tmp_path / "out_dual"
+    jl.main(["--mode", "e1", "--runs", str(tmp_path / "runs"), "--sources", str(tmp_path),
+             "--judges", "judge_a,judge_b", "--out", str(out)])
+    by_j = list(csv.DictReader(open(out / "evidence-support-by-judge.csv", encoding="utf-8-sig")))
+    rates = {r["judge"]: r["rate"] for r in by_j if r["system"] == "Ours-Full"}
+    assert rates == {"judge_a": "1.0", "judge_b": "0.0"}
+    disps = list(csv.DictReader(open(out / "evidence-disputes.csv", encoding="utf-8-sig")))
+    assert len(disps) == 1 and disps[0]["item_id"] == "rel-1"

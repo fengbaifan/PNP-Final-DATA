@@ -18,6 +18,7 @@ from experiments.expkit.runtime import jsonio
 
 CONDITIONS = ("ClosedBook", "BookRAG", "KB", "BookPlusKB", "GraphRAG", "LightRAG", "KB-Enriched")
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "qa_answer.md"
+CLOSED_PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "qa_answer_closed.md"
 
 
 @dataclass
@@ -95,7 +96,10 @@ def _render_context_block(items: list[dict]) -> str:
     return "【资料】\n" + "\n".join(lines)
 
 
-def render_prompt(question: str, items: list[dict]) -> str:
+def render_prompt(question: str, items: list[dict], condition: str | None = None) -> str:
+    if condition == "ClosedBook":
+        template = CLOSED_PROMPT_PATH.read_text(encoding="utf-8")
+        return template.replace("{QUESTION}", question)
     template = PROMPT_PATH.read_text(encoding="utf-8")
     return (template
             .replace("{CONTEXT_BLOCK}", _render_context_block(items))
@@ -108,11 +112,12 @@ def run(questions: list[dict], condition: str, deps: Deps, out_root,
         raise ValueError(f"条件 {condition} 非法（{'/'.join(CONDITIONS)}）")
     out_dir = Path(out_root) / condition / deps.answer_role / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
+    active_prompt_path = CLOSED_PROMPT_PATH if condition == "ClosedBook" else PROMPT_PATH
 
     answer_rows, ctx_lines, cost_rows = [], [], []
     for q in questions:
         items, meta = build_context(condition, q["question"], deps)
-        prompt = render_prompt(q["question"], items)
+        prompt = render_prompt(q["question"], items, condition=condition)
         with jsonio.Timer() as t:
             answer, usage = deps.client.chat(
                 [{"role": "user", "content": prompt}], temperature=0.0)
@@ -136,11 +141,12 @@ def run(questions: list[dict], condition: str, deps: Deps, out_root,
     (out_dir / "run.json").write_text(json.dumps({
         "condition": condition, "answer_role": deps.answer_role,
         "run_id": run_id,
+        "prompt_template": active_prompt_path.name,
         "qa_sha256": hashlib.sha256(
             json.dumps(questions, ensure_ascii=False, sort_keys=True)
             .encode("utf-8")).hexdigest(),
         "prompt_sha256": hashlib.sha256(
-            PROMPT_PATH.read_bytes()).hexdigest(),
+            active_prompt_path.read_bytes()).hexdigest(),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     return out_dir
 

@@ -242,13 +242,13 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
         run_dir, entities, relations, qualifiers, [], cost_rows,
         entity_meta=entity_meta, relation_meta=relation_meta, source_units=source_units,
     )
-    if role or role_cfg:
-        common.write_run_meta(
-            out, system="Twostage", run_id=run_id,
-            role=role, role_cfg=role_cfg,
-            prompt_paths=[pdir / "twostage_entities.md", pdir / "twostage_relations.md"],
-            extra={"chunk_chars": chunk_chars},
-        )
+    eff_cfg = role_cfg or getattr(client, "cfg", None)
+    common.write_run_meta(
+        out, system="Twostage", run_id=run_id,
+        role=role, role_cfg=eff_cfg if isinstance(eff_cfg, dict) else None,
+        prompt_paths=[pdir / "twostage_entities.md", pdir / "twostage_relations.md"],
+        extra={"chunk_chars": chunk_chars},
+    )
     return out
 
 

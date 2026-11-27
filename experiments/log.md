@@ -4,6 +4,20 @@
 
 ---
 
+## 2026-11-27：解决实验审查第二部分 9 项确定性优化与装置缺陷（M4 / M5 / M7代码层 / M10 / M13+M21 / M15 / M16代码层 / M20 / BookRAG索引去重）
+
+- **背景问题**：在对 `experiments/reviews/2026-11-26-experiment-design-review.md` 的 M1–M21 开展全栈排查后，按用户指示先行落地全部无需研究路线取舍的确定性指标修正与装置硬伤修复：
+  1. **M13 + M21（分节稿与整章稿软连字符/异文归一化 + 非空窗口外补集 + 跨界规则敏感性）**：查明整章文件含 `\u00ad` 软连字符断词与版次拼写异文（`Prà`/`Prato della Valle`）且 `s2-coverage.csv` 呈词典序排列，导致原 `window_scope.load_window_context` 锚定失败、`outside_norm_text` 实测恒为空。修改 `expkit/eval/window_scope.py`：统一清除 `\u00ad\s*`、`[Page N]` 与版次异文（317 条合成草稿引文在整章输入中 100% 可达，新增 `verify_window_quotes_reachable`），按句/段补集精确提取非空窗口外文本（第 7 章 >4 万字符），显式化 `straddle_policy ∈ {grounded, strict_in, inclusive}` 并在 `window_membership.json` 与 `rule_layer.json` 输出三种规则敏感性。
+  2. **M4 + M5（事实保留评分正交分解与确定性相关性选边）**：`scoring/fact_retention.py` 与 `configs/prompts/judge_fact_retention.md` 新增 `fact_present` 判定，将认识论指标拆分为 `marked_fact_retention_rate`（带标记事实保留率）与 `conditional_epistemic_fidelity_rate`（已触达子集上的条件未扭曲率，不再将漏抽沉默混作扭曲）；`build_statement_subgraph_context` 改为两端直连边 100% 保底不截断、单端关联边按原句实词重叠 + SHA-256 确定性排序（消除 CSV 文件顺序与规模惩罚，且不借受控词表防偏见），记录 8/12/24 上限不变率。
+  3. **M10（闭卷问答独立提示词与拒答/错答拆分）**：新增 `configs/prompts/qa_answer_closed.md` 并在 `runners/qa_answer.py` 为 `ClosedBook` 独立挂载（移除“只依资料作答、无资料答书中无据”指令，并在 `run.json` 留痕 `prompt_template` 与哈希）；`scoring/qa_rule.py` 在有据题上显式拆分 `correct`、`refusal` 与 `wrong_answer`。
+  4. **M15（开放抽取段级成对块重采样 Bootstrap）**：`expkit/analysis/stats.py` 新增 `cluster_bootstrap_counts` 与 `paired_cluster_bootstrap`（在 37 个窗口段上成对重采样保留系统侧可变假阳性波动与双侧检验 p 值），明确警示封闭集 `bootstrap_metric_ci` 不得用于开放抽取。
+  5. **M7（代码层缺陷修复）**：`expkit/synth/calibration_set.py` 默认纳入 `fact_retention`、兼容双参 `spans.make_resolver` 填充真实原文（`cli_synth.py` 默认接线仓库根 resolver），并消除 `multi_hop_correctness` 全量 `actual_output == gold_answer` 自评恒对缺陷；`scoring/judge_layer.py` 的 `--mode e1` 改为同跑全部指定裁判并输出 `evidence-support-by-judge.csv` 与 `evidence-disputes.csv`，E3 与事实保留评分均新增 `by_judge` 分裁判独立汇总与 `--resolved-disputes` 分歧人工裁决回填入口。
+  6. **M16（单盲池化跨系统漏配 bug）**：修复 `expkit/synth/blind_pool.py::apply_blind_pool` 仅向抽中样本的 `contributors` 补写 `entity_matches.csv` 的缺陷，改为自动扫描同批全部参评系统轮次，按一对一约束同步传播新增池化实体的精确名称配对并统计 `propagated_rescues_by_system`。
+  7. **`BookRAG` 整章/分节双重索引修复**：`expkit/qa/retrieval.py` 新增 `select_canonical_markdown_files`，当整章主文件 `<NN>_CHP-<N>.md` 存在时自动跳过同章 `_intro` / `_sec_*` / `_visual-transcription` 分节副本。
+  8. **M20（可复现元数据、全角色冻结清单与显式 CNY 币种）**：`runners/common.py::write_run_meta` 新增 `git_commit`、`cli`、`cost_currency: "CNY"`，五套基线运行器统一落盘 `_meta.json`（两框架附记 `framework_version`）；`cost.py` 及全部客户端/框架成本行显式写入 `"currency": "CNY"` 与 `cny` 字段（保留 `usd` 兼容）；`configs/models.json` `fill_at_freeze` 补齐全部 22 个角色。
+
+---
+
 ## 2026-11-27：落地实验设计审查三项阻断性问题修复（B1 对照策略 / B2+M1 关系口径 / B3 边界案例台账）
 
 - **背景问题**：依据协作者审查反馈 `experiments/reviews/2026-11-26-experiment-design-review.md` 的 B1–B3 及 6.D1–D3 定案，对实验设置、运行器、评分器、门禁与权威文档完成跑批前装置级修复（不触发真实系统跑批，既有 `Stage1` 开发期产物保持不动）：

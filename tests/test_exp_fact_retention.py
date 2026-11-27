@@ -326,3 +326,107 @@ def test_main_stops_when_a_round_has_no_confirmed_pair_reaching_it(tmp_path, mon
         fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
                              "--out", str(tmp_path / "out"), "--judges", "judge_a",
                              "--config", str(tmp_path / "judges.json")])
+
+
+def test_m4_conditional_epistemic_separates_silence_from_distortion(tmp_path):
+    """M4 回归：完全漏掉存疑断言计入保留率缺失，不计入条件认识论扭曲；反转否定才拉低条件保真率。"""
+    stmts = [
+        {
+            "statement_id": "st_silent",
+            "statement_kind": "relational",
+            "quote": "Perhaps Guercino visited Venice briefly.",
+            "subj": "g_unmatched",
+            "pred": "travelled_to",
+            "obj": "g_venice",
+            "polarity": "affirmed",
+            "modality": "uncertain",
+            "attribution": "",
+        },
+        {
+            "statement_id": "st_kept",
+            "statement_kind": "relational",
+            "quote": "Pascoli claimed he painted the fresco.",
+            "subj": "g_a",
+            "pred": "created_by",
+            "obj": "g_w",
+            "polarity": "affirmed",
+            "modality": "attributed_claim",
+            "attribution": "Pascoli",
+        },
+        {
+            "statement_id": "st_flipped",
+            "statement_kind": "relational",
+            "quote": "Mazarin never commissioned the statue.",
+            "subj": "g_s",
+            "pred": "commissioned_by",
+            "obj": "g_m",
+            "polarity": "negated",
+            "modality": "stated",
+            "attribution": "",
+        },
+    ]
+    subgraphs = {
+        "SysA": {
+            "g2s": {"g_a": "e_a", "g_w": "e_w", "g_s": "e_s", "g_m": "e_m"},
+            "entities": {k: {"name": k, "type": ""} for k in ("e_a", "e_w", "e_s", "e_m")},
+            "relations": [],
+        }
+    }
+    # st_silent 自动 0（未触达）；st_kept 触达且保真；st_flipped 触达（fact_present=true）但反转极性（entailment=0, ep=false）
+    judge = ScriptJudge([
+        '{"entailment": 1, "fact_present": true, "epistemic_preserved": true, "reason": "保留归因"}',
+        '{"entailment": 0, "fact_present": true, "epistemic_preserved": false, "reason": "将否定写成肯定"}',
+    ])
+    rt = judge_layer.JudgeRuntime("judge_b", fact_retention_metric=fact_retention.FactRetentionMetric(judge))
+    s = fact_retention.score_fact_retention(stmts, subgraphs, [rt], tmp_path / "out")["SysA"]
+    assert s["n_epistemic_marked"] == 3
+    assert s["n_epistemic_present"] == 2
+    assert abs(s["marked_fact_retention_rate"] - 2 / 3) < 1e-9
+    # 已触达的 2 条中 1 条保真、1 条扭曲 → 条件认识论保真率 = 0.5（沉默的 st_silent 不混入分母）
+    assert abs(s["conditional_epistemic_fidelity_rate"] - 0.5) < 1e-9
+    assert "judge_b" in s["by_judge"]
+
+
+def test_m5_direct_edge_never_truncated_and_order_invariant():
+    """M5 回归：即便目标节点有 30 条旁支边排在前面，两端直连边仍 100% 保底保留，且结果与输入边顺序无关。"""
+    stmt = {
+        "statement_id": "st1",
+        "statement_kind": "relational",
+        "quote": "Guercino painted Saint Petronilla in Rome.",
+        "subj": "g1",
+        "pred": "created_by",
+        "obj": "g2",
+    }
+    g2s = {"g1": "e1", "g2": "e2"}
+    ents = {"e1": {"name": "Saint Petronilla", "type": "work"},
+            "e2": {"name": "Guercino", "type": "person"}}
+    noise_rels = []
+    for i in range(30):
+        nid = f"n{i}"
+        ents[nid] = {"name": f"Unrelated Node {i}", "type": "person"}
+        noise_rels.append({
+            "relation_id": f"rn_{i}",
+            "subject_id": "e2",
+            "object_id": nid,
+            "predicate": "knew",
+        })
+    direct_rel = {
+        "relation_id": "r_direct",
+        "subject_id": "e1",
+        "object_id": "e2",
+        "predicate": "created_by",
+    }
+    rels_tail = noise_rels + [direct_rel]
+    rels_rev = list(reversed(rels_tail))
+
+    meta1: dict = {}
+    ctx1 = fact_retention.build_statement_subgraph_context(
+        stmt, g2s, ents, rels_tail, max_edges_per_node=5, stats_out=meta1
+    )
+    ctx2 = fact_retention.build_statement_subgraph_context(
+        stmt, g2s, ents, rels_rev, max_edges_per_node=5
+    )
+    assert "Saint Petronilla --[created_by]--> Guercino" in ctx1
+    assert meta1["direct_edges"] == 1
+    assert meta1["truncated_edges"] == 25
+    assert ctx1 == ctx2

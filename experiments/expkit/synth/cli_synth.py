@@ -175,7 +175,19 @@ def cmd_build_gold(args) -> None:
 
 
 def cmd_calibration(args) -> None:
-    out = calibration_set.build_calibration_set(args.merged, args.qa, args.out)
+    from experiments.expkit.analysis import spans
+    from experiments.expkit.freeze import inputs
+
+    src_root = Path(args.sources) if getattr(args, "sources", None) else inputs.REPO_ROOT
+    resolver = spans.make_resolver(src_root)
+    qa_ans_map: dict[str, str] = {}
+    if getattr(args, "answers", None) and Path(args.answers).is_file():
+        for r in inputs.read_csv_rows(Path(args.answers)):
+            if r.get("question_id") and r.get("answer"):
+                qa_ans_map[r["question_id"]] = r["answer"]
+    out = calibration_set.build_calibration_set(
+        args.merged, args.qa, args.out, resolver=resolver, qa_answers=qa_ans_map or None
+    )
     meta = json.loads((Path(out).parent / "calibration-meta.json")
                       .read_text(encoding="utf-8"))
     print(f"OK {out}：{meta['actual']}（requested={meta['requested']}）")
@@ -263,9 +275,11 @@ def main(argv=None) -> None:
     p.set_defaults(fn=cmd_build_gold)
 
     p = sub.add_parser("calibration", help="生成裁判校准题集（离线）")
-    p.add_argument("--merged", required=True, help="diff 结果目录（含 merged-*.csv）")
+    p.add_argument("--merged", required=True, help="diff 结果目录（含 merged-*.csv 及可选 windows-ch*）")
     p.add_argument("--qa", required=True, help="qa.jsonl 路径")
     p.add_argument("--out", required=True, help="题集输出路径（calibration-set.jsonl）")
+    p.add_argument("--sources", default=None, help="原书解析根目录（默认仓库根，用于填充证据跨度原文）")
+    p.add_argument("--answers", default=None, help="可选：真实 QA answers.csv 路径（填充多跳题待评答案）")
     p.set_defaults(fn=cmd_calibration)
 
     args = ap.parse_args(argv)

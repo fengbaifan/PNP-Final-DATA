@@ -13,11 +13,38 @@ CLI：python -m experiments.expkit.qa.retrieval --mode book|kb --inputs <dir> --
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
 
 from experiments.expkit.freeze import inputs
+
+_SPLIT_CHAPTER_RE = re.compile(r"^(\d+_CHP-\d+)_(.+)\.md$", flags=re.IGNORECASE)
+
+
+def select_canonical_markdown_files(src_dir: Path | str) -> list[Path]:
+    """选取无重复的原书 Markdown 文件列表（消除整章主文件与 `_intro`/`_sec_*` 分节文件双重索引）。
+
+    - 若同目录下已存在整章主文件 `<NN>_CHP-<N>.md`，自动跳过该章全部 `<NN>_CHP-<N>_*.md` 分节/转写副本；
+    - 若某章仅有分节文件而无整章主文件，则保留分节文件，但当对应基础分节存在时跳过 `*_visual-transcription.md`。
+    """
+    src = Path(src_dir)
+    all_mds = sorted(p for p in src.glob("*.md") if p.is_file())
+    names = {p.name.lower() for p in all_mds}
+    kept: list[Path] = []
+    for p in all_mds:
+        m = _SPLIT_CHAPTER_RE.match(p.name)
+        if m:
+            full_name = f"{m.group(1)}.md".lower()
+            if full_name in names:
+                continue
+        if p.name.lower().endswith("_visual-transcription.md"):
+            base_name = p.name[: -len("_visual-transcription.md")] + ".md"
+            if base_name.lower() in names:
+                continue
+        kept.append(p)
+    return kept
 def chunk_records(source_file: str, text: str, window: int = 1200,
                   overlap: int = 150) -> list[dict]:
     lines = text.splitlines()
@@ -195,7 +222,7 @@ def main(argv: list[str] | None = None) -> None:
     client = embed_mod.EmbedClient(models["roles"]["embed_unified"])
     src = Path(args.inputs)
     if args.mode == "book":
-        files = sorted(p for p in src.glob("*.md"))
+        files = select_canonical_markdown_files(src)
         pairs = []
         for p in files:
             try:
