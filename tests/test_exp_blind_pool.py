@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import json
 
+import pytest
+
 from experiments.expkit.synth import blind_pool
 from experiments.runners import common
 
@@ -211,3 +213,30 @@ def test_blind_pool_without_a_window_leaves_out_external_objects(tmp_path):
     with open(tmp_path / "pool" / "blind_pool_sheet.csv", encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh))
     assert rows[0]["predicate"] == "born_in"
+
+
+def test_build_stops_when_no_confirmed_pair_reaches_a_system_s_round(tmp_path):
+    """对齐命令带 --systems 只重写了 Oneshot 的匹配表，Twostage 的配对一条都到不了：此时停下并点名轮次，
+    而不是把它已经覆盖的金标关系当成漏抽塞进盲审池。"""
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "entities.csv").write_text("gold_id,name,type\ng1,Guercino,person\ng2,Rome,place\n", encoding="utf-8-sig")
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\ngr1,g1,g2,active_at,->\n", encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "system,run_id,gold_id,sys_id,match_type,tier,confirmed,reason\n"
+        "Oneshot,r1,g1,e1,exact,tier1_exact,true,init\n"
+        "Oneshot,r1,g2,e2,exact,tier1_exact,true,init\n",
+        encoding="utf-8-sig")
+    runs = {}
+    for system in ("Oneshot", "Twostage"):
+        runs[system] = tmp_path / "runs" / system / "r1"
+        common.write_run_dir(
+            runs[system],
+            entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                      {"entity_id": "e2", "name": "Rome", "type": "place"}],
+            relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+                        "predicate": "active_at", "direction": "->", "origin": "book"}],
+            qualifiers=[], evidence=[], cost_rows=[])
+
+    with pytest.raises(ValueError, match="Twostage/r1"):
+        blind_pool.build_blind_pool(runs, gold, None, tmp_path / "pool")

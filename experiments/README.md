@@ -110,7 +110,7 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 - **公平可复现评测流水线**：
   1. **运行产物（`expkit/run_bundle.py`）**：打开一个 run 目录的唯一入口——十个契约文件的名字与列清单，以及“什么算外部”“快照是否背书”“书内对象有没有段级溯源”三条事实只在这里定义一次；验收（`gate/runpack.py`）与评分各入口（`window_scope`、`rule_layer`、`fact_retention`、`judge_layer`、`cli_match`、`blind_pool`、E4 评分）都从它取，收口检查对 `Ours-*` 目录自动按严格口径校验；
   2. **窗口子图确定性裁剪（`expkit/eval/window_scope.py`）**：保留两整章冻结运行不变，按块/段溯源旁路表（`entity_meta.csv / relation_meta.csv / source_units.jsonl`）切出 37 段窗口子图再计精确率与 F1；
-  3. **可扩展三级漏斗对齐（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧；
+  3. **可扩展三级漏斗对齐（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧。对齐产物 `entity_matches.csv` 由 `expkit/match/match_table.py` 统一读取——规则层、Track B 与单盲池化取某一轮的已确认配对都经它，某一轮有系统实体却没有一条已确认配对落进评测范围（启用窗口时即窗口子图，否则是全章的书内实体）即拒评并点名轮次，不静默算成 0；
   4. **双轨评分**：**Track A（结构化图质量，`scoring/rule_layer.py`）** 同报严格/免类型实体 F1、对称谓词与框架无向边友好的严格/宽松关系 F1 及范围/认识论限定分维准确率；**Track B（架构中立事实保留率，`scoring/fact_retention.py`）** 基于系统窗口 1-hop 子图评估原子事实保留率与否定/情态/归因认识论保真度。
 
 ## 用法

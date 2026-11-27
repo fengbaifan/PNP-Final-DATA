@@ -289,3 +289,40 @@ def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path
     with pytest.raises(ValueError, match="r1/time"):
         fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
                              "--out", str(tmp_path / "out")])
+
+
+def test_main_stops_when_a_round_has_no_confirmed_pair_reaching_it(tmp_path, monkeypatch):
+    """两轮里 r2 的候选都没确认：整个命令停下并点名 r2，不把它算成“保留率 0”，也不构造裁判。"""
+    from experiments.runners import common
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "statements.csv").write_text(
+        "statement_id,statement_kind,subj_gold_id,obj_gold_id,polarity,modality,attribution,evidence_quote\n"
+        "st1,relational,g1,g2,affirmed,stated,,Guercino was active at Rome.\n",
+        encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "system,run_id,gold_id,sys_id,match_type,tier,confirmed,reason\n"
+        "Twostage,r1,g1,e1,exact,tier1_exact,true,init\n"
+        "Twostage,r1,g2,e2,exact,tier1_exact,true,init\n"
+        "Twostage,r2,g1,e1,exact,tier1_exact,,pending\n"
+        "Twostage,r2,g2,e2,exact,tier1_exact,,pending\n",
+        encoding="utf-8-sig")
+    for rid in ("r1", "r2"):
+        common.write_run_dir(
+            tmp_path / "runs" / "Twostage" / rid,
+            entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                      {"entity_id": "e2", "name": "Rome", "type": "place"}],
+            relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+                        "predicate": "active_at", "direction": "->", "origin": "book"}],
+            qualifiers=[], evidence=[], cost_rows=[])
+    (tmp_path / "judges.json").write_text('{"dispute_score_gap": 0.5}', encoding="utf-8")
+
+    def _no_real_judge(cls, name, models_path=None, resolver=None):
+        raise AssertionError("走到了真实裁判的构造：没有已确认配对的轮次应当在构造裁判之前就被拦下")
+
+    monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(_no_real_judge))
+    with pytest.raises(ValueError, match="Twostage/r2"):
+        fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
+                             "--out", str(tmp_path / "out"), "--judges", "judge_a",
+                             "--config", str(tmp_path / "judges.json")])

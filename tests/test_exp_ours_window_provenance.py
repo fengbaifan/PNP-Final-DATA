@@ -293,7 +293,7 @@ def test_window_projection_reports_book_relations_dropped_by_provenance(tmp_path
 
     gold = {"entities": {"g1": {"gold_id": "g1", "type": "person"}, "g2": {"gold_id": "g2", "type": "person"},
                          "g3": {"gold_id": "g3", "type": "person"}},
-            "relations": [], "matched_runs": None, "span_resolver": None,
+            "relations": [], "span_resolver": None,
             "matches": [{"system": "Ours-Full", "run_id": "r1", "gold_id": f"g{i}", "sys_id": f"e{i}", "confirmed": "true"}
                         for i in (1, 2, 3)]}
     scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)

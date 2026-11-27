@@ -16,7 +16,8 @@ freeze/    inputs、cli_freeze——冻结输入读取、哈希与 manifest 校�
 audit/     sampling、sheets——E2 分层抽样与审计抽样表（data/audit/*.csv）
 synth/     text_windows、grounding、preannotate、diff、deriver、calibration_set、blind_pool、cli_synth——草稿审定链
 eval/      window_scope——37 段金标窗口子图确定性裁剪
-match/     matching、cli_match、goldadapt、predicates——三级漏斗端点匹配及 CLI、答案键适配、规范谓词表
+match/     matching、cli_match、match_table、goldadapt、predicates——三级漏斗端点匹配及 CLI、匹配表读方
+          （取某一轮的已确认配对，取不到即拒评）、答案键适配、规范谓词表
 qa/        qa、qa_gen、retrieval——QA 题集生成与书/KB 检索索引
 analysis/  metrics、stats、spans、reportgen——E1 指标、统计检验、跨度解析、草表
 stability/ perturb、perturb_match——E4 扰动文本（p1/p2）与扰动前后实体配对表

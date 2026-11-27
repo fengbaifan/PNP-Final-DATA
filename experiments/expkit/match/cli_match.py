@@ -3,7 +3,8 @@
 对每个参评系统与运行轮次独立执行三级漏斗对齐（`matching.match_entities_funnel`）与一对一竞争裁决
 （`matching.adjudicate_match_pairs`），按 `(system, run_id)` 显式隔离落盘，防止同名/同 slug 实体
 跨轮次或跨系统串配：
-- `<gold>/entity_matches.csv`：主匹配表（含 `system, run_id, gold_id, sys_id, match_type, tier, confirmed, reason`）
+- `<gold>/entity_matches.csv`：主匹配表（含 `system, run_id, gold_id, sys_id, match_type, tier, confirmed, reason`）；
+  规则层、Track B、单盲池化经 `match_table.confirmed_pairs_for_run` 读它，某一轮没有已确认配对落进评测范围即拒评
 - `<gold>/entity_matches_ambiguity.csv`：待人工复核歧义队列（`multi_match` 落败对 + `low_confidence` 低置信对）
 - `<gold>/entity_matches_meta.json`：各轮次覆盖率、各漏斗层级计数、模式与调用成本台账
 

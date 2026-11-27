@@ -18,6 +18,7 @@ from pathlib import Path
 
 from experiments.expkit.eval import window_scope
 from experiments.expkit.freeze import inputs
+from experiments.expkit.match import match_table
 
 SHEET_HEADER = [
     "pool_id",
@@ -54,28 +55,22 @@ def build_blind_pool(
     gold_rels = inputs.read_csv_rows(gold_dir / "relations.csv") if (gold_dir / "relations.csv").exists() else []
     gold_matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv") if (gold_dir / "entity_matches.csv").exists() else []
 
-    has_scoped_matches = any(
-        str(m.get("system") or "").strip() or str(m.get("run_id") or "").strip()
-        for m in gold_matches
-    )
-
     rng = random.Random(seed)
     pooled_by_sig: dict[tuple[str, str, str], dict] = {}
 
     for sys_name, rdir in sorted(runs_dirs.items()):
         rpath = Path(rdir)
         run_id = rpath.name
+
+        if windows_dir is not None:
+            proj = window_scope.project_run_to_window(rpath, windows_dir, write_membership=False)
+        else:
+            proj = window_scope.filter_book_run(rpath)   # 全章口径：同样只留书内对象，外部扩展不进盲审池
+        ents = proj["entities"]
+
+        # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次
         g2s_confirmed: dict[str, set[str]] = {}
-        for m in gold_matches:
-            if str(m.get("confirmed") or "").strip().lower() != "true":
-                continue
-            if has_scoped_matches:
-                m_sys = str(m.get("system") or "").strip()
-                m_rid = str(m.get("run_id") or "").strip()
-                if m_sys and m_sys != sys_name:
-                    continue
-                if m_rid and m_rid != run_id:
-                    continue
+        for m in match_table.confirmed_pairs_for_run(gold_matches, sys_name, run_id, ents):
             g2s_confirmed.setdefault(m["gold_id"], set()).add(m["sys_id"])
 
         covered_sys_pairs: set[tuple[str, str]] = set()
@@ -85,11 +80,6 @@ def build_blind_pool(
                     covered_sys_pairs.add((s_sid, o_sid))
                     covered_sys_pairs.add((o_sid, s_sid))
 
-        if windows_dir is not None:
-            proj = window_scope.project_run_to_window(rpath, windows_dir, write_membership=False)
-        else:
-            proj = window_scope.filter_book_run(rpath)   # 全章口径：同样只留书内对象，外部扩展不进盲审池
-        ents = proj["entities"]
         rels = proj["relations"]
         rmeta = proj["relation_meta"]
 

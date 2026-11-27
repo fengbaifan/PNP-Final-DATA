@@ -173,10 +173,14 @@ def _unit_gold(*gold_ids):
 def test_grounded_refine(tmp_path):
     # ghost 实体名不见于章文本：refined 口径计幻觉端点；raw 口径仍 0
     from experiments.scoring import rule_layer
-    run = _mk_unit_run(tmp_path, entities=[("units/ghost", "不存在的名字", "person")],
+    # 另放一个有已确认配对的真实实体：一轮有系统实体却没有配对落进来，score_run 会拒评
+    run = _mk_unit_run(tmp_path, entities=[("units/ghost", "不存在的名字", "person"),
+                                           ("units/real", "某真实人物", "person")],
                        relations=[("r1", "units/ghost", "units/real", "cites")])
     texts = ["某真实人物在罗马活动。"]
-    res = rule_layer.score_run(run, _unit_gold("units/real"), grounded_texts=texts)
+    gold = _unit_gold("units/real")
+    gold["matches"] = [{"gold_id": "units/real", "sys_id": "units/real", "confirmed": "true"}]
+    res = rule_layer.score_run(run, gold, grounded_texts=texts)
     assert res["hallucinated_endpoints"]["rate"] == 0.0
     assert res["hallucinated_endpoints_refined"]["rate"] == 1.0
 
@@ -283,3 +287,27 @@ def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
     r_bad, _ = _run_cli(tmp_path, gold)
     assert r_bad.returncode != 0
     assert "Oneshot/r3" in r_bad.stderr
+
+
+def test_rule_layer_refuses_a_round_whose_candidates_are_all_unconfirmed(tmp_path):
+    # Oneshot r2 在匹配表里有候选，但没有一条确认：不能把它算成 tp=0 照常出分
+    _write_run(tmp_path / "runs" / "Oneshot" / "r1", cost_system="Oneshot")
+    _write_run(tmp_path / "runs" / "Oneshot" / "r2", cost_system="Oneshot")
+    gold = tmp_path / "gold" / "scoped"
+    _write(gold / "entities.csv", ["gold_id", "type"],
+           [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
+    _write(gold / "relations.csv", ["id", "subj", "obj", "pred", "dir"],
+           [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->"}])
+    _write(
+        gold / "entity_matches.csv",
+        ["system", "run_id", "gold_id", "sys_id", "match_type", "confirmed"],
+        [
+            {"system": "Oneshot", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "Oneshot", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+            {"system": "Oneshot", "run_id": "r2", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": ""},
+            {"system": "Oneshot", "run_id": "r2", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": ""},
+        ],
+    )
+    r, _ = _run_cli(tmp_path, gold)
+    assert r.returncode != 0
+    assert "Oneshot/r2" in r.stderr

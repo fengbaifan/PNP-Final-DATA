@@ -315,6 +315,7 @@ def main(argv: list[str] | None = None) -> None:
     from experiments.expkit import run_bundle
     from experiments.expkit.eval import window_scope
     from experiments.expkit.freeze import inputs
+    from experiments.expkit.match import match_table
     from experiments.scoring import judge_layer
 
     ap = argparse.ArgumentParser(description="E1 Track B 原子事实保留率与认识论保真度 CLI")
@@ -331,7 +332,6 @@ def main(argv: list[str] | None = None) -> None:
     gold_dir = Path(args.gold)
     stmts = [_normalize_gold_statement(r) for r in inputs.read_csv_rows(gold_dir / "statements.csv")]
     matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv")
-    has_scoped = any(str(m.get("system") or "").strip() for m in matches)
 
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
     runs_root = Path(args.runs)
@@ -349,17 +349,9 @@ def main(argv: list[str] | None = None) -> None:
                 window_scope.project_run_to_window(rdir, args.windows, write_membership=False)
                 if args.windows else window_scope.filter_book_run(rdir)
             )
-            g2s = {}
-            for m in matches:
-                if str(m.get("confirmed") or "").strip().lower() != "true":
-                    continue
-                if has_scoped and (
-                    str(m.get("system") or "").strip() != sdir.name
-                    or str(m.get("run_id") or "").strip() != rdir.name
-                ):
-                    continue
-                if m.get("sys_id") in proj["entities"]:
-                    g2s[m["gold_id"]] = m["sys_id"]
+            # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次
+            pairs = match_table.confirmed_pairs_for_run(matches, sdir.name, rdir.name, proj["entities"])
+            g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
             subgraphs[f"{sdir.name}/{rdir.name}"] = {
                 "g2s": g2s,
                 "entities": proj["entities"],
