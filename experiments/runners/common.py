@@ -44,8 +44,8 @@ def entity_types_guidance() -> str:
 
 
 def check_models(models_cfg: dict, roles: tuple[str, ...],
-                 system: str) -> dict[str, dict]:
-    """框架索引前的模型配置守卫（GraphRAG/LightRAG 共用），返回 {role: 角色配置}。
+                 system: str, *, require_pinned_snapshot: bool = False) -> dict[str, dict]:
+    """框架索引与正式矩阵运行前的模型配置守卫，返回 {role: 角色配置}。
 
     进入检查前先 load_local_env 物化 experiments/configs/.env（其次仓库根
     .env）到进程环境（setdefault，已设真实变量优先）：GraphRAG 的 graphrag 子进程
@@ -53,8 +53,9 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
 
     - 任一角色的 model 仍为 FILL_FREEZE 占位 → ValueError（占位模型不得
       进真实索引，模型冻结后方可）；
-    - 任一角色的密钥环境变量缺失 → ValueError（带 system 前缀与变量名，
-      预检而非索引中途才炸）。
+    - require_pinned_snapshot=True（Stage2 正式双模型跑批门禁，6.D1 约束 2）：
+      snapshot_id 缺失或仍标 UNPINNED_ALIAS → ValueError（防浮动别名进入正式论文表）；
+    - OpenAI 兼容 HTTP 角色（含 api_key_env）的密钥环境变量缺失 → ValueError。
     """
     envload.load_local_env()
     checked: dict[str, dict] = {}
@@ -63,11 +64,54 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
         if "FILL_FREEZE" in str(cfg.get("model", "")):
             raise ValueError(f"models.json 角色 {role} 的 model 仍为 FILL_FREEZE 占位"
                              "——models.json 冻结真实模型后方可真实索引")
-        if not os.environ.get(cfg["api_key_env"]):
-            raise ValueError(f"{system} 框架索引缺环境变量 {cfg['api_key_env']}"
+        if require_pinned_snapshot:
+            snap = str(cfg.get("snapshot_id") or "").strip()
+            if not snap or snap.startswith("UNPINNED_ALIAS"):
+                raise ValueError(
+                    f"models.json 角色 {role} 的 snapshot_id 未钉死具体版本快照（当前={snap!r}）"
+                    "——6.D1 要求正式双模型矩阵两模型均须固定带版本的快照标识后方可开跑"
+                )
+        if cfg.get("api_key_env") and not os.environ.get(cfg["api_key_env"]):
+            raise ValueError(f"{system} 运行缺环境变量 {cfg['api_key_env']}"
                              f"（角色 {role}）")
         checked[role] = cfg
     return checked
+
+
+def write_run_meta(run_dir: Path, *, system: str, run_id: str,
+                   role: str | None = None, role_cfg: dict | None = None,
+                   prompt_paths: list[Path] | None = None,
+                   extra: dict | None = None) -> Path:
+    """落盘 run_dir/_meta.json 运行复现元数据（6.D1 / M20）：角色、服务方、模型标识、
+    版本快照标识与提示词 SHA-256 指纹。契约外旁路文件，不影响 run_bundle 既有校验。"""
+    import hashlib
+    from datetime import datetime, timezone
+
+    role_cfg = role_cfg or {}
+    prompts_sha: dict[str, str] = {}
+    for p in prompt_paths or ():
+        pp = Path(p)
+        if pp.is_file():
+            prompts_sha[pp.name] = hashlib.sha256(pp.read_bytes()).hexdigest()
+    meta: dict = {
+        "system": system,
+        "run_id": run_id,
+        "role": role or "",
+        "provider": role_cfg.get("provider", ""),
+        "model": role_cfg.get("model", ""),
+        "model_track": role_cfg.get("model_track", ""),
+        "snapshot_id": role_cfg.get("snapshot_id", ""),
+        "thinking": role_cfg.get("thinking"),
+        "temperature": 0.0,
+        "prompt_sha256": prompts_sha,
+        "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    if extra:
+        meta.update(extra)
+    out = Path(run_dir) / "_meta.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return out
 
 
 def load_chapter_text(chapter: int) -> str:

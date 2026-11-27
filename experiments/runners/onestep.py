@@ -18,7 +18,8 @@ _MODELS_CFG = _CONFIGS / "models.json"
 
 
 def run(chapter_text: str, client, out_root: Path, run_id: str,
-        prompt_path: Path = PROMPT) -> Path:
+        prompt_path: Path = PROMPT, *, role: str | None = None,
+        role_cfg: dict | None = None) -> Path:
     """单提示全章抽取，写 experiments/data/runs/Onestep/<run_id> 布局；返回 run 目录。
 
     entities/relations 均空时按同一提示重试一次，仍空抛 ValueError；
@@ -90,23 +91,46 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
             qualifiers.append({"relation_id": rid, "qual_key": k,
                                "qual_value": str(v)})
 
-    return common.write_run_dir(out_root / "Onestep" / run_id, entities, relations,
-                                qualifiers, [], cost_rows)
+    run_dir = common.write_run_dir(out_root / "Onestep" / run_id, entities, relations,
+                                   qualifiers, [], cost_rows)
+    if role or role_cfg:
+        common.write_run_meta(
+            run_dir, system="Onestep", run_id=run_id,
+            role=role, role_cfg=role_cfg, prompt_paths=[Path(prompt_path)],
+        )
+    return run_dir
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Onestep 朴素单发基线：单提示全章抽取")
-    ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
+    ap.add_argument("--chapter", type=int, help="章号（如 7；正式两章合一请用 --chapters 7,15）")
+    ap.add_argument("--chapters", default=None, help="逗号分隔多章合一运行（如 7,15）")
     ap.add_argument("--run-id", default="r1")
+    ap.add_argument("--role", default="onestep_main",
+                    help="models.json 角色名（默认 onestep_main；GLM 轨传 onestep_glm）")
+    ap.add_argument("--require-pinned-snapshot", action="store_true",
+                    help="Stage2 正式双模型跑批门禁：要求角色 snapshot_id 已钉死具体版本")
     ap.add_argument("--out-root", default="experiments/data/runs",
-                    help="runs 根目录（cwd 相对路径）")
-    args = ap.parse_args()
+                    help="runs 根目录（双模型分层时传 experiments/data/runs/<deepseek|glm>）")
+    args = ap.parse_args(argv)
+    if args.chapter is None and not args.chapters:
+        ap.error("须指定 --chapter 或 --chapters（如 --chapters 7,15）")
     common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
-    client = llm.client_for_role(models, "onestep_main")
-    run_dir = run(chapter_text=common.load_chapter_text(args.chapter), client=client,
-                  out_root=Path(args.out_root), run_id=args.run_id)
-    print(f"Onestep done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
+    role_cfg = common.check_models(
+        models, (args.role,), "Onestep",
+        require_pinned_snapshot=args.require_pinned_snapshot,
+    )[args.role]
+    client = llm.client_for_role(models, args.role)
+    if args.chapters:
+        ch_nums = [int(x.strip()) for x in args.chapters.split(",") if x.strip()]
+        chapter_text = "\n\n".join(common.load_chapter_text(c) for c in ch_nums)
+    else:
+        chapter_text = common.load_chapter_text(args.chapter)
+    run_dir = run(chapter_text=chapter_text, client=client,
+                  out_root=Path(args.out_root), run_id=args.run_id,
+                  role=args.role, role_cfg=role_cfg)
+    print(f"Onestep done: role={args.role} run={args.run_id} -> {run_dir}")
 
 
 if __name__ == "__main__":

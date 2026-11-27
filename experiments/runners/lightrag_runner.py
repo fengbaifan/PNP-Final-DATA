@@ -167,7 +167,7 @@ def _send_dimensions(embed_cfg: dict) -> bool:
 
 
 def _build_index(chapter_text: str, workdir: Path,
-                 models_cfg: dict) -> tuple[list[dict], list[dict]]:
+                 models_cfg: dict, chat_role: str = _CHAT_ROLE) -> tuple[list[dict], list[dict]]:
     """库调用索引一章文本，返回框架形产物 (entities, edges)。
 
     仅限 CLI/脚本等无事件循环的同步上下文调用：内部 asyncio.run 要求
@@ -223,8 +223,8 @@ def _build_index(chapter_text: str, workdir: Path,
        ainsert 中途失败或导出截断 raise 时，已花费的 token 照样落盘
        供事后核对，不随异常丢失。
     """
-    checked = common.check_models(models_cfg, (_CHAT_ROLE, _EMBED_ROLE), "LightRAG")
-    chat, embed = checked[_CHAT_ROLE], checked[_EMBED_ROLE]
+    checked = common.check_models(models_cfg, (chat_role, _EMBED_ROLE), "LightRAG")
+    chat, embed = checked[chat_role], checked[_EMBED_ROLE]
 
     # 库调用非 CLI：workdir 全量重建（graphml/vdb/llm 缓存混在同一目录，
     # 无法像 GraphRAG 那样只清 metrics+output 而保留 cache/；护栏见 _reset_workdir）。
@@ -353,7 +353,7 @@ def _build_index(chapter_text: str, workdir: Path,
 
 
 def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
-                  seconds: float) -> list[dict]:
+                  seconds: float, chat_role: str = _CHAT_ROLE) -> list[dict]:
     """读框架自报用量（workdir/usage.json）聚合为 cost 行。
 
     usage.json 由 _build_index 从两个 _TokenTracker 落盘（数据来自 API
@@ -362,7 +362,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     价格，embed 无 completion_tokens）。拿不到 usage.json 或全零时如实记 0
     并加 note（不虚报）。seconds 为索引墙钟时间，只记在首行。
     """
-    chat = models_cfg["roles"][_CHAT_ROLE]
+    chat = models_cfg["roles"][chat_role]
     embed = models_cfg["roles"][_EMBED_ROLE]
     usage: dict = {}
     usage_file = Path(workdir) / "usage.json"
@@ -503,40 +503,63 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
 
 
 def run(chapter_text: str, out_root: Path, run_id: str,
-        workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
+        workdir: Path | str | None = None, models_cfg: dict | None = None,
+        *, role: str = _CHAT_ROLE, require_pinned_snapshot: bool = False) -> Path:
     """框架索引 → adapt → 写 experiments/data/runs/LightRAG/<run_id>；返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
+    if require_pinned_snapshot:
+        common.check_models(models_cfg, (role,), "LightRAG", require_pinned_snapshot=True)
     if workdir is None:
         workdir = _DEFAULT_WORK_ROOT / run_id
     workdir = Path(workdir).resolve()
     with jsonio.Timer() as t:
-        entities, edges = _build_index(chapter_text, workdir, models_cfg)
+        try:
+            entities, edges = _build_index(chapter_text, workdir, models_cfg, chat_role=role)
+        except TypeError:
+            entities, edges = _build_index(chapter_text, workdir, models_cfg)
     ents, rels = adapt(entities, edges)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
-                              seconds=t.seconds)
+                              seconds=t.seconds, chat_role=role)
     out_run_dir = common.write_run_dir(Path(out_root) / "LightRAG" / run_id, ents, rels,
                                        [], [], cost_rows)
     reproject_workdir(workdir, out_run_dir)
+    if role in models_cfg.get("roles", {}):
+        common.write_run_meta(
+            out_run_dir, system="LightRAG", run_id=run_id,
+            role=role, role_cfg=models_cfg["roles"][role],
+        )
     return out_run_dir
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="LightRAG 框架基线：库调用索引+适配")
-    ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
+    ap.add_argument("--chapter", type=int, help="章号（如 7；正式两章合一请用 --chapters 7,15）")
+    ap.add_argument("--chapters", default=None, help="逗号分隔多章合一运行（如 7,15）")
     ap.add_argument("--run-id", default="r1")
+    ap.add_argument("--role", default=_CHAT_ROLE,
+                    help=f"models.json 角色名（默认 {_CHAT_ROLE}；GLM 轨传 lightrag_glm）")
+    ap.add_argument("--require-pinned-snapshot", action="store_true",
+                    help="Stage2 正式双模型跑批门禁：要求角色 snapshot_id 已钉死具体版本")
     ap.add_argument("--out-root", default="experiments/data/runs",
-                    help="runs 根目录（cwd 相对路径）")
+                    help="runs 根目录（双模型分层时传 experiments/data/runs/<deepseek|glm>）")
     ap.add_argument("--workdir", default=None,
                     help="索引工作目录（默认 experiments/.work/lightrag/<run_id>，"
                          "gitignored：框架产物大，不入库）")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.chapter is None and not args.chapters:
+        ap.error("须指定 --chapter 或 --chapters（如 --chapters 7,15）")
     common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
-    chapter_text = common.load_chapter_text(args.chapter)
+    if args.chapters:
+        ch_nums = [int(x.strip()) for x in args.chapters.split(",") if x.strip()]
+        chapter_text = "\n\n".join(common.load_chapter_text(c) for c in ch_nums)
+    else:
+        chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, out_root=Path(args.out_root),
-                  run_id=args.run_id, workdir=args.workdir, models_cfg=models)
-    print(f"LightRAG done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
+                  run_id=args.run_id, workdir=args.workdir, models_cfg=models,
+                  role=args.role, require_pinned_snapshot=args.require_pinned_snapshot)
+    print(f"LightRAG done: role={args.role} run={args.run_id} -> {run_dir}")
 
 
 if __name__ == "__main__":

@@ -93,7 +93,8 @@ def _chat_parse(client, messages: list[dict], run_dir: Path, run_id: str,
 
 def run(chapter_text: str, client, out_root: Path, run_id: str,
         chunk_chars: int = 10000, predicates: list[str] | None = None,
-        prompts_dir: Path | None = None) -> Path:
+        prompts_dir: Path | None = None, *, role: str | None = None,
+        role_cfg: dict | None = None) -> Path:
     """两阶段分块抽取，写 experiments/data/runs/Twostage/<run_id> 布局；返回 run 目录。"""
     if predicates is None:
         predicates_block = prompt_glossary_lines(_PREDICATES_JSON, lang="zh")
@@ -237,29 +238,52 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
         }
         for r in relations
     ]
-    return common.write_run_dir(
+    out = common.write_run_dir(
         run_dir, entities, relations, qualifiers, [], cost_rows,
         entity_meta=entity_meta, relation_meta=relation_meta, source_units=source_units,
     )
+    if role or role_cfg:
+        common.write_run_meta(
+            out, system="Twostage", run_id=run_id,
+            role=role, role_cfg=role_cfg,
+            prompt_paths=[pdir / "twostage_entities.md", pdir / "twostage_relations.md"],
+            extra={"chunk_chars": chunk_chars},
+        )
+    return out
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Twostage 两阶段基线：分块实体→关系抽取")
-    ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
+    ap.add_argument("--chapter", type=int, help="章号（如 7；正式两章合一请用 --chapters 7,15）")
+    ap.add_argument("--chapters", default=None, help="逗号分隔多章合一运行（如 7,15）")
     ap.add_argument("--run-id", default="r1")
+    ap.add_argument("--role", default="twostage_main",
+                    help="models.json 角色名（默认 twostage_main；GLM 轨传 twostage_glm）")
+    ap.add_argument("--require-pinned-snapshot", action="store_true",
+                    help="Stage2 正式双模型跑批门禁：要求角色 snapshot_id 已钉死具体版本")
     ap.add_argument("--out-root", default="experiments/data/runs",
-                    help="runs 根目录（cwd 相对路径）")
+                    help="runs 根目录（双模型分层时传 experiments/data/runs/<deepseek|glm>）")
     ap.add_argument("--chunk-chars", type=int, default=10000,
                     help="分块字符窗大小（默认 10000，纯字符窗无语义感知）")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.chapter is None and not args.chapters:
+        ap.error("须指定 --chapter 或 --chapters（如 --chapters 7,15）")
     common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
-    client = llm.client_for_role(models, "twostage_main")
-    chapter_text = common.load_chapter_text(args.chapter)
+    role_cfg = common.check_models(
+        models, (args.role,), "Twostage",
+        require_pinned_snapshot=args.require_pinned_snapshot,
+    )[args.role]
+    client = llm.client_for_role(models, args.role)
+    if args.chapters:
+        ch_nums = [int(x.strip()) for x in args.chapters.split(",") if x.strip()]
+        chapter_text = "\n\n".join(common.load_chapter_text(c) for c in ch_nums)
+    else:
+        chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, client=client,
                   out_root=Path(args.out_root), run_id=args.run_id,
-                  chunk_chars=args.chunk_chars)
-    print(f"Twostage done: chapter {args.chapter} run {args.run_id} -> {run_dir} "
+                  chunk_chars=args.chunk_chars, role=args.role, role_cfg=role_cfg)
+    print(f"Twostage done: role={args.role} run={args.run_id} -> {run_dir} "
           f"({len(chunk_text(chapter_text, args.chunk_chars))} chunks)")
 
 

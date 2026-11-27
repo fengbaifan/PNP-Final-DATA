@@ -166,7 +166,7 @@ def score_audit(audit_dir: Path | str, layers_cfg_path: Path | str = DEFAULT_LAY
 
     out: dict = {"seed": meta.get("seed"), "layers": {}, "origin_split": {}}
 
-    # 1) entities
+    # 1) entities（含 6.D3 建成库边界错误 merge / split 描述性占比，报 Wilson CI 与分层加权率，不作跨系统比较）
     e_rows, e_sc, e_pop = _load_layer("entities")
     out["layers"]["entities"] = {
         "type_ok": _metric_stat(e_rows, _ok_wrong("type_ok"), strata_cols=e_sc, strata_pop=e_pop),
@@ -174,6 +174,18 @@ def score_audit(audit_dir: Path | str, layers_cfg_path: Path | str = DEFAULT_LAY
             e_rows,
             lambda r: 1.0 if _norm(r.get("boundary_verdict")) == "ok"
             else (0.0 if _norm(r.get("boundary_verdict")) in ("merge", "split") else None),
+            strata_cols=e_sc, strata_pop=e_pop,
+        ),
+        "boundary_merge_error": _metric_stat(
+            e_rows,
+            lambda r: 1.0 if _norm(r.get("boundary_verdict")) == "merge"
+            else (0.0 if _norm(r.get("boundary_verdict")) in ("ok", "split") else None),
+            strata_cols=e_sc, strata_pop=e_pop,
+        ),
+        "boundary_split_error": _metric_stat(
+            e_rows,
+            lambda r: 1.0 if _norm(r.get("boundary_verdict")) == "split"
+            else (0.0 if _norm(r.get("boundary_verdict")) in ("ok", "merge") else None),
             strata_cols=e_sc, strata_pop=e_pop,
         ),
         "entity_strict_ok": _metric_stat(

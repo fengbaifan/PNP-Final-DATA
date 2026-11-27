@@ -106,3 +106,66 @@ def test_qualification_accuracy_scope_and_epistemic_dims():
     acc = metrics.qualification_accuracy(matched)
     assert acc["scope_dim"] == 1.0
     assert acc["epistemic_dim"] == 0.5
+
+
+def test_d2_endpoint_pair_schema_gating_and_m1_decoupling():
+    """6.D2 + M1 核心检验：
+    1) 无向端点对去重（同对实体两条不同谓词只计 1 个端点对，兼容主动语态与无向边）；
+    2) schema_constrained=False（Onestep/GraphRAG/LightRAG）时 strict/lenient 置 None、标 n/a，绝不给 0.0；
+    3) M1：aligned_triplet 分母剔除未对齐金标关系，error_attribution 恒等闭合；
+    4) structural_validity 准确统计词表覆盖率、复用率与字面 unmapped 占比。
+    """
+    g2s = {"g-work": "s-work", "g-artist": "s-artist"}   # g-patron 未匹配
+    gold = [
+        {"id": "gr1", "subj": "g-work", "obj": "g-artist", "pred": "created_by", "dir": "->"},
+        {"id": "gr2", "subj": "g-work", "obj": "g-artist", "pred": "designed_by", "dir": "->"},  # 同一端点对第二条谓词
+        {"id": "gr3", "subj": "g-work", "obj": "g-patron", "pred": "commissioned_by", "dir": "->"},  # 宾语未对齐
+    ]
+    # 模拟 GraphRAG/Onestep：主动语态自由文本谓词 (artist -> work)，与金标 (work -> artist) 方向相反且不在词表内
+    sys_free = [
+        {"id": "sr1", "subj": "s-artist", "obj": "s-work", "pred": "Guercino painted this work.", "dir": "->"},
+        {"id": "sr2", "subj": "s-artist", "obj": "s-other", "pred": "Guercino lived in Cento.", "dir": "->"},
+    ]
+    ctrl = {"created_by", "designed_by", "commissioned_by"}
+
+    res_free = metrics.score_relations(
+        gold, sys_free, g2s, controlled_preds=ctrl, schema_constrained=False
+    )
+    # 三元组不适用：严格置 None，不报 0 分
+    assert res_free["triplet_applicable"] is False
+    assert res_free["strict"] is None and res_free["lenient"] is None
+    assert "未使用受控词表" in res_free["triplet_na_reason"]
+    # 端点对去重分母 = 2 对 ({g-work,g-artist}, {g-work,g-patron})，合并 1 条
+    ep = res_free["endpoint_pair"]
+    assert ep["gold_pairs_total"] == 2 and ep["gold_pair_merged"] == 1
+    assert ep["tp"] == 1                                  # 主动语态无向端点对成功命中
+    assert abs(ep["precision"] - 0.5) < 1e-9              # 分母=系统自身关系数 2
+    assert abs(ep["recall"] - 0.5) < 1e-9                 # 端到端分母=2
+    assert abs(ep["recall_given_aligned"] - 1.0) < 1e-9   # 已对齐端点对(1对)上条件召回=100%
+    sv = res_free["structural_validity"]
+    assert sv["vocab_coverage_rate"] == 0.0 and sv["predicate_reuse_ratio"] == 1.0
+
+    # 模拟 Twostage（受控词表契约）：1 条命中 created_by，1 条字面 unmapped
+    sys_schema = [
+        {"id": "sr1", "subj": "s-work", "obj": "s-artist", "pred": "created_by", "dir": "->"},
+        {"id": "sr2", "subj": "s-work", "obj": "s-artist", "pred": "unmapped", "dir": "->"},
+    ]
+    res_schema = metrics.score_relations(
+        gold, sys_schema, g2s, controlled_preds=ctrl, schema_constrained=True
+    )
+    assert res_schema["triplet_applicable"] is True
+    # 全量分母 = 3（含未对齐 gr3），M1 已对齐分母 = 2（剔除 gr3）
+    assert abs(res_schema["strict"]["recall"] - 1 / 3) < 1e-9
+    assert abs(res_schema["aligned_triplet"]["strict"]["recall"] - 0.5) < 1e-9
+    assert res_schema["structural_validity"]["literal_unmapped_count"] == 1
+    assert abs(res_schema["structural_validity"]["literal_unmapped_rate"] - 0.5) < 1e-9
+    attr = res_schema["error_attribution"]
+    assert attr["endpoint_unaligned"] == 1
+    assert attr["aligned_triplets_total"] == 2
+    assert (
+        attr["matched_strict"]
+        + attr["matched_lenient_only"]
+        + attr["wrong_predicate_or_direction"]
+        + attr["missing_edge"]
+        == attr["aligned_triplets_total"]
+    )

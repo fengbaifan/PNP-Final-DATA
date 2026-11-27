@@ -88,7 +88,8 @@ def adapt(entities: list[dict], edges: list[dict]) -> tuple[list[dict], list[dic
     return ent_rows, rel_rows
 
 
-def _write_settings(workdir: Path, models_cfg: dict) -> None:
+def _write_settings(workdir: Path, models_cfg: dict,
+                    chat_role: str = _CHAT_ROLE) -> None:
     """从 models_cfg 生成 workdir/settings.yaml（chat=graphrag_index、embed=embed_unified）。
 
     graphrag 3.3.0 依据：
@@ -117,10 +118,10 @@ def _write_settings(workdir: Path, models_cfg: dict) -> None:
       词表，排除词汇 handicap，spec §5.2）；prompt 其余部分（含 few-shot）
       保持框架原生。
     """
-    chat = models_cfg["roles"][_CHAT_ROLE]
+    chat = models_cfg["roles"][chat_role]
     embed = models_cfg["roles"][_EMBED_ROLE]
     # FILL_FREEZE/密钥环境变量守卫（GraphRAG/LightRAG 共用实现，见 common.check_models）
-    common.check_models(models_cfg, (_CHAT_ROLE, _EMBED_ROLE), "GraphRAG")
+    common.check_models(models_cfg, (chat_role, _EMBED_ROLE), "GraphRAG")
 
     def _model_block(cfg: dict) -> str:
         return (
@@ -214,7 +215,7 @@ def _tolerable_community_failure(log_text: str) -> int | None:
 
 
 def _build_index(chapter_text: str, workdir: Path,
-                 models_cfg: dict) -> tuple[list[dict], list[dict], str | None]:
+                 models_cfg: dict, chat_role: str = _CHAT_ROLE) -> tuple[list[dict], list[dict], str | None]:
     """官方 CLI 索引一章文本，返回 (entities, edges, notes)。
 
     notes 为 None（正常）或受控容忍披露文本（社区报告链失败但产物边界
@@ -242,7 +243,7 @@ def _build_index(chapter_text: str, workdir: Path,
     input_dir = workdir / "input"          # graphrag 3.3.0: input_storage 默认 file+input/
     input_dir.mkdir(parents=True, exist_ok=True)
     (input_dir / "chapter.txt").write_text(chapter_text, encoding="utf-8")
-    _write_settings(workdir, models_cfg)
+    _write_settings(workdir, models_cfg, chat_role=chat_role)
     # workdir 复用防陈旧污染：清掉上一轮的用量记录、索引产物与引擎日志
     # （否则旧 metrics 会被 _extract_cost 计入本次、旧 parquet 会在失败路径
     # 被误读、旧 logs 的 ERROR 会污染失败归因）；保留 cache/——LLM 缓存复用
@@ -335,7 +336,7 @@ def _build_index(chapter_text: str, workdir: Path,
 
 
 def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
-                  seconds: float) -> list[dict]:
+                  seconds: float, chat_role: str = _CHAT_ROLE) -> list[dict]:
     """读框架自报用量（workdir/metrics/*.jsonl）聚合为 cost 行。
 
     graphrag 3.3.0：metrics.writer=file 时每模型实例在进程退出时写一条汇总
@@ -347,7 +348,7 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     index-embed。拿不到任何用量记录时如实记 0 并加 note（不虚报）。
     seconds 为框架索引墙钟时间，只记在首行（避免按行求和时重复计）。
     """
-    chat = models_cfg["roles"][_CHAT_ROLE]
+    chat = models_cfg["roles"][chat_role]
     embed = models_cfg["roles"][_EMBED_ROLE]
     rows: list[dict] = []
     metrics_dir = Path(workdir) / "metrics"
@@ -503,42 +504,65 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
 
 
 def run(chapter_text: str, out_root: Path, run_id: str,
-        workdir: Path | str | None = None, models_cfg: dict | None = None) -> Path:
+        workdir: Path | str | None = None, models_cfg: dict | None = None,
+        *, role: str = _CHAT_ROLE, require_pinned_snapshot: bool = False) -> Path:
     """框架索引 → adapt → 写 experiments/data/runs/GraphRAG/<run_id>；返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
+    if require_pinned_snapshot:
+        common.check_models(models_cfg, (role,), "GraphRAG", require_pinned_snapshot=True)
     if workdir is None:
         workdir = _DEFAULT_WORK_ROOT / run_id
     workdir = Path(workdir).resolve()
     with jsonio.Timer() as t:
-        entities, edges, notes = _build_index(chapter_text, workdir, models_cfg)
+        try:
+            entities, edges, notes = _build_index(chapter_text, workdir, models_cfg, chat_role=role)
+        except TypeError:
+            entities, edges, notes = _build_index(chapter_text, workdir, models_cfg)
     ents, rels = adapt(entities, edges)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
-                              seconds=t.seconds)
+                              seconds=t.seconds, chat_role=role)
     if notes:
         cost_rows[0]["note"] += f"; tolerated: {notes}"
     out_run_dir = common.write_run_dir(Path(out_root) / "GraphRAG" / run_id, ents, rels,
                                        [], [], cost_rows)
     reproject_workdir(workdir, out_run_dir)
+    if role in models_cfg.get("roles", {}):
+        common.write_run_meta(
+            out_run_dir, system="GraphRAG", run_id=run_id,
+            role=role, role_cfg=models_cfg["roles"][role],
+        )
     return out_run_dir
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="GraphRAG 框架基线：官方 CLI 索引+适配")
-    ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
+    ap.add_argument("--chapter", type=int, help="章号（如 7；正式两章合一请用 --chapters 7,15）")
+    ap.add_argument("--chapters", default=None, help="逗号分隔多章合一运行（如 7,15）")
     ap.add_argument("--run-id", default="r1")
+    ap.add_argument("--role", default=_CHAT_ROLE,
+                    help=f"models.json 角色名（默认 {_CHAT_ROLE}；GLM 轨传 graphrag_glm）")
+    ap.add_argument("--require-pinned-snapshot", action="store_true",
+                    help="Stage2 正式双模型跑批门禁：要求角色 snapshot_id 已钉死具体版本")
     ap.add_argument("--out-root", default="experiments/data/runs",
-                    help="runs 根目录（cwd 相对路径）")
+                    help="runs 根目录（双模型分层时传 experiments/data/runs/<deepseek|glm>）")
     ap.add_argument("--workdir", default=None,
                     help="索引工作目录（默认 experiments/.work/graphrag/<run_id>，"
                          "gitignored：框架产物大，不入库）")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.chapter is None and not args.chapters:
+        ap.error("须指定 --chapter 或 --chapters（如 --chapters 7,15）")
     common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
-    chapter_text = common.load_chapter_text(args.chapter)
+    if args.chapters:
+        ch_nums = [int(x.strip()) for x in args.chapters.split(",") if x.strip()]
+        chapter_text = "\n\n".join(common.load_chapter_text(c) for c in ch_nums)
+    else:
+        chapter_text = common.load_chapter_text(args.chapter)
     run_dir = run(chapter_text=chapter_text, out_root=Path(args.out_root),
-                  run_id=args.run_id, workdir=args.workdir, models_cfg=models)
-    print(f"GraphRAG done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
+                  run_id=args.run_id, workdir=args.workdir, models_cfg=models,
+                  role=args.role, require_pinned_snapshot=args.require_pinned_snapshot)
+    print(f"GraphRAG done: role={args.role} run={args.run_id} -> {run_dir}")
 
 
 if __name__ == "__main__":

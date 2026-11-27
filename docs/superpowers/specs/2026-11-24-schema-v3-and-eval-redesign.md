@@ -146,16 +146,21 @@
    - 若系统提供 `mentions.csv` 偏移（S 系）：按同 `segment_id` 字符区间重叠自动累计 `(gold_id, sys_id)` 共指票数，高纯度一对一映射直接标 `auto_anchor`；
    - 对所有系统：若系统实体的 `{name_en, name} ∪ aliases` 经 NFKC + 大小写/冠词归一后，与某**唯一**金标簇的 `{canonical_name} ∪ aliases_in_window` 精确命中且窗口内无同名异物歧义，直接标 `auto_exact`。
 2. **Tier 2 多路候选召回（Blocking，时间复杂度 $O(|G|\cdot|E|)$ 纯本地计算，无规模上限）**：
-   - 对未在 Tier 1 锁定的金标簇与系统实体，融合 **字符 3-gram Jaccard + 词集合包含度 + 本机 `bge-m3` 语义向量余弦相似度**，为每个未配金标簇召回 Top-5 候选系统实体（反向亦为未配系统实体检查分裂合并）。
+   - 对未在 Tier 1 锁定的金标簇与系统实体，融合 **字符 3-gram Jaccard + 词集合包含度 + 本机 `bge-m3` 语义向量余弦相似度**，为每个未配金标簇召回 Top-5 候选系统实体。
+     - *（2026-11-27 修订）原文此处另有"（反向亦为未配系统实体检查分裂合并）"。该子句不实现：其唯一目的是观察合并/分裂，而边界指标已退出（见 §3.3 第 3 条修订）。现有 `match_entities_funnel` 为 gold→sys 单向打分，`s_cand_map` 在 Tier 1A 仅用于要求系统侧候选唯一，与"检出一对多"方向相反。*
 3. **Tier 3 带语境小批量 LLM 判别 + 人工确认**：
    - 每次调用只注入 20 个金标簇及其各自 Top-5 候选（附金标窗口代表原句 + 系统实体关联边摘要），彻底杜绝上下文超限崩溃；歧义对落 `ambiguity.csv` 供 Phase 1b 人工一锤定音。
-   - **双口径并报**：主表同时报告 **Strict Entity F1**（一对一簇匹配 + 九类类型一致）与 **Relaxed Entity F1**（含免类型匹配，兼容 B2 免类型口径，并将合并 `merged` / 分裂 `split` 错误单列量化）。
+   - **双口径并报**：主表同时报告 **Strict Entity F1**（一对一簇匹配 + 九类类型一致）与 **Relaxed Entity F1**（含免类型匹配，兼容 B2 免类型口径）。
+     - *（2026-11-27 修订）原文此处另有"并将合并 `merged` / 分裂 `split` 错误单列量化"。该指标已退出：裁决后恒为 0，且候选生成与判定提示词均不允许一对多，改顺序无法修复，按现规模亦欠统计功效。边界主张改由 `experiments/protocols/e1-boundary-case-study.md` 的决策台账承载，不产出错误率。*
 
 ### 3.4 双轨关系与事实评测（Track A + Track B）
 
-1. **Track A（本体约束结构化图谱评测，规则层 + 自由谓词映射）**：
-   - **Strict Relation F1**：有向谓词要求 `(g2s[subj], pred, g2s[obj])` 完全一致；对称谓词（`symmetric=true`）允许无向端点对匹配；原生无向系统（B2/B3）在严格有向级如实标 `N/A（无受控有向谓词）`。
-   - **Lenient Relation F1**：谓词在同一相容簇或经裁判映射命中即认可；对 `symmetric=true` 谓词及 `undirected="true"` 框架系统（B2/B3），采用无向端点集合 `frozenset({subj, obj})` 匹配（修复原评分器因字母序误杀 B2/B3 约 50% 真阳性的缺陷，表注显式注明）。
+1. **Track A（本体约束结构化图谱评测，2026-11-27 按审查决策 6.D2 + M1 修订）**：
+   - *（2026-11-27 修订）原方案对 B2/B3 自由谓词执行裁判映射后计入 Lenient Relation F1，且将未对齐端点计入关系 FN。复核确认自由谓词映射引入不可控判官误差、未获词表的系统（`Onestep` / `GraphRAG` / `LightRAG`）在词表口径下测的是格式依从度而非抽取准确率，故按 6.D2 + M1 重构为四层输出（`scoring/rule_layer.py` + `relations_d2.md`）：*
+   - **前置端点匹配率（`endpoint_alignment`）**：单列金标关系及去重端点对的两端实体匹配率，与关系抽取误差解耦；
+   - **主表：无向端点对 P / R / F1（`endpoint_pair`，谓词无关，全系统可计分）**：分母为窗口内金标无向去重端点对（258 条去重为 255 对，自动兼容 20 条对称谓词、B2/B3 无向边与 B0 主动语态谓词），Precision 分母为系统自身窗口关系数，**P 与 R 必须分列**，并附两端已对齐条件召回 `recall_given_aligned`；
+   - **补充表：同契约三元组 P / R / F1（`strict` / `lenient` 及两端已对齐子集版 `aligned_triplet`）**：仅对接受 v12 受控词表的条件（`Twostage`、`SingleShot-Contract`、`Ours-*`）计分；`Onestep` / `GraphRAG` / `LightRAG` 显式置 `n/a（未使用受控词表）`（不输出 `0.00`）；
+   - **结构有效性属性栏（`structural_validity`）**：单列谓词词表覆盖率、不同谓词写法数、关系类型复用率与字面 `unmapped` 占比，**仅作图谱形态解释，不计分、不排序**；
    - **限定准确率（双维度分解）**：分别报告**范围限定准确率**（`time/role/scope`）与**认识论限定准确率**（`polarity/modality/attribution`）。
    - **证据定位率与语义支持率**：沿用既有设计，仅对提供可解析源跨度的系统计分。
 2. **Track B（MINE 式原子事实保留率与认识论保真度，全系统同尺公平比较）**：

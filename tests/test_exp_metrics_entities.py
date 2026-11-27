@@ -21,20 +21,6 @@ def test_type_mismatch_is_not_tp():
     assert res["fp"] == 3 and res["fn"] == 2  # 错配对计入 type_errors，不占 fp/fn
 
 
-def test_boundary_error_classification():
-    # 合并 = 金标侧一对多（s1、s4 都指 g1）；虚构 = s3 无匹配；漏检 = g3 无匹配
-    m = MATCHES + [{"gold_id": "g1", "sys_id": "s4"}]
-    cls = metrics.classify_entity_errors(GOLD, SYS, m)
-    assert cls["merged"] == 1      # 两个系统实体对同一金标
-    assert cls["spurious"] == 1    # s3 无匹配
-    assert cls["missed"] == 1      # g3 无匹配
-    # 分裂 = 系统侧一对多（s2 再对 g3）；g3 由此被覆盖，漏检清零
-    cls2 = metrics.classify_entity_errors(
-        GOLD, SYS, m + [{"gold_id": "g3", "sys_id": "s2"}])
-    assert cls2["split"] == 1      # 一个系统实体对两个金标
-    assert cls2["missed"] == 0     # g3 已被（重复）覆盖
-
-
 def test_relaxed_entity_prf_for_untyped_systems():
     """B2 等无类型框架系统（type=''）在严格级记入 type_errors，在宽松级（relaxed）正常计 TP。"""
     b2_sys = {"s1": {"type": ""}, "s2": {"type": ""}, "s3": {"type": ""}}

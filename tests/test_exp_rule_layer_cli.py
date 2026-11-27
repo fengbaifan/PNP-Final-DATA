@@ -280,7 +280,8 @@ def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
     assert data["Onestep"]["r1"]["entity"]["tp"] == 2
     assert data["Onestep"]["r2"]["entity"]["tp"] == 1
     assert data["Onestep"]["r2"]["entity"]["fp"] == 1
-    assert data["Onestep"]["r2"]["relation"]["strict"]["tp"] == 0
+    assert data["Onestep"]["r2"]["relation"]["endpoint_pair"]["tp"] == 0
+    assert data["Onestep"]["r2"]["relation"]["strict"] is None   # 6.D2：无词表基线三元组显式置 None（n/a）
 
     # 新增未对齐的 r3 时必须显式报错，不能静默算 0
     _write_run(tmp_path / "runs" / "Onestep" / "r3", cost_system="Onestep")
@@ -311,3 +312,35 @@ def test_rule_layer_refuses_a_round_whose_candidates_are_all_unconfirmed(tmp_pat
     r, _ = _run_cli(tmp_path, gold)
     assert r.returncode != 0
     assert "Onestep/r2" in r.stderr
+
+
+def test_rule_layer_writes_relations_d2_and_gates_schema_free_vs_contract(tmp_path):
+    _write_run(tmp_path / "runs" / "GraphRAG" / "r1", cost_system="GraphRAG")
+    _write_run(tmp_path / "runs" / "SingleShot-Contract" / "r1", cost_system="SingleShot-Contract")
+    gold = tmp_path / "gold" / "d2"
+    _write(gold / "entities.csv", ["gold_id", "type"],
+           [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
+    _write(gold / "relations.csv", ["id", "subj", "obj", "pred", "dir"],
+           [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->"}])
+    _write(
+        gold / "entity_matches.csv",
+        ["system", "run_id", "gold_id", "sys_id", "match_type", "confirmed"],
+        [
+            {"system": "GraphRAG", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "GraphRAG", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+            {"system": "SingleShot-Contract", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "SingleShot-Contract", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+        ],
+    )
+    r, out = _run_cli(tmp_path, gold)
+    assert r.returncode == 0, r.stderr
+    data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
+    assert data["GraphRAG"]["r1"]["relation"]["triplet_applicable"] is False
+    assert data["GraphRAG"]["r1"]["relation"]["strict"] is None
+    assert data["GraphRAG"]["r1"]["relation"]["endpoint_pair"]["tp"] == 1
+    assert data["SingleShot-Contract"]["r1"]["relation"]["triplet_applicable"] is True
+    assert data["SingleShot-Contract"]["r1"]["relation"]["strict"]["tp"] == 1
+
+    d2_md = (out / "relations_d2.md").read_text(encoding="utf-8")
+    assert "GraphRAG" in d2_md and "n/a（未使用受控词表）" in d2_md
+    assert "SingleShot-Contract" in d2_md

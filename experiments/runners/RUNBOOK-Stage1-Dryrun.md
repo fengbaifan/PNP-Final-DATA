@@ -41,7 +41,7 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs \
 
 - `--sources` 是 `evidence.csv` 里 `source_file` 的解析基准：`Ours-*` 协议规定 `source_file` 相对仓库根，故传 `.`。传 `02-sources/02-Markdown` 会全部解析失败、定位率静默为 0（此时命令会在 stderr 给出警告）。
 - 幻觉端点率（`hallucinated_endpoints`）双口径并读：raw 与 refined（`hallucinated_endpoints_refined`）；
-- 复核关系评分的 `gold_triple_merged` 合并计数。
+- 复核 `relations_d2.md`（6.D2 + M1 口径：前置端点对匹配率、无向端点对 P/R/F1、同契约三元组 P/R/F1、结构有效性属性栏与误差归因）及 `gold_triple_merged` 合并计数。
 
 ## 3 裁判层（E3 问答 × 六条件）
 
@@ -59,7 +59,7 @@ python -m experiments.scoring.judge_layer \
 - `GraphRAG` / `LightRAG` 引证降级口径：框架上下文无逐条原文跨度，上下文条目整体作为被引对象——不可与 `BookRAG` / `KB` / `BookPlusKB` 直接并比；
 - `disputes.csv`（双裁判分歧）只记录不处理（`Stage2-Eval` 统一裁决）。
 
-## 4 E1 裁判补充、谓词映射、E2 分层审计与单盲池化（全 CLI 入口）
+## 4 E1 裁判补充、事实保留评分、E2 分层审计与单盲池化（全 CLI 入口）
 
 ```bash
 # E1 书内窗口证据支持率（自动排除 origin=external 外部链接）
@@ -67,11 +67,8 @@ python -m experiments.scoring.judge_layer --mode e1 \
     --runs experiments/data/runs --windows experiments/data/drafting/windows \
     --judges judge_a --out experiments/data/output/scores/synth-draft/e1
 
-# GraphRAG / LightRAG 自由谓词映射到 v12 受控 59 单向规范谓词表
-python -m experiments.scoring.judge_layer --mode map-predicates \
-    --runs experiments/data/runs --windows experiments/data/drafting/windows \
-    --predicates experiments/configs/predicates.json --judges judge_a \
-    --out experiments/data/output/scores/synth-draft/e1
+# 注：按 2026-11-27 审查决策 6.D2，关系轨改为"无向端点对主表 + 同契约三元组补充表 + 结构有效性属性栏"，
+# 不做全量自由谓词映射（judge_layer --mode map-predicates 已退出正式评分流程，防判官映射误差混入系统得分）。
 
 # E1 事实保留评分：原子事实保留率与认识论保真率（纯书内窗口子图）
 python -m experiments.scoring.fact_retention \

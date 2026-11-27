@@ -22,6 +22,14 @@ from experiments.expkit.match import match_table
 from experiments.expkit.runtime import cost
 from experiments.expkit.freeze import inputs
 from experiments.expkit.analysis import metrics, reportgen, spans
+
+#: 未使用受控关系词表的参评系统（2026-11-27 审查决策 6.D2）：
+#: 主表照常报无向端点对 P/R/F1，三元组口径显式标 n/a（不写 0.00），词表覆盖率单列作结构属性解释。
+SCHEMA_FREE_SYSTEMS = frozenset({"Onestep", "GraphRAG", "LightRAG"})
+
+
+def is_schema_constrained_system(system_name: str) -> bool:
+    return system_name not in SCHEMA_FREE_SYSTEMS
 def _read_csv(path: Path) -> list[dict]:
     """读答案键目录里的表（答案键不是 run 目录，不经运行产物模块）。"""
     return inputs.read_csv_rows(path) if path.exists() else []
@@ -67,6 +75,7 @@ def score_run(
     windows_dir: Path | None = None,
     compat_classes: set[frozenset] | None = None,
     symmetric_preds: set[str] | None = None,
+    controlled_preds: set[str] | None = None,
 ) -> dict:
     b = run_bundle.load_run_bundle(run_dir)
     if b is None:
@@ -104,11 +113,14 @@ def score_run(
     ):
         result["external_expansion"] = ext_exp
     result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
-    result["entity_errors"] = metrics.classify_entity_errors(
-        gold["entities"], entities, matches)
+    # 不输出边界错误分解（合并/拆分）：该统计在裁决后恒为 0，而 render_summary 是全量
+    # 展平 block.items()，会把这些 0 逐行印进 summary.md——即"看起来测过而且没错"。
+    # 统计实现已移除（2026-11-27），边界主张改由案例台账 e1-boundary-case-study.md 承载，
+    # 重启口径见 e1-entity-boundary-decomposition.md（已归档）§1.2 与 §0。
     g2s = {m["gold_id"]: m["sys_id"] for m in matches}
     gold_rels = [{"id": r["id"], "subj": r["subj"], "obj": r["obj"],
-                  "pred": r["pred"], "dir": r.get("dir", "->")}
+                  "pred": r["pred"], "dir": r.get("dir", "->"),
+                  "symmetric": str(r.get("symmetric", "")).strip().lower() == "true"}
                  for r in gold["relations"]]
     sys_rels = [{"id": r["relation_id"], "subj": r["subject_id"], "obj": r["object_id"],
                  "pred": r["predicate"], "dir": r.get("direction", "->"),
@@ -117,10 +129,13 @@ def score_run(
                      or str(rel_meta.get(r["relation_id"], {}).get("undirected", "")).lower() == "true"
                  )}
                 for r in relations]
+    sys_name = run_dir.parent.name
     result["relation"] = metrics.score_relations(
         gold_rels, sys_rels, g2s,
         compat_classes=compat_classes,
         symmetric_preds=symmetric_preds,
+        controlled_preds=controlled_preds,
+        schema_constrained=is_schema_constrained_system(sys_name),
     )
     sys_q = b.qualifiers   # 打开运行产物时已解析；重复 (relation_id, qual_key) 在那里报错，不静默 last-win
     gold_q = {r["id"]: _parse_gold_qualifiers(r) for r in gold["relations"]}
@@ -207,11 +222,13 @@ def main() -> None:
     windows_dir = Path(args.windows) if args.windows else None
     compat_cls = None
     sym_preds = None
+    ctrl_preds = None
     if args.predicates:
         from experiments.expkit.match import predicates as pred_mod
         raw_p = pred_mod.load_raw(args.predicates)
         compat_cls = pred_mod.compat_classes(raw_p)
         sym_preds = pred_mod.symmetric_predicates(raw_p)
+        ctrl_preds = set((raw_p.get("domain_range") or {}).keys())
     gold_dir = Path(args.gold)
     if not gold_dir.is_dir():
         ap.error(f"--gold 目录不存在：{args.gold}")
@@ -233,7 +250,7 @@ def main() -> None:
         "span_resolver": spans.make_resolver(Path(args.sources)) if args.sources else None,
     }
     out = Path(args.out)
-    for name in ("rule_layer.json", "summary.md"):
+    for name in ("rule_layer.json", "summary.md", "relations_d2.md"):
         (out / name).unlink(missing_ok=True)
     results = {}
     evidence_total = evidence_localized = 0
@@ -253,6 +270,7 @@ def main() -> None:
                 windows_dir=windows_dir,
                 compat_classes=compat_cls,
                 symmetric_preds=sym_preds,
+                controlled_preds=ctrl_preds,
             )
             loc = scored.get("evidence_localization")
             if loc:
@@ -264,6 +282,8 @@ def main() -> None:
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "summary.md").write_text(
         reportgen.render_summary(results), encoding="utf-8")
+    (out / "relations_d2.md").write_text(
+        reportgen.render_e1_relations(results), encoding="utf-8")
     if evidence_total and not evidence_localized:
         # 定位率本身是指标，不可解析计 0 是合法结果，故评分照常；但整批 0 行可解析
         # 更像路径基准配错，必须在 stderr 说出来，不让它静默成“证据质量差”。

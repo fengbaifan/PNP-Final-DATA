@@ -6,8 +6,9 @@ def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
     """TP 要求匹配成立且 gold/sys 类型一致。类型不符的匹配计 type_errors，
     不计入 fp 与 fn（与 CoNLL 式双计不同，系本项目保守口径）。
     对账恒等式：tp + fp + type_errors = |sys|，tp + fn + type_errors = |gold|。
-    fp/fn 由减法推导，假设每个 sys_id/gold_id 至多出现在一条匹配中
-    （多对多匹配会虚计，见 classify_entity_errors 与匹配协议）。"""
+    fp/fn 由减法推导，假设每个 sys_id/gold_id 至多出现在一条匹配中。
+    该假设由匹配协议的 adjudicate_match_pairs（一对一竞争裁决）保证，不是由数据保证；
+    若绕过裁决直接喂候选配对，fp/fn 会被重复计数而虚高。"""
     tp = type_errors = 0
     for m in matches:
         if gold[m["gold_id"]]["type"] == sys_entities[m["sys_id"]]["type"]:
@@ -35,20 +36,11 @@ def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
     }
 
 
-def classify_entity_errors(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
-    """merged = 一个金标被多个系统实体覆盖（金标侧重复）；
-    split  = 一个系统实体被匹配到多个金标（系统侧重复）。
-    类型不符的匹配不落入 merged/split/spurious/missed 任何桶
-    （见 score_entities.type_errors），论文合并两表时防错。"""
-    from collections import Counter
-    per_gold = Counter(m["gold_id"] for m in matches)
-    per_sys = Counter(m["sys_id"] for m in matches)
-    return {
-        "merged": sum(1 for c in per_gold.values() if c > 1),
-        "split": sum(1 for c in per_sys.values() if c > 1),
-        "spurious": len(set(sys_entities) - set(per_sys)),
-        "missed": len(set(gold) - set(per_gold)),
-    }
+# 边界错误（合并/拆分）统计已移除（2026-11-27）。原因：管线在候选生成（每金标只取
+# top-1）与一对一裁决（adjudicate_match_pairs）两处均不允许一对多，任何真实输入上
+# merged/split 恒为 0，读到的 0 会被误认为"系统没有边界错误"。边界主张改由案例台账
+# 承载。若日后恢复，口径与重启条件见 experiments/protocols/e1-entity-boundary-decomposition.md
+# 的 §1.2（度定义）与 §0（恢复条件），切勿照旧桶名实现——merged 实际指系统"拆"。
 
 
 def _compat(a: str, b: str, compat_classes: set[frozenset]) -> bool:
@@ -57,17 +49,41 @@ def _compat(a: str, b: str, compat_classes: set[frozenset]) -> bool:
     return any(a in cls and b in cls for cls in compat_classes)
 
 
-def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
-                    compat_classes: set[frozenset] | None = None,
-                    symmetric_preds: set[str] | None = None) -> dict:
-    """严格级键=(端点对, 谓词)：金标侧按键去重（重复组合并、计数入
-    gold_triple_merged 披露）；系统侧逐行消费未占键 → strict_tp，重复系统
-    三元组不重复计 TP（余者落入 fp）。宽松级=端点对+方向+相容谓词，贪婪
-    一对一消费（每条金标至多配一次）。
-    v12 公平性增强（spec 2026-11-24 §3.4）：
-    - symmetric_preds 中的对称谓词在严格级与宽松级均按无向端点对匹配；
-    - sr.get("undirected") is True（如 GraphRAG/LightRAG 无向边）在宽松级免除方向惩罚，
-      允许 (subj, obj) 或 (obj, subj) 任一端点序与金标配对，严格级仍考核方向。
+def _unordered_pair(a: str, b: str) -> tuple[str, str]:
+    return (a, b) if a <= b else (b, a)
+
+
+def score_relations(
+    gold_rels: list[dict],
+    sys_rels: list[dict],
+    g2s: dict,
+    compat_classes: set[frozenset] | None = None,
+    symmetric_preds: set[str] | None = None,
+    *,
+    controlled_preds: set[str] | None = None,
+    schema_constrained: bool = True,
+) -> dict:
+    """关系轨多维解耦评分（2026-11-27 审查决策 6.D2 + M1）：
+
+    1. 前置独立指标 `endpoint_alignment`（M1）：金标关系两端实体均获匹配的条数与比例，
+       以及去重金标端点对的匹配比例——将"端点未匹配"显式剥离并前置披露。
+    2. 主表指标 `endpoint_pair`（6.D2，全部系统可计分、谓词无关）：
+       - 金标关系按无向端点对 `{subj, obj}` 去重（窗口金标 258 条去重为 255 对，`gold_pair_merged=3`，
+         自动兼容 20 条对称谓词、`GraphRAG`/`LightRAG` 无向边以及 `Onestep` 自由主动语态谓词）；
+       - Precision 分母为系统自身关系条数 `len(sys_rels)`，P、R、F1 独立分列；
+       - 同时提供端到端召回 `recall`（分母=全部金标端点对）与条件召回 `recall_given_aligned`
+         （分母=两端均已匹配的金标端点对）。
+    3. 补充表指标 三元组 P/R/F1（`strict` / `lenient` 及 M1 条件分母版 `aligned_triplet`）：
+       - 仅对接受受控词表契约的系统（`schema_constrained=True`，如 `Twostage`、`SingleShot-Contract`、`Ours-*`）计分；
+       - 未使用受控词表的系统（`schema_constrained=False`，即 `Onestep`、`GraphRAG`、`LightRAG`）
+         显式标 `triplet_applicable=False`，`strict` / `lenient` / `aligned_triplet` 置 `None`
+         并附 `triplet_na_reason="n/a（未使用受控词表）"`，严禁把未告知词表的 0% 计作抽取准确率。
+    4. 结构属性栏 `structural_validity`（6.D2，只解释不计分、不排序）：
+       - 谓词词表覆盖率（`vocab_coverage_rate`）、不同谓词写法数（`unique_predicates`）、
+         关系类型复用率（`predicate_reuse_ratio`）与字面 `unmapped` 占比（`literal_unmapped_rate`）。
+    5. 附录诊断 `error_attribution`（6.D2 + M1 二分归因）：
+       - 拆分金标未命中原因：端点未对齐（`endpoint_unaligned`）vs 两端已对齐但漏边（`missing_edge`）
+         vs 有边但谓词/方向不符（`wrong_predicate_or_direction`，无词表系统置 `None`）。
     """
     compat_classes = compat_classes or set()
     symmetric_preds = symmetric_preds or set()
@@ -76,42 +92,116 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
         p = tp / len(sys_rels) if sys_rels else 0.0
         r = tp / gold_n if gold_n else 0.0
         f1 = 2 * p * r / (p + r) if p + r else 0.0
-        return {"tp": tp, "fp": len(sys_rels) - tp, "fn": gold_n - tp,
-                "precision": p, "recall": r, "f1": f1}
+        return {
+            "tp": tp,
+            "fp": len(sys_rels) - tp,
+            "fn": gold_n - tp,
+            "precision": p,
+            "recall": r,
+            "f1": f1,
+        }
 
-    def _canon_ep(s: str, o: str, pred: str) -> tuple[str, str]:
-        if pred in symmetric_preds and s > o:
+    def _is_sym_gold(gr: dict) -> bool:
+        return bool(gr.get("symmetric")) or (gr["pred"] in symmetric_preds)
+
+    def _canon_ep(s: str, o: str, is_sym: bool) -> tuple[str, str]:
+        if is_sym and s > o:
             return (o, s)
         return (s, o)
 
+    # ---- 1) 端点对去重与 M1 端点匹配前置统计 ----
+    gold_unique_pairs: set[tuple[str, str]] = set()
+    aligned_gold_pairs_list: list[tuple[str, str]] = []
+    seen_gold_pairs: set[tuple[str, str]] = set()
+    gold_rels_aligned_count = 0
+
+    for gr in gold_rels:
+        g_pair = _unordered_pair(gr["subj"], gr["obj"])
+        s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
+        both_aligned = (s_m is not None and o_m is not None)
+        if both_aligned:
+            gold_rels_aligned_count += 1
+        if g_pair not in seen_gold_pairs:
+            seen_gold_pairs.add(g_pair)
+            gold_unique_pairs.add(g_pair)
+            if both_aligned:
+                aligned_gold_pairs_list.append(_unordered_pair(s_m, o_m))
+
+    gold_pairs_n = len(gold_unique_pairs)
+    gold_pair_merged = len(gold_rels) - gold_pairs_n
+    aligned_pairs_n = len(aligned_gold_pairs_list)
+
+    endpoint_alignment = {
+        "gold_relations_total": len(gold_rels),
+        "gold_relations_aligned": gold_rels_aligned_count,
+        "gold_relations_unaligned": len(gold_rels) - gold_rels_aligned_count,
+        "gold_relation_align_rate": (gold_rels_aligned_count / len(gold_rels)) if gold_rels else 0.0,
+        "gold_unique_pairs_total": gold_pairs_n,
+        "gold_unique_pairs_aligned": aligned_pairs_n,
+        "gold_pair_align_rate": (aligned_pairs_n / gold_pairs_n) if gold_pairs_n else 0.0,
+    }
+
+    # ---- 2) 6.D2 主表：谓词无关无向端点对评分（贪婪一对一消费去重金标对） ----
+    pair_used: set[int] = set()
+    pair_tp = 0
+    for sr in sys_rels:
+        s_ep = _unordered_pair(sr["subj"], sr["obj"])
+        for idx, g_sys_ep in enumerate(aligned_gold_pairs_list):
+            if idx not in pair_used and s_ep == g_sys_ep:
+                pair_used.add(idx)
+                pair_tp += 1
+                break
+    endpoint_pair_prf = _prf(pair_tp, gold_pairs_n)
+    endpoint_pair_prf["gold_pairs_total"] = gold_pairs_n
+    endpoint_pair_prf["gold_pair_merged"] = gold_pair_merged
+    endpoint_pair_prf["aligned_pairs_total"] = aligned_pairs_n
+    endpoint_pair_prf["fn_given_aligned"] = aligned_pairs_n - pair_tp
+    endpoint_pair_prf["recall_given_aligned"] = (
+        pair_tp / aligned_pairs_n if aligned_pairs_n else 0.0
+    )
+
+    # ---- 3) 三元组预备与匹配（仅同契约系统对外计分） ----
     gold_by_key: dict[tuple, dict] = {}
     merged = 0
     unmapped_n = 0
     for gr in gold_rels:
         s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
         if s_m is None or o_m is None:
-            unmapped_n += 1     # 端点未映射（正是召回要计量的部分）：不参与配对
+            unmapped_n += 1
             continue
-        ep = _canon_ep(s_m, o_m, gr["pred"])
+        ep = _canon_ep(s_m, o_m, _is_sym_gold(gr))
         strict_key = (*ep, gr["pred"])
         if strict_key in gold_by_key:
-            merged += 1         # 金标精确三元组重复：合并并披露，不重复计分母
+            merged += 1
             continue
         gold_by_key[strict_key] = gr
-    gold_n = len(gold_by_key) + unmapped_n
+    aligned_gold_triplets_n = len(gold_by_key)
+    gold_n = aligned_gold_triplets_n + unmapped_n
 
     strict_consumed: set[tuple] = set()
     strict_tp = 0
     for sr in sys_rels:
-        ep = _canon_ep(sr["subj"], sr["obj"], sr["pred"])
+        sr_sym = sr["pred"] in symmetric_preds
+        ep = _canon_ep(sr["subj"], sr["obj"], sr_sym)
         strict_key = (*ep, sr["pred"])
+        # 兼容金标行自身标了 symmetric=true 但调用方未传 symmetric_preds 的情形
+        alt_key = (_unordered_pair(sr["subj"], sr["obj"])[0],
+                   _unordered_pair(sr["subj"], sr["obj"])[1],
+                   sr["pred"])
+        matched_key = None
         if strict_key in gold_by_key and strict_key not in strict_consumed:
-            is_sym = sr["pred"] in symmetric_preds
-            if is_sym or sr.get("dir", "->") == gold_by_key[strict_key].get("dir", "->"):
+            matched_key = strict_key
+        elif (alt_key in gold_by_key and alt_key not in strict_consumed
+              and _is_sym_gold(gold_by_key[alt_key])):
+            matched_key = alt_key
+        if matched_key is not None:
+            gr_hit = gold_by_key[matched_key]
+            is_sym = sr_sym or _is_sym_gold(gr_hit)
+            if is_sym or sr.get("dir", "->") == gr_hit.get("dir", "->"):
                 strict_tp += 1
-                strict_consumed.add(strict_key)
+                strict_consumed.add(matched_key)
 
-    lenient_used: set[str] = set()      # 已配金标 id（每条金标至多配一次）
+    lenient_used: set[str] = set()
     lenient_tp = 0
     for sr in sys_rels:
         sr_undir = bool(sr.get("undirected")) or (sr["pred"] in symmetric_preds)
@@ -119,7 +209,7 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
             if gr["id"] in lenient_used:
                 continue
             g_ep = strict_key[:2]
-            gr_sym = gr["pred"] in symmetric_preds
+            gr_sym = _is_sym_gold(gr)
             if sr_undir or gr_sym:
                 ep_ok = g_ep in ((sr["subj"], sr["obj"]), (sr["obj"], sr["subj"]))
                 dir_ok = True
@@ -132,8 +222,94 @@ def score_relations(gold_rels: list[dict], sys_rels: list[dict], g2s: dict,
                 lenient_tp += 1
                 lenient_used.add(gr["id"])
                 break
-    return {"strict": _prf(strict_tp, gold_n), "lenient": _prf(lenient_tp, gold_n),
-            "gold_triple_merged": merged}
+
+    # ---- 4) 6.D2 结构有效性属性栏（只解释不计分） ----
+    raw_preds = [str(sr.get("pred") or "").strip() for sr in sys_rels]
+    non_empty_preds = [p for p in raw_preds if p]
+    unique_pred_n = len(set(non_empty_preds))
+    reuse_ratio = round(len(sys_rels) / unique_pred_n, 4) if unique_pred_n else None
+    unmapped_lit_n = sum(1 for p in non_empty_preds if p == "unmapped")
+    in_vocab_n = (
+        sum(1 for p in non_empty_preds if p in controlled_preds)
+        if controlled_preds is not None else None
+    )
+    vocab_cov = (
+        (in_vocab_n / len(sys_rels) if sys_rels else 0.0)
+        if in_vocab_n is not None else None
+    )
+    structural_validity = {
+        "schema_status": "controlled_schema" if schema_constrained else "n/a（未使用受控词表）",
+        "total_relations": len(sys_rels),
+        "unique_predicates": unique_pred_n,
+        "predicate_reuse_ratio": reuse_ratio,
+        "in_vocab_count": in_vocab_n,
+        "vocab_coverage_rate": vocab_cov,
+        "literal_unmapped_count": unmapped_lit_n,
+        "literal_unmapped_rate": (unmapped_lit_n / len(sys_rels)) if sys_rels else 0.0,
+    }
+
+    # ---- 5) 6.D2 + M1 附录二分归因 ----
+    sys_undir_pairs = {_unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels}
+    has_edge_n = sum(
+        1 for strict_key in gold_by_key
+        if _unordered_pair(strict_key[0], strict_key[1]) in sys_undir_pairs
+    )
+    missing_edge_n = aligned_gold_triplets_n - has_edge_n
+    if schema_constrained:
+        matched_strict_n = len(strict_consumed)
+        matched_lenient_only_n = sum(
+            1 for strict_key, gr in gold_by_key.items()
+            if strict_key not in strict_consumed and gr["id"] in lenient_used
+        )
+        wrong_pred_or_dir_n = sum(
+            1 for strict_key, gr in gold_by_key.items()
+            if strict_key not in strict_consumed
+            and gr["id"] not in lenient_used
+            and _unordered_pair(strict_key[0], strict_key[1]) in sys_undir_pairs
+        )
+        error_attribution = {
+            "endpoint_unaligned": unmapped_n,
+            "aligned_triplets_total": aligned_gold_triplets_n,
+            "matched_strict": matched_strict_n,
+            "matched_lenient_only": matched_lenient_only_n,
+            "wrong_predicate_or_direction": wrong_pred_or_dir_n,
+            "missing_edge": missing_edge_n,
+        }
+        out_strict: dict | None = _prf(strict_tp, gold_n)
+        out_lenient: dict | None = _prf(lenient_tp, gold_n)
+        aligned_triplet: dict | None = {
+            "strict": _prf(strict_tp, aligned_gold_triplets_n),
+            "lenient": _prf(lenient_tp, aligned_gold_triplets_n),
+            "aligned_gold_triplets": aligned_gold_triplets_n,
+            "unaligned_gold_relations": unmapped_n,
+        }
+        na_reason = None
+    else:
+        error_attribution = {
+            "endpoint_unaligned": unmapped_n,
+            "aligned_triplets_total": aligned_gold_triplets_n,
+            "has_endpoint_edge": has_edge_n,
+            "missing_edge": missing_edge_n,
+            "wrong_predicate_or_direction": None,
+        }
+        out_strict = None
+        out_lenient = None
+        aligned_triplet = None
+        na_reason = "n/a（未使用受控词表）"
+
+    return {
+        "schema_constrained": schema_constrained,
+        "triplet_applicable": schema_constrained,
+        "triplet_na_reason": na_reason,
+        "endpoint_alignment": endpoint_alignment,
+        "endpoint_pair": endpoint_pair_prf,
+        "strict": out_strict,
+        "lenient": out_lenient,
+        "aligned_triplet": aligned_triplet,
+        "structural_validity": structural_validity,
+        "error_attribution": error_attribution,
+        "gold_triple_merged": merged,
+    }
 
 
 _SCOPE_QUAL_KEYS = frozenset({"time", "role", "scope"})

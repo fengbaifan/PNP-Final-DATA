@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-11-27：落地实验设计审查三项阻断性问题修复（B1 对照策略 / B2+M1 关系口径 / B3 边界案例台账）
+
+- **背景问题**：依据协作者审查反馈 `experiments/reviews/2026-11-26-experiment-design-review.md` 的 B1–B3 及 6.D1–D3 定案，对实验设置、运行器、评分器、门禁与权威文档完成跑批前装置级修复（不触发真实系统跑批，既有 `Stage1` 开发期产物保持不动）：
+  1. **B1（6.D1 模型规格与交互形态混绑）**：`configs/models.json` 新增 `d1_matrix` 双阶段分层矩阵与 GLM/DeepSeek 两侧角色（`onestep_glm` / `twostage_glm` / `graphrag_glm` / `lightrag_glm` / `ours_deepseek`），为全部参评角色补入 `model_track` 与 `snapshot_id`，并在 `runners/common.py` 新增 `require_pinned_snapshot` 正式跑批快照守卫与 `_meta.json` 运行元数据落盘；新增同契约单发基线 `runners/singleshot_contract.py`（配 `configs/prompts/singleshot_contract.md`，完整注入九类语境边界与 v12 59 个规范谓词，严格命名为 `SingleShot-Contract` 以闭合多轮代理交互与契约不对称缺口）；现有四基线运行器全部支持 `--role`、`--chapters` 与 `--require-pinned-snapshot`；`runners/prepare_ours.py` 与 `protocols/agent-runs.md` 新增同代理交互形态的 `Ours-2Stage` 两阶段粒度消融。
+  2. **B2 + M1（6.D2 关系词表契约不公与未对齐端点混入分母）**：重构 `expkit/analysis/metrics.py::score_relations`、`scoring/rule_layer.py` 与 `expkit/analysis/reportgen.py::render_e1_relations`（评分时自动同步输出四部分表格 `relations_d2.md`）——①前置单列金标关系与去重端点对的两端匹配率（`endpoint_alignment`）；②主表采用谓词无关无向端点对 P/R/F1（`endpoint_pair`，合成草稿 258 条金标去重为 255 对，P 与 R 分列，并报两端已对齐条件召回）；③三元组 `strict`/`lenient`（含两端已对齐条件分母版 `aligned_triplet`）仅对接受词表契约的系统（`Twostage`、`SingleShot-Contract`、`Ours-*`）计分，未使用受控词表系统（`Onestep`、`GraphRAG`、`LightRAG`）显式置 `None` 并渲染 `n/a（未使用受控词表）`（严禁写 `0.00`）；④新增结构有效性属性栏 `structural_validity`（词表覆盖率、谓词写法数、复用率、字面 `unmapped` 占比，只解释不计分）与附录误差二分归因 `error_attribution`；`judge_layer --mode map-predicates` 退出正式评分流程。
+  3. **B3（6.D3 实体边界错误退出比较指标位、改走案例台账 + E2 占比）**：在既有移除 `classify_entity_errors` 伪统计的基础上，新增 `expkit/audit/boundary_cases.py`（支持从 143 个 S3 `reconcile_s3_*.py` 机械抽取 10 列边界案例草表，并按 `protocols/e1-boundary-case-study.md` §4/§7 强校验 ≥40 例、T1–T6 各 ≥3 例、段级出处 100% 齐全、`rival_reading`/`falsifier` 非空、`artifact` 路径存在及论文文本无“边界优于基线”越界措辞）；`scoring/audit_score.py` 的实体层新增 `boundary_merge_error` 与 `boundary_split_error` 描述性占比（附 Wilson 95% CI 与分层母体加权估计）；权威规格书、ANALYSIS-PLAN、README、RUNBOOK 与 GLOSSARY 全量同步。
+
+---
+
 ## 2026-11-27：统一实验装置的用词
 
 - **背景问题**：对照现行文档的实际用法做了一次命名审查，按用户裁决统一。此前有四处说法不统一或容易读错：评分的两轨用任意字母 `Track A` / `Track B` 命名；“金标”一词兼指抽取的评分依据和问答的题集，“金标草稿审定链”“E4 的金标侧”还把它用在不是金标的东西上；评分前的实体匹配在文档里时叫“对齐”时叫“匹配”，与 S3 的身份对齐撞名；另有几组同义词并存。

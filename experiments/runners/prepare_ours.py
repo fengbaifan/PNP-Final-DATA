@@ -50,10 +50,14 @@ SANDBOX_INPUTS = ["01-domain/taxonomy-registry.md",
 FULL_MANIFEST = REPO / "experiments" / "configs" / "inputs-manifest.json"
 PROTO_SRC = REPO / "experiments" / "protocols" / "agent-runs.md"
 
-CONDITIONS = ["Ours-Full", "Ours-NoAlign", "Ours-NoEvidence", "Ours-NoContext"]
+CONDITIONS = ["Ours-Full", "Ours-2Stage", "Ours-NoAlign", "Ours-NoEvidence", "Ours-NoContext"]
+STAGE1_CONDITIONS = ["Ours-Full", "Ours-NoAlign", "Ours-NoEvidence", "Ours-NoContext"]
 
 ABLATION_DEF = {
     "Ours-Full": "无差异：完整执行 S0–S7（限于第 7/15 章）。",
+    "Ours-2Stage": ("同代理交互形态与同输出契约的两阶段粒度消融（6.D1）：不走 S0–S7 细粒度八阶段交接与外部对齐/补足，"
+                    "压缩为两步——第 1 步在原书分段上直接产出九类语境边界实体（含段落锚点与书内描述），"
+                    "第 2 步在已建实体上直接裁决并绑定行级证据产出 v12 规范 formal 关系（纯书内 origin=book，无 S3/S5）。"),
     "Ours-NoAlign": "跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常。",
     "Ours-NoEvidence": ("免掉行级证据：不要求 formal 关系绑定 evidence.csv 的行号证据、不要求断言带证据跨度；"
                         "段落锚点照常保留——每条书内实体与关系仍须注明出自哪一段（source_units.jsonl 以及 "
@@ -63,6 +67,7 @@ ABLATION_DEF = {
 
 EVIDENCE_CLAUSE = {
     "Ours-Full": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
+    "Ours-2Stage": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
     "Ours-NoAlign": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
     "Ours-NoEvidence": "evidence.csv 不产出（本消融免掉行级证据；段落锚点照常，source_units.jsonl、entity_meta.csv 与 relation_meta.csv 的 source_units 仍必供）",
     "Ours-NoContext": "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）",
@@ -139,7 +144,26 @@ def apply_trim(cond: str, box: Path) -> list[str]:
     if cond == "Ours-Full":
         return trimmed
 
-    if cond == "Ours-NoAlign":
+    if cond == "Ours-2Stage":
+        disabled_note = (
+            "---\nname: {name}\nkind: leaf\nphase: current\n"
+            "description: 【Ours-2Stage 消融】本阶段不单独执行；八阶段流水线压缩为两阶段。\n---\n\n"
+            "# {name}（Ours-2Stage 消融：不单独执行）\n\n"
+            "本运行为 6.D1 定义的同契约两阶段粒度消融（`Ours-2Stage`）：不独立执行 S3 外部身份对齐与 S5 外部补足，"
+            "全部运行压缩为两阶段——（1）原书分段与九类实体直接建卡（含段落锚点与书内描述）；"
+            "（2）在已建实体上直接抽取并绑定行级证据产出 v12 规范 `formal` 关系（纯书内 `origin=book`）。\n"
+        )
+        for skill_name in ("verify", "enrich"):
+            rel = f".agents/skills/{skill_name}/SKILL.md"
+            (box / rel).write_text(disabled_note.format(name=skill_name), encoding="utf-8")
+            trimmed.append(f"{rel}（替换为 Ours-2Stage 停用说明）")
+        for rel in (".agents/pipeline.md", ".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md"):
+            p = box / rel
+            p.write_text(p.read_text(encoding="utf-8").rstrip("\n") + override_section(cond),
+                         encoding="utf-8")
+            trimmed.append(f"{rel}（追加 Ours-2Stage 两阶段压缩覆盖节）")
+
+    elif cond == "Ours-NoAlign":
         (box / ".agents/skills/verify/SKILL.md").write_text(VERIFY_ABLATED, encoding="utf-8")
         trimmed.append(".agents/skills/verify/SKILL.md（整文件替换为消融版）")
         pipe = box / ".agents/pipeline.md"
@@ -179,14 +203,22 @@ def apply_trim(cond: str, box: Path) -> list[str]:
 # ---------------- 文档 ----------------
 
 def agents_md(cond: str, run_id: str) -> str:
-    ext_rule = (
-        "3. 本条件（Ours-NoAlign）依消融定义跳过 S3 跨名语义消歧与外部身份核对；S5 若采用外部权威源补足，"
-        "须遵守第 4 条双源隔离与快照归档。"
-        if cond == "Ours-NoAlign" else
-        "3. 外部检索受控边界（路线 2）：S3 外部身份对齐与 S5 缺口补足允许访问公开权威外部库"
-        "（Wikidata/Wikipedia/Getty/VIAF/DBI/馆藏目录等），但严禁搜索本项目仓库，严禁拿转引/复述"
-        " Haskell 本书的二手网页充当书内依据或倒填原书 S2 未抽出的断言。"
-    )
+    if cond == "Ours-2Stage":
+        ext_rule = (
+            "3. 本条件（Ours-2Stage，6.D1 流程粒度消融）不执行独立 S3 外部身份核对与 S5 外部补足，"
+            "全程仅基于两章原书输入分两步（第 1 步分段+实体建表，第 2 步关系裁决+行级证据绑定）产出纯书内 `origin=book` 产物。"
+        )
+    elif cond == "Ours-NoAlign":
+        ext_rule = (
+            "3. 本条件（Ours-NoAlign）依消融定义跳过 S3 跨名语义消歧与外部身份核对；S5 若采用外部权威源补足，"
+            "须遵守第 4 条双源隔离与快照归档。"
+        )
+    else:
+        ext_rule = (
+            "3. 外部检索受控边界（路线 2）：S3 外部身份对齐与 S5 缺口补足允许访问公开权威外部库"
+            "（Wikidata/Wikipedia/Getty/VIAF/DBI/馆藏目录等），但严禁搜索本项目仓库，严禁拿转引/复述"
+            " Haskell 本书的二手网页充当书内依据或倒填原书 S2 未抽出的断言。"
+        )
     return f"""# {cond} 冻结实验运行沙箱（run_id {run_id}）
 
 这是 E1 方法对照实验的 Ours-* 运行沙箱，不是主仓库工作区。本文件是本目录内的最高入口规则。

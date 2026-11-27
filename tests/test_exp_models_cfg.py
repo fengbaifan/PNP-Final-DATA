@@ -128,3 +128,34 @@ def test_readme_mentions_every_api_key_env():
     for entry in cfg["roles"].values():
         if entry.get("api_key_env"):
             assert entry["api_key_env"] in readme
+
+
+def test_d1_dual_model_matrix_and_snapshot_guard(monkeypatch):
+    from experiments.runners import common
+    import pytest
+
+    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    d1 = cfg["d1_matrix"]
+    assert d1["formal_main_table"]["stratification"] == "per_model_track_no_cross_model_diff"
+    assert set(d1["formal_main_table"]["systems"]) == {
+        "Onestep", "Twostage", "GraphRAG", "LightRAG", "Ours-Full"
+    }
+    tracks = d1["formal_main_table"]["model_tracks"]
+    assert set(tracks) == {"deepseek", "glm"}
+    for track_name, tspec in tracks.items():
+        for sys_name, role_name in tspec["system_roles"].items():
+            assert role_name in cfg["roles"], f"{track_name}/{sys_name} -> {role_name}"
+            assert cfg["roles"][role_name]["model_track"] == track_name
+
+    abls = d1["formal_ablations_glm_only"]
+    assert abls["interaction_bridge_baseline"] == {"SingleShot-Contract": "singleshot_contract_main"}
+    assert "Ours-2Stage" in abls["conditions"]
+
+    # 快照门禁：DeepSeek 已钉死具体日期后缀通过，未钉死的 UNPINNED_ALIAS 在正式模式下必须拒绝
+    monkeypatch.setenv("ONESTEP_DEEPSEEK_API_KEY", "dummy-key")
+    checked = common.check_models(cfg, ("onestep_main",), "Onestep", require_pinned_snapshot=True)
+    assert checked["onestep_main"]["snapshot_id"] == "DeepSeek-V4.1-Flash-1017"
+
+    with pytest.raises(ValueError, match="snapshot_id"):
+        common.check_models(cfg, ("singleshot_contract_main",), "SingleShot-Contract",
+                            require_pinned_snapshot=True)

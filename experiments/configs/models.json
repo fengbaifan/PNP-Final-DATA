@@ -1,5 +1,62 @@
 {
-  "comment": "模型与计价当前配置（roles 为全装置唯一模型切换点，密钥只走环境变量，价格单位统一为 CNY ¥/1M tokens；历史演进与裁决依据归档于 experiments/log.md）：Onestep/Twostage/GraphRAG/LightRAG 四基线各自绑定独立 DeepSeek 密钥环境变量且统一设 thinking=disabled；embed_unified（本机 vLLM bge-m3 :8000，send_dimensions=false）与 rerank_unified（本机 vLLM bge-reranker :8001）免计费；ours_main / answer_open / answer_closed / draft_b 经本机 claude -p 执行 glm-5.3；异源双裁判为 judge_a（claude -p 执行 glm-5.4）与 judge_b（agy -p 执行 gemini-4-hydrogen）；draft_a / e4_cross / match_assist 经单发 API 调用。",
+  "comment": "模型与计价当前配置（roles 为全装置唯一模型切换点，密钥只走环境变量，价格单位统一为 CNY ¥/1M tokens；历史演进与裁决依据归档于 experiments/log.md）。按 2026-11-27 审查决策 6.D1 分两阶段推进：Stage1 开发迭代期保持默认角色不变以验证流程（产物不进论文）；Stage2 正式产出论文主表采用 2 模型轨（deepseek: DeepSeek-V4.1-Flash-1017；glm: glm-5.3 带快照标识）× 5 系统全矩阵按模型分层独立评分与汇报，并在 glm 轨单列同契约单发基线 SingleShot-Contract（闭合多轮交互与契约缺口）及四消融（Ours-2Stage / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext）。双裁判为 judge_a（claude -p 执行 glm-5.4，与 glm-5.3 同族故主表严禁跨模型直接比绝对分差）与 judge_b（agy -p 执行 gemini-4-hydrogen）。",
+  "d1_matrix": {
+    "policy": "two_phase_stratified",
+    "dev_stage": {
+      "note": "Stage1-Dryrun 开发迭代期沿用各运行器默认角色，产物仅验流程可运行，不进入论文数字"
+    },
+    "formal_main_table": {
+      "stratification": "per_model_track_no_cross_model_diff",
+      "judge_homogeneity_note": "judge_a (glm-5.4) 与 glm-5.3 同族，主表按 deepseek / glm 分层独立汇报，只检验层内系统排序一致性，不跨模型比较绝对增益幅度",
+      "systems": [
+        "Onestep",
+        "Twostage",
+        "GraphRAG",
+        "LightRAG",
+        "Ours-Full"
+      ],
+      "model_tracks": {
+        "deepseek": {
+          "canonical_model": "DeepSeek-V4.1-Flash-1017",
+          "runs_subdir": "deepseek",
+          "system_roles": {
+            "Onestep": "onestep_main",
+            "SingleShot-Contract": "singleshot_contract_deepseek",
+            "Twostage": "twostage_main",
+            "GraphRAG": "graphrag_index",
+            "LightRAG": "lightrag_index",
+            "Ours-Full": "ours_deepseek"
+          }
+        },
+        "glm": {
+          "canonical_model": "glm-5.3",
+          "runs_subdir": "glm",
+          "requires_pinned_snapshot": true,
+          "system_roles": {
+            "Onestep": "onestep_glm",
+            "SingleShot-Contract": "singleshot_contract_main",
+            "Twostage": "twostage_glm",
+            "GraphRAG": "graphrag_glm",
+            "LightRAG": "lightrag_glm",
+            "Ours-Full": "ours_main"
+          }
+        }
+      }
+    },
+    "formal_ablations_glm_only": {
+      "model_track": "glm",
+      "role": "ours_main",
+      "interaction_bridge_baseline": {
+        "SingleShot-Contract": "singleshot_contract_main"
+      },
+      "conditions": [
+        "Ours-2Stage",
+        "Ours-NoAlign",
+        "Ours-NoEvidence",
+        "Ours-NoContext"
+      ]
+    }
+  },
   "fill_at_freeze": [
     "roles.onestep_main.model",
     "roles.onestep_main.prices.in_per_1m",
@@ -38,6 +95,8 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "ONESTEP_DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
+      "model_track": "deepseek",
+      "snapshot_id": "DeepSeek-V4.1-Flash-1017",
       "thinking": "disabled",
       "prices": {
         "in_per_1m": 2.0,
@@ -49,6 +108,8 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "TWO_STEP_DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
+      "model_track": "deepseek",
+      "snapshot_id": "DeepSeek-V4.1-Flash-1017",
       "thinking": "disabled",
       "prices": {
         "in_per_1m": 2.0,
@@ -60,6 +121,8 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "GRAPHRAG_DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
+      "model_track": "deepseek",
+      "snapshot_id": "DeepSeek-V4.1-Flash-1017",
       "thinking": "disabled",
       "prices": {
         "in_per_1m": 2.0,
@@ -71,6 +134,8 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "LIGHTRAG_DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
+      "model_track": "deepseek",
+      "snapshot_id": "DeepSeek-V4.1-Flash-1017",
       "thinking": "disabled",
       "prices": {
         "in_per_1m": 2.0,
@@ -195,10 +260,106 @@
       "provider": "claude-cli",
       "cli": "claude",
       "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "UNPINNED_ALIAS:glm-5.3",
       "cli_env": {
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
       },
       "cli_timeout_s": 2400,
+      "prices": {
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
+      }
+    },
+    "ours_deepseek": {
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "model": "DeepSeek-V4.1-Flash-1017",
+      "model_track": "deepseek",
+      "snapshot_id": "DeepSeek-V4.1-Flash-1017",
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
+    },
+    "singleshot_contract_main": {
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "UNPINNED_ALIAS:glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 2400,
+      "prices": {
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
+      }
+    },
+    "singleshot_contract_deepseek": {
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key_env": "ONESTEP_DEEPSEEK_API_KEY",
+      "model": "deepseek-flash",
+      "model_track": "deepseek",
+      "snapshot_id": "DeepSeek-V4.1-Flash-1017",
+      "thinking": "disabled",
+      "prices": {
+        "in_per_1m": 2.0,
+        "out_per_1m": 8.0
+      }
+    },
+    "onestep_glm": {
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "UNPINNED_ALIAS:glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 2400,
+      "prices": {
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
+      }
+    },
+    "twostage_glm": {
+      "provider": "claude-cli",
+      "cli": "claude",
+      "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "UNPINNED_ALIAS:glm-5.3",
+      "cli_env": {
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
+      },
+      "cli_timeout_s": 2400,
+      "prices": {
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
+      }
+    },
+    "graphrag_glm": {
+      "provider": "glm",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "api_key_env": "GLM_API_KEY",
+      "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "UNPINNED_ALIAS:glm-5.3",
+      "prices": {
+        "in_per_1m": 8.0,
+        "out_per_1m": 28.0
+      }
+    },
+    "lightrag_glm": {
+      "provider": "glm",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "api_key_env": "GLM_API_KEY",
+      "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "UNPINNED_ALIAS:glm-5.3",
       "prices": {
         "in_per_1m": 8.0,
         "out_per_1m": 28.0

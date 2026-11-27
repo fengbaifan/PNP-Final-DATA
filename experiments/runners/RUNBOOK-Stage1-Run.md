@@ -72,11 +72,14 @@ python -m experiments.expkit.synth.cli_synth calibration \
   `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --inputs <快照 tables> --out experiments/.work/index/kb_enriched.npz`
 - **`GraphRAG` / `LightRAG` 全章索引**：两章合一一次索引，同时充当 E1 基线产物与 E3 检索条件（`GraphRAG` / `LightRAG`），两处复用。
 
-## 4 八系统构建运行（E1 方法对照与消融）
+## 4 系统构建运行（E1 方法对照与消融：6.D1 两阶段矩阵）
 
-- `Onestep` / `Twostage`（两条脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本（CLI `--chapter` 单章调用仅用于冒烟/排查）；
-- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结；
-- `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
+- **阶段策略（6.D1）**：
+  1. `Stage1` 开发迭代期：沿用 `models.json` 默认角色跑通全链路、配合 `Stage1-Dryrun` 验通评分装置（此阶段产物仅验装置可运行，不进入论文数字）；
+  2. `Stage2` 正式双模型矩阵：主表按模型轨分层独立落盘至 `--out-root experiments/data/runs/deepseek`（`DeepSeek-V4.1-Flash-1017`）与 `--out-root experiments/data/runs/glm`（`glm-5.3` 钉死具体版本快照，启动时传 `--require-pinned-snapshot`），覆盖 `Onestep` / `Twostage` / `GraphRAG` / `LightRAG` + `Ours-Full` 五系统（因 `judge_a` 与 `glm-5.3` 同族，严禁跨模型合并目录或直接比绝对分差）；`glm` 轨另跑同契约单发基线 `SingleShot-Contract`（`python -m experiments.runners.singleshot_contract --chapters 7,15 --role singleshot_contract_main --out-root experiments/data/runs/glm --run-id r1-<date>`）及四个消融条件（`Ours-2Stage` / `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）。
+- `Onestep` / `SingleShot-Contract` / `Twostage`（脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——CLI 传 `--chapters 7,15`（或 `run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本；单章 `--chapter` 仅用于冒烟/排查），模型轨通过 `--role` 切换并自动写 `_meta.json`；
+- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；`Ours-Full` ×3、四消融（`Ours-2Stage` / `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入对应 `runs/` 目录冻结；
+- `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮（通过 `--role graphrag_index|graphrag_glm`、`lightrag_index|lightrag_glm` 切换模型轨）；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
 
 ## 5 问答作答（E3：同一题集、六种检索条件）
 
