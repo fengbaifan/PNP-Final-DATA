@@ -7,13 +7,13 @@ from experiments.runners import common
 
 def test_check_stage1_run_missing_reported(tmp_path):
     runs = tmp_path / "runs"; runs.mkdir()
-    (runs / "Oneshot").mkdir(); (runs / "Oneshot" / "r1").mkdir()
-    (runs / "Oneshot" / "r1" / "entities.csv").write_text("entity_id\n", encoding="utf-8")
+    (runs / "Onestep").mkdir(); (runs / "Onestep" / "r1").mkdir()
+    (runs / "Onestep" / "r1" / "entities.csv").write_text("entity_id\n", encoding="utf-8")
     res = stage1.check("Stage1-Run", runs_root=runs, scores_root=tmp_path / "scores",
                        indexes_root=tmp_path / "idx", audit_root=tmp_path / "audit",
                        drafting_root=tmp_path / "drafting")
     assert res["ok"] is False
-    assert any("Oneshot" in m and "r2" in m for m in res["missing"])
+    assert any("Onestep" in m and "r2" in m for m in res["missing"])
     assert any("E4" in m for m in res["missing"])
 
 
@@ -54,7 +54,7 @@ def _full_stage1_tree(root, e4_suffix=""):
     e4_suffix：E4 各轮目录名的后缀。prepare_e4 按协议生成 r<N>-<日期>，故可传 "-20261126" 复现真实命名。
     """
     root = Path(root)
-    for sys_, rounds in {"Oneshot": 3, "Twostage": 3, "Ours-Full": 3,
+    for sys_, rounds in {"Onestep": 3, "Twostage": 3, "Ours-Full": 3,
                          "GraphRAG": 1, "LightRAG": 1,
                          "Ours-NoAlign": 1, "Ours-NoEvidence": 1, "Ours-NoContext": 1}.items():
         for i in range(1, rounds + 1):

@@ -133,7 +133,7 @@ def test_every_file_the_writer_produces_is_read_back_as_written(tmp_path):
     assert b.read_errors == {} and b.foreign_files == {}
 
 
-# ---------------- 限定表重复键：Track A 今天报错，Track B 取后一行，统一为报错 ----------------
+# ---------------- 限定表重复键：图结构评分报错，事实保留评分取后一行，统一为报错 ----------------
 
 def test_duplicate_qualifier_key_is_an_error_naming_the_key(tmp_path):
     run = _full_round(tmp_path / "runs" / "Twostage" / "r1")

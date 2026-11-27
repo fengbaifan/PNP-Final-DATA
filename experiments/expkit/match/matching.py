@@ -1,11 +1,11 @@
 """LLM 辅助候选匹配协议（spec §5.3）的"候选生成"半边 + 重复端点扫描预备。
 
-spec §5.3：系统输出与金标的实体对齐不用名称匹配，采用"LLM 辅助候选匹配 +
+spec §5.3：系统输出与金标的实体匹配不靠名称匹配，采用"LLM 辅助候选匹配 +
 歧义项人工确认"两步协议。本模块只做第一步的机器半边：
 
 - propose_matches：注入两侧实体清单（id/名称/类型），LLM 返回候选配对数组；
   逐项校验 id 与 match_type，不合法项静默丢弃（LLM 输出噪声是预期，不值得
-  中断整轮）；确认全部留给人工——本模块不产生任何最终对齐决定。
+  中断整轮）；确认全部留给人工——本模块不产生任何最终匹配决定。
 - write_match_draft：候选配对落两份 CSV——主表（confirmed 列全空，留人工
   确认）与歧义队列（低置信 + 同侧多配对落败对）。多配对裁决（质量审查
   修正确认的口径）：任一侧多配对时该侧最优保留、落败对入队；金标侧先裁、
@@ -235,7 +235,7 @@ def write_match_draft(
     """候选配对落人工确认草稿：返回（主表行, 歧义队列条数）。
 
     默认（auto_confirm=False, system='', run_id=''）输出五列主表且 confirmed 全空，
-    供人工审填；传入 system/run_id 时输出带轮次隔离列的多轮对齐表；传入
+    供人工审填；传入 system/run_id 时输出带轮次隔离列的多轮匹配表；传入
     auto_confirm=True 时对非歧义高置信保留对（>= threshold）预置 confirmed='true'，
     歧义项不预置并写入 ambiguity_csv。
     """
@@ -282,7 +282,7 @@ def scan_duplicate_endpoints(gold_rels: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# 可扩展三级漏斗实体对齐（spec 2026-11-24 §3.3：支持 1,600+ 实体无截断对齐）
+# 可扩展三级漏斗实体匹配（spec 2026-11-24 §3.3：支持 1,600+ 实体无截断匹配）
 # ---------------------------------------------------------------------------
 
 _PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
@@ -413,7 +413,7 @@ def match_entities_funnel(
     cost_rows_out: list | None = None,
     dropped_out: list[int] | None = None,
 ) -> list[dict]:
-    """三级漏斗实体对齐（Tier 1 跨度/唯一全名锚定 -> Tier 2 字符3-gram+词项+可选向量 Top-K 召回 -> Tier 3 上下文分批 LLM 消歧）。
+    """三级漏斗实体匹配（Tier 1 跨度/唯一全名锚定 -> Tier 2 字符3-gram+词项+可选向量 Top-K 召回 -> Tier 3 上下文分批 LLM 消歧）。
 
     相比旧 propose_matches（|sys| > 200 即抛异常），本函数可将 1,600+ 系统实体通过
     Tier 1 + Tier 2 压缩为每批仅注入 ≤ batch_size × top_k 候选上下文行，彻底消除规模瓶颈。

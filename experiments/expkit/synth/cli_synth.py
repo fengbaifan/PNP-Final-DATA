@@ -247,7 +247,7 @@ def main(argv=None) -> None:
 
     p = sub.add_parser(
         "build-gold",
-        help="构建 Schema v3 四表答案键目录（synth-draft 空跑草稿适配 / adjudicated 正式审定金标）",
+        help="构建 Schema v3 四表答案键目录（synth-draft 空跑草稿适配 / adjudicated 审定金标）",
     )
     p.add_argument("--synth", required=True, help="diff 输出根目录（如 experiments/data/drafting/synth）")
     p.add_argument("--chapters", default="7,15", help="章号逗号分隔（默认 7,15）")
@@ -256,7 +256,7 @@ def main(argv=None) -> None:
         required=True,
         choices=("synth-draft", "adjudicated"),
         help="synth-draft=仅取双模型一致项生成空跑草稿适配版（禁止写 gold/）；"
-             "adjudicated=读取人工审定后的 review-windows-* 与 cluster-draft.csv 生成正式金标",
+             "adjudicated=读取人工审定后的 review-windows-* 与 cluster-draft.csv 生成审定金标",
     )
     p.add_argument("--out", required=True, help="输出目录（如 experiments/data/drafting/adapted-synth-draft）")
     p.add_argument("--clusters", default=None, help="可选：逗号分隔的跨段聚类表路径覆盖")

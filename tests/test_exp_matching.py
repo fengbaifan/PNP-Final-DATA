@@ -153,7 +153,7 @@ def test_propose_matches_drops_noise_and_counts():
 
 
 def test_match_entities_funnel_scales_above_1600_without_error():
-    """三级漏斗对齐：系统实体达 1,650 条时不再抛 200 上限异常，
+    """三级漏斗匹配：系统实体达 1,650 条时不再抛 200 上限异常，
     Tier 1 直接锁定精确匹配，Tier 2 将剩余候选压缩为 Top-K 后送 Tier 3。"""
     gold = {
         "g1": {"name": "Guercino", "type": "person"},
@@ -228,12 +228,12 @@ def test_write_match_draft_auto_confirm_and_scoped(tmp_path):
     ]
     rows, n_queue = matching.write_match_draft(
         pairs, tmp_path / "em.csv", tmp_path / "amb.csv",
-        threshold=0.8, auto_confirm=True, system="Oneshot", run_id="r1",
+        threshold=0.8, auto_confirm=True, system="Onestep", run_id="r1",
     )
     assert n_queue == 1
     by_gid = {r["gold_id"]: r for r in rows}
     assert by_gid["g1"]["confirmed"] == "true"
-    assert by_gid["g1"]["system"] == "Oneshot" and by_gid["g1"]["run_id"] == "r1"
+    assert by_gid["g1"]["system"] == "Onestep" and by_gid["g1"]["run_id"] == "r1"
     assert by_gid["g2"]["confirmed"] == ""   # 低置信歧义项不预置 true
 
 
@@ -276,8 +276,8 @@ def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
     (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
 
     # 两轮使用完全相同的 sys_id="ent-1"，但在 r1 指向 Guercino、在 r2 指向 Salvator Rosa
-    r1 = tmp_path / "runs" / "Oneshot" / "r1"
-    r2 = tmp_path / "runs" / "Oneshot" / "r2"
+    r1 = tmp_path / "runs" / "Onestep" / "r1"
+    r2 = tmp_path / "runs" / "Onestep" / "r2"
     e4 = tmp_path / "runs" / "E4" / "repeat" / "r1"
     r1.mkdir(parents=True)
     r2.mkdir(parents=True)
@@ -297,12 +297,12 @@ def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
     rows = list(csv.DictReader(open(gold / "entity_matches.csv", encoding="utf-8-sig")))
     assert len(rows) == 2
     by_run = {(r["system"], r["run_id"]): r for r in rows}
-    assert by_run[("Oneshot", "r1")]["gold_id"] == "g1"
-    assert by_run[("Oneshot", "r1")]["confirmed"] == "true"
-    assert by_run[("Oneshot", "r2")]["gold_id"] == "g2"
-    assert by_run[("Oneshot", "r2")]["confirmed"] == "true"
+    assert by_run[("Onestep", "r1")]["gold_id"] == "g1"
+    assert by_run[("Onestep", "r1")]["confirmed"] == "true"
+    assert by_run[("Onestep", "r2")]["gold_id"] == "g2"
+    assert by_run[("Onestep", "r2")]["confirmed"] == "true"
     meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
-    assert set(meta["runs"]["Oneshot"].keys()) == {"r1", "r2"}
+    assert set(meta["runs"]["Onestep"].keys()) == {"r1", "r2"}
 
 
 def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):

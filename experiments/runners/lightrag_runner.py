@@ -15,7 +15,7 @@ LightRAG 指标适配口径（spec §5.1 与 Schema v3 双轨评测）：
   九类纯标签（common.entity_types_guidance()，整体替换内置 11 类默认
   指导——传入即替换不叠加，prompt.py resolve_entity_extraction_prompt_
   profile），与 GraphRAG/Twostage 同目标词表（spec §5.2）；评分侧同报严格（类型一致）与
-  免类型（Relaxed）双口径实体 F1（GraphRAG/LightRAG 均透传各自框架产出的类型）；
+  宽松（免类型）双口径实体 F1（GraphRAG/LightRAG 均透传各自框架产出的类型）；
 - 关系仅宽松 F1：谓词 freeform（取框架关系行的 keywords 字段原样——
   LightRAG 的谓词类似物，空则退 description），由裁判层映射，不做
   受控谓词表过滤；
@@ -417,7 +417,7 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
         if (workdir / "kv_store_relation_chunks.json").is_file() else {}
     )
 
-    # 从 graphml 提取实体与关系的完整 description（供 Track B 原子事实保留率评测）
+    # 从 graphml 提取实体与关系的完整 description（供事实保留评分）
     ent_desc: dict[str, str] = {}
     rel_desc: dict[tuple[str, str], str] = {}
     gml_path = workdir / "graph_chunk_entity_relation.graphml"

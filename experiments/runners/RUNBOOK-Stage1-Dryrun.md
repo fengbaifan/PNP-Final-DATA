@@ -6,7 +6,7 @@
 
 歧义项只记「待人工」日志，统一延迟至 `Stage2-Gold` / `Stage2-Eval` 一次处理，不重复消耗人工触点。
 
-## 1 草稿适配与实体对齐（产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
+## 1 草稿适配与实体匹配（产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
 
 - **草稿适配（Schema v3 四表答案键生成）**：`synth-draft` 分母 = 双模型**一致项**（`diff` 步 `merged-windows-*` 中 `disagree_fields` 为空的行）；分歧项排除并保留在 `review-windows-*` 待 `Stage2-Gold` 审定。适配产物落 `experiments/data/drafting/adapted-synth-draft/`——命令内置红线护栏，禁止写入 `experiments/data/gold/`：
 
@@ -16,7 +16,7 @@
       --mode synth-draft --out experiments/data/drafting/adapted-synth-draft
   ```
 
-- **端点对齐（按 `system` + `run_id` 轮次隔离生成 `entity_matches.csv`）**：
+- **实体匹配（按 `system` + `run_id` 轮次隔离生成 `entity_matches.csv`）**：
   - 离线零 API 成本空跑（Tier 1 跨度/唯一名称精确锁定预置 `confirmed=true`，Tier 2 低置信候选与多配对落败项不预置、进入 `entity_matches_ambiguity.csv`）：
 
     ```bash
@@ -73,7 +73,7 @@ python -m experiments.scoring.judge_layer --mode map-predicates \
     --predicates experiments/configs/predicates.json --judges judge_a \
     --out experiments/data/output/scores/synth-draft/e1
 
-# E1 Track B 架构中立原子事实保留率与认识论保真度（纯书内窗口子图）
+# E1 事实保留评分：原子事实保留率与认识论保真率（纯书内窗口子图）
 python -m experiments.scoring.fact_retention \
     --runs experiments/data/runs \
     --gold experiments/data/drafting/adapted-synth-draft \

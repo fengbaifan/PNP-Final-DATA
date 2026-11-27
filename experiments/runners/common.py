@@ -119,7 +119,7 @@ def json_object_snippet(text: str) -> dict | None:
 def parse_object(text: str, system: str, context: str = "") -> dict:
     """解析阶段输出为对象：主路径 json.loads 纯对象，失败退平衡花括号段提取。
 
-    system/context 参数化错误前缀（如 ("Oneshot")、("Twostage", "第2块实体")），文案形如
+    system/context 参数化错误前缀（如 ("Onestep")、("Twostage", "第2块实体")），文案形如
     "Twostage 第2块实体输出无法解析为 JSON 对象：…"。
     """
     s = text.strip()

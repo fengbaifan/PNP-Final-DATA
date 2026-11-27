@@ -237,11 +237,11 @@ def test_client_for_role_dispatches_claude_cli(monkeypatch):
     monkeypatch.setenv("T_KEY", "k")
     models = {"roles": {
         "draft_b": dict(CFG),
-        "oneshot_main": {"provider": "deepseek", "base_url": "https://api.test/v1",
+        "onestep_main": {"provider": "deepseek", "base_url": "https://api.test/v1",
                     "api_key_env": "T_KEY", "model": "m",
                     "prices": {"in_per_1m": 1.0, "out_per_1m": 2.0}}}}
     b = llm.client_for_role(models, "draft_b")
     assert isinstance(b, claude_cli.ClaudeCliClient) and b.model == "glm-5.3"
-    assert isinstance(llm.client_for_role(models, "oneshot_main"), llm.ChatClient)
+    assert isinstance(llm.client_for_role(models, "onestep_main"), llm.ChatClient)
     with pytest.raises(KeyError):
         llm.client_for_role(models, "nope")

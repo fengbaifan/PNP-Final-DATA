@@ -388,7 +388,7 @@ def _protocol_and_sandbox_entry() -> dict[str, str]:
 
 
 def test_book_only_description_rule_covers_relation_descriptions():
-    """关系描述与实体描述一样会进入 Track B 的邻域上下文，“只写书内陈述”须同时覆盖两者。"""
+    """关系描述与实体描述一样会进入事实保留评分的邻域上下文，“只写书内陈述”须同时覆盖两者。"""
     for where, text in _protocol_and_sandbox_entry().items():
         assert "关系描述" in text and "只写两章书内陈述" in text, where
 

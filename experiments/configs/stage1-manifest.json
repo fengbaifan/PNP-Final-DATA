@@ -1,8 +1,8 @@
 {
-  "comment": "Stage1-Run / Stage1-Dryrun 完备性期待清单。Stage1-Run：系统×轮次（Oneshot/Twostage/Ours-Full ×3、GraphRAG/LightRAG 与三消融 ×1；run_id 以首段 r<N> 计轮，兼容 r<N>-<date>）、E4 三组（repeat r1–r3；crossmodel r1；perturb 六目录 p1/p2）、E3 问答六条件作答目录（ClosedBook/BookRAG/KB/BookPlusKB/GraphRAG/LightRAG）、检索索引、审计抽样表五层（experiments/data/audit/）+ 原文窗口两章（experiments/data/drafting/windows/）。Stage1-Dryrun：experiments/data/output/scores/synth-draft/ 下必备文件清单。与 tests/test_exp_stage1.py::_full_stage1_tree 夹具一一对应——改本清单须同步改夹具。",
+  "comment": "Stage1-Run / Stage1-Dryrun 完备性期待清单。Stage1-Run：系统×轮次（Onestep/Twostage/Ours-Full ×3、GraphRAG/LightRAG 与三消融 ×1；run_id 以首段 r<N> 计轮，兼容 r<N>-<date>）、E4 三组（repeat r1–r3；crossmodel r1；perturb 六目录 p1/p2）、E3 问答六条件作答目录（ClosedBook/BookRAG/KB/BookPlusKB/GraphRAG/LightRAG）、检索索引、审计抽样表五层（experiments/data/audit/）+ 原文窗口两章（experiments/data/drafting/windows/）。Stage1-Dryrun：experiments/data/output/scores/synth-draft/ 下必备文件清单。与 tests/test_exp_stage1.py::_full_stage1_tree 夹具一一对应——改本清单须同步改夹具。",
   "Stage1-Run": {
     "system_rounds": {
-      "Oneshot": 3,
+      "Onestep": 3,
       "Twostage": 3,
       "Ours-Full": 3,
       "GraphRAG": 1,

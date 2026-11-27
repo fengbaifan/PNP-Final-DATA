@@ -1,10 +1,10 @@
-"""E1 实体对齐批量执行入口：runs/<system>/<run_id>/ × 答案键目录 → entity_matches.csv。
+"""E1 实体匹配批量执行入口：runs/<system>/<run_id>/ × 答案键目录 → entity_matches.csv。
 
-对每个参评系统与运行轮次独立执行三级漏斗对齐（`matching.match_entities_funnel`）与一对一竞争裁决
+对每个参评系统与运行轮次独立执行三级漏斗匹配（`matching.match_entities_funnel`）与一对一竞争裁决
 （`matching.adjudicate_match_pairs`），按 `(system, run_id)` 显式隔离落盘，防止同名/同 slug 实体
 跨轮次或跨系统串配：
 - `<gold>/entity_matches.csv`：主匹配表（含 `system, run_id, gold_id, sys_id, match_type, tier, confirmed, reason`）；
-  规则层、Track B、单盲池化经 `match_table.confirmed_pairs_for_run` 读它，某一轮没有已确认配对落进评测范围即拒评
+  规则层、事实保留评分、单盲池化经 `match_table.confirmed_pairs_for_run` 读它，某一轮没有已确认配对落进评测范围即拒评
 - `<gold>/entity_matches_ambiguity.csv`：待人工复核歧义队列（`multi_match` 落败对 + `low_confidence` 低置信对）
 - `<gold>/entity_matches_meta.json`：各轮次覆盖率、各漏斗层级计数、模式与调用成本台账
 
@@ -72,7 +72,7 @@ def match_all_runs(
     batch_size: int = 20,
     systems: set[str] | None = None,
 ) -> dict:
-    """对 runs_root 下全部参评系统的各轮次执行独立三级漏斗对齐并写出匹配表。"""
+    """对 runs_root 下全部参评系统的各轮次执行独立三级漏斗匹配并写出匹配表。"""
     runs_path = Path(runs_root)
     gold_path = Path(gold_dir)
     if not runs_path.is_dir():
@@ -196,7 +196,7 @@ def match_all_runs(
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
         prog="python -m experiments.expkit.match.cli_match",
-        description="对参评系统各运行轮次执行三级漏斗实体对齐并生成轮次隔离的 entity_matches.csv",
+        description="对参评系统各运行轮次执行三级漏斗实体匹配并生成轮次隔离的 entity_matches.csv",
     )
     ap.add_argument("--runs", required=True, help="运行产物根目录（如 experiments/data/runs）")
     ap.add_argument("--gold", required=True, help="答案键目录（如 experiments/data/drafting/adapted-synth-draft）")
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--threshold", type=float, default=0.8, help="非歧义确认置信度阈值（默认 0.8）")
     ap.add_argument("--top-k", type=int, default=5, help="Tier 2 每金标簇召回候选上限（默认 5）")
     ap.add_argument("--batch-size", type=int, default=20, help="Tier 3 单次 LLM 消歧金标批大小（默认 20）")
-    ap.add_argument("--systems", default=None, help="可选：仅对齐逗号分隔的指定系统目录名")
+    ap.add_argument("--systems", default=None, help="可选：仅匹配逗号分隔的指定系统目录名")
     args = ap.parse_args(argv)
 
     if args.windows and not Path(args.windows).is_dir():

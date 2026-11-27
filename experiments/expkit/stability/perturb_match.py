@@ -1,8 +1,8 @@
 """E4 扰动不变性的实体匹配表生成：补上 `stability --perturb-matches-dir` 要读的 `<变体>.csv`。
 
 比较扰动前后的产出，得先把两轮的实体配上对（基线轮的 A 对应扰动轮的哪个 A'）。本模块以基线轮
-（`repeat/r1`）的实体为金标侧、`E4/perturb/<变体>/` 各目录的实体为系统侧，离线跑与 E1 同一套实体
-对齐（`expkit.match.cli_match.match_all_runs`：Tier 1 精确锁定 + Tier 2 字符召回，不调 LLM），
+（`repeat/r1`）的实体为基线侧、`E4/perturb/<变体>/` 各目录的实体为系统侧，离线跑与 E1 同一套实体
+匹配（`expkit.match.cli_match.match_all_runs`：Tier 1 精确锁定 + Tier 2 字符召回，不调 LLM），
 再把结果按变体拆成：
 
 - `<out>/<变体>.csv`：配对主表，列含 `gold_id`、`sys_id`、`confirmed`，`stability.invariance` 直接可读；
@@ -116,7 +116,7 @@ def build_perturb_matches(e4_root, baseline_dir, out_dir, *, threshold: float = 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
-        description="E4 扰动不变性的实体匹配表生成（基线轮为金标侧、各扰动变体为系统侧，离线不调 LLM）")
+        description="E4 扰动不变性的实体匹配表生成（基线轮为基线侧、各扰动变体为系统侧，离线不调 LLM）")
     ap.add_argument("--runs", required=True, help="E4 根目录（含 perturb/<变体>/，如 experiments/data/runs/E4）")
     ap.add_argument("--baseline", required=True,
                     help="基线轮目录（如 experiments/data/runs/E4/repeat/r1-20261126），须含 entities.csv")

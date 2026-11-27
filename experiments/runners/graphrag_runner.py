@@ -12,7 +12,7 @@ GraphRAG 指标适配口径（spec §5.1 与 Schema v3 双轨评测）：
 - 实体透传九类标签：索引经 _write_settings 注入九类纯标签对齐目标
   词表（GraphRAG 3.3.0 在 entities.parquet 中大写落盘，如 PERSON/WORK）；导出时
   strip().lower() 归一透传至 entities.csv 的 type 列（与 LightRAG 透传一致），同时参与
-  Strict Entity F1（类型一致）与 Relaxed Entity F1（免类型）双口径评测；
+  严格（类型一致）与宽松（免类型）实体 F1 双口径评测；
 - 关系仅宽松 F1：谓词 freeform（取框架关系行的 description 字段原样，
   由裁判层映射），不做受控谓词表过滤；
 - 证据指标 N/A：框架索引不产出章节行级证据绑定，evidence 恒空。

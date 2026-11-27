@@ -1,9 +1,9 @@
 {
-  "comment": "模型与计价当前配置（roles 为全装置唯一模型切换点，密钥只走环境变量，价格单位统一为 CNY ¥/1M tokens；历史演进与裁决依据归档于 experiments/log.md）：Oneshot/Twostage/GraphRAG/LightRAG 四基线各自绑定独立 DeepSeek 密钥环境变量且统一设 thinking=disabled；embed_unified（本机 vLLM bge-m3 :8000，send_dimensions=false）与 rerank_unified（本机 vLLM bge-reranker :8001）免计费；ours_main / answer_open / answer_closed / draft_b 经本机 claude -p 执行 glm-5.3；异源双裁判为 judge_a（claude -p 执行 glm-5.4）与 judge_b（agy -p 执行 gemini-4-hydrogen）；draft_a / e4_cross / match_assist 经单发 API 调用。",
+  "comment": "模型与计价当前配置（roles 为全装置唯一模型切换点，密钥只走环境变量，价格单位统一为 CNY ¥/1M tokens；历史演进与裁决依据归档于 experiments/log.md）：Onestep/Twostage/GraphRAG/LightRAG 四基线各自绑定独立 DeepSeek 密钥环境变量且统一设 thinking=disabled；embed_unified（本机 vLLM bge-m3 :8000，send_dimensions=false）与 rerank_unified（本机 vLLM bge-reranker :8001）免计费；ours_main / answer_open / answer_closed / draft_b 经本机 claude -p 执行 glm-5.3；异源双裁判为 judge_a（claude -p 执行 glm-5.4）与 judge_b（agy -p 执行 gemini-4-hydrogen）；draft_a / e4_cross / match_assist 经单发 API 调用。",
   "fill_at_freeze": [
-    "roles.oneshot_main.model",
-    "roles.oneshot_main.prices.in_per_1m",
-    "roles.oneshot_main.prices.out_per_1m",
+    "roles.onestep_main.model",
+    "roles.onestep_main.prices.in_per_1m",
+    "roles.onestep_main.prices.out_per_1m",
     "roles.twostage_main.model",
     "roles.twostage_main.prices.in_per_1m",
     "roles.twostage_main.prices.out_per_1m",
@@ -33,7 +33,7 @@
     "roles.e4_cross.prices.out_per_1m"
   ],
   "roles": {
-    "oneshot_main": {
+    "onestep_main": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "ONESTEP_DEEPSEEK_API_KEY",

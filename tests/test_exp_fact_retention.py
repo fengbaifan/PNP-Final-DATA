@@ -139,7 +139,7 @@ def test_plain_statement_with_schema_default_modality_is_not_epistemic_marked():
 
 
 def test_plain_statement_null_verdict_stays_out_of_epistemic_denominator(tmp_path):
-    """裁判对普通陈述句回答 null（不适用）时，不得记成“未保留”，也不得进入认识论保真度的分母。"""
+    """裁判对普通陈述句回答 null（不适用）时，不得记成“未保留”，也不得进入认识论保真率的分母。"""
     plain = {
         "statement_id": "st_plain", "statement_kind": "relational",
         "quote": "On a ceiling of the Queen's house, built by Inigo Jones, he painted canvases.",
@@ -263,7 +263,7 @@ def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, mo
 
 
 def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path, monkeypatch):
-    """同一关系的同一个键出现两行：Track B 此前取后一行、Track A 报错；两轨统一为报错并点名。"""
+    """同一关系的同一个键出现两行：事实保留评分此前取后一行、图结构评分报错；两轨统一为报错并点名。"""
     from experiments.runners import common
 
     gold = tmp_path / "gold"

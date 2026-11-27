@@ -3,12 +3,12 @@
 解决两类评测失真：
 1. 全章产出对 37 段窗口金标算精确率被窗口外正确产出压低；
 2. 完整管线（Ours-*）在 S5/S6 产出的外部补充知识（origin='external'）混入纯书内金标分母导致
-   Precision / F1 / 证据定位率失真，或泄漏至 Track B 邻域。
+   Precision / F1 / 证据定位率失真，或泄漏至事实保留评分的邻域。
 
 双视图分源规则（默认 include_external=False）：
 - 主评测视图 G_win^book = (entities_in_window, relations_in_window)：
   * 自动排除 origin == 'external' 的纯外部扩展实体与外部扩展关系（四基线 origin 为空或
-    'framework'/'oneshot'/'twostage'/'book' 均属非外部书内派生，零改动兼容）；
+    'framework'/'onestep'/'twostage'/'book' 均属非外部书内派生，零改动兼容）；
   * 段级溯源系统（Ours-*）：与分块系统同一逻辑——source_units.jsonl 登记每个段的原文，
     段 ID 与金标窗口段 ID 不重合（金标窗口取自分节文件、Ours-* 沙箱只有整章文件），
     归属只按段原文是否落在窗口文本里判定，不按 ID 相等；实体需有落在窗口内的段
@@ -16,7 +16,7 @@
     落在窗口内或跨界（阻断窗口外的书内边因两端实体在窗口内共现而漏入窗口）；
   * 块级溯源系统（Twostage / GraphRAG / LightRAG）：in_window 块直留、straddle 跨界块要求
     窗口文本接地、out_of_window 块滤除；
-  * 无分块单发系统（Oneshot）：按窗口原文词边界子串接地投影。
+  * 无分块单发系统（Onestep）：按窗口原文词边界子串接地投影。
 - 有界扩展增量视图 external_expansion（随 window_membership.json 与评分器同报）：
   * 定量统计纯外部新增实体数、外部正式关系数、触达窗口书内实体的外部扩展边数、
     external_provenance.jsonl 快照绑定率与外部端点未声明率，直接支撑论文贡献三。

@@ -5,7 +5,7 @@
    与 statements.csv，一次性构建 `gold/adjudicated/` 所需的四张标准答案表：
    - entities.csv（跨段/跨章共指簇，带 canonical_name、type、aliases_in_window、segment_ids）
    - mentions.csv（逐字字符偏移接地提及，绑定 gold_id）
-   - statements.csv（绑定 subj_gold_id / obj_gold_id 的原子历史主张，驱动 Track B）
+   - statements.csv（绑定 subj_gold_id / obj_gold_id 的原子历史主张，驱动事实保留评分）
    - relations.csv（按全局 gold_id 簇去重聚合的正式关系答案键，携带双层受控限定与 symmetric 标记）
 """
 from __future__ import annotations
@@ -121,7 +121,7 @@ def derive_gold_v3(
     - 'synth-draft'（Stage1-Dryrun 空跑草稿适配）：强制只读各章 `merged-windows-{mentions,statements}.csv`
       一致项（排除 disagree_fields 非空行），不混入并集分歧项；若未显式指定 cluster_csvs，则直接在一致提及集上
       逐章独立预聚类，杜绝并集表面名污染。
-    - 'adjudicated'（Stage2-Gold 正式审定金标）：强制读取人工审定后的 `review-windows-{mentions,statements}.csv`
+    - 'adjudicated'（Stage2-Gold 审定金标）：强制读取人工审定后的 `review-windows-{mentions,statements}.csv`
       与 `cluster-draft.csv`（绝不被同目录 merged-windows-* 截胡）；若存在 `human_action` 未填（非 keep/drop）
       的待审行，立即报错阻断。
     - 'auto'（单目录测试兼容默认）：按 mentions.csv → merged-windows-* → review-windows-* 顺序回退读取。

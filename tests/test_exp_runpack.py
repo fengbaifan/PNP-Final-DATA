@@ -83,7 +83,7 @@ def test_ghost_endpoint_warning_not_error(tmp_path):
 def test_evidence_missing_single_warning(tmp_path):
     # Ours-NoEvidence（属预期）与 B0（无证据绑定）两个场景：evidence.csv 缺失
     # 都只记恰 1 条 warning、零 error（runpack 裁决口径：不按系统名特判）。
-    for system in ("Ours-NoEvidence", "Oneshot"):
+    for system in ("Ours-NoEvidence", "Onestep"):
         run = tmp_path / system / "r1-20261101"
         _write_run(run, evidence=False, cost_system=system)
         res = runpack.validate(run)

@@ -1,6 +1,6 @@
 """运行后单盲池化补漏评审器（TREC / KBP Post-run Blinded Pooling，spec 2026-11-24 §2.4）。
 
-在事前金标 `gold/adjudicated` 冻结并完成全部系统初次评分后，从各被评系统（Oneshot/Twostage/GraphRAG/LightRAG 与 Ours-*）
+在审定金标 `gold/adjudicated` 冻结并完成全部系统初次评分后，从各参评系统（Onestep/Twostage/GraphRAG/LightRAG 与 Ours-*）
 窗口子图产出的未匹配高置信候选关系中各抽样至多 K 条，**彻底剥离系统名称与内部 ID**，
 合并去重并随机打乱为匿名编号 `P0001...` 写入 `blind_pool_sheet.csv`（对应关系封存于
 `pool_key_secret.json`）。人工仅凭原文与匿名命题单盲裁决 `accept / reject` 后，
@@ -304,7 +304,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p_b = sub.add_parser("build", help="从各参评系统首轮窗口子图抽样构建匿名盲审表")
     p_b.add_argument("--runs", required=True, help="runs 根目录（如 experiments/data/runs）")
-    p_b.add_argument("--gold", required=True, help="事前审定金标目录（如 experiments/data/gold/adjudicated）")
+    p_b.add_argument("--gold", required=True, help="审定金标目录（如 experiments/data/gold/adjudicated）")
     p_b.add_argument("--windows", default=None, help="37 段窗口目录（如 experiments/data/drafting/windows）")
     p_b.add_argument("--out", required=True, help="盲审表与密钥输出目录")
     p_b.add_argument("--max-per-system", type=int, default=25)

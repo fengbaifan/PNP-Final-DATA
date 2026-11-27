@@ -1,10 +1,10 @@
-"""Track B 架构中立原子事实保留率与认识论保真度评分器（spec 2026-11-24 §3.4 Track B）。
+"""事实保留评分（架构中立的原子事实保留率与认识论保真率）评分器（spec 2026-11-24 §3.4，规格里称 Track B）。
 
 参考 MINE (2025) / KGGen 评测范式：
 以金标 Schema v3 的原子事实（`statement_kind` ∈ {relational, attribute}）为单位，
-在被评系统的窗口子图中提取对应实体的 1-hop 邻域（含节点描述与关联边描述/限定），
-评估跨范式系统（GraphRAG / LightRAG 节点描述、Oneshot/Twostage 三元组、Ours-*受控边+属性表）对原书事实的
-信息保留率（`entailment` ∈ {0, 0.5, 1}）与认识论保真度（否定/情态/归因是否被压扁或反转）。
+在参评系统的窗口子图中提取对应实体的 1-hop 邻域（含节点描述与关联边描述/限定），
+评估跨范式系统（GraphRAG / LightRAG 节点描述、Onestep/Twostage 三元组、Ours-*受控边+属性表）对原书事实的
+信息保留率（`entailment` ∈ {0, 0.5, 1}）与认识论保真率（否定/情态/归因是否被压扁或反转）。
 当核心实体均未命中系统窗口子图时自动判 0 分，零裁判 API 开销。
 """
 from __future__ import annotations
@@ -170,7 +170,7 @@ def score_fact_retention(
     out_dir: Path | str,
     dispute_gap: float = 0.5,
 ) -> dict:
-    """对多系统批量运行 Track B 原子事实保留率与认识论保真度双裁判评分。
+    """对多系统批量运行事实保留评分（原子事实保留率与认识论保真率）的双裁判评分。
 
     `systems_subgraphs[system]` 结构：
       {"g2s": dict, "entities": dict, "relations": list,
@@ -318,7 +318,7 @@ def main(argv: list[str] | None = None) -> None:
     from experiments.expkit.match import match_table
     from experiments.scoring import judge_layer
 
-    ap = argparse.ArgumentParser(description="E1 Track B 原子事实保留率与认识论保真度 CLI")
+    ap = argparse.ArgumentParser(description="E1 事实保留评分（原子事实保留率与认识论保真率）CLI")
     ap.add_argument("--runs", required=True, help="运行根目录（如 experiments/data/runs）")
     ap.add_argument("--gold", required=True, help="金标目录（含 statements.csv 与 entity_matches.csv）")
     ap.add_argument("--windows", default=None, help="37 段窗口目录（启用纯书内窗口子图投影）")

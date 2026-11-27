@@ -1,6 +1,6 @@
 """匹配表的读方：entity_matches.csv 里某一轮的已确认配对。
 
-写方是 cli_match（按 system、run_id 两列逐轮隔离落盘）；读方有规则层、Track B、单盲池化三处，
+写方是 cli_match（按 system、run_id 两列逐轮隔离落盘）；读方有规则层、事实保留评分、单盲池化三处，
 都经这里取，不再各写一份“哪些行算这一轮的”。
 
 “评测范围”指评分入口交给这里的系统实体：启用窗口时是窗口子图里的实体，否则是全章的书内实体。
@@ -19,7 +19,7 @@ def _text(value) -> str:
 def _refusal(rows: list[dict], confirmed: list[dict], system: str, run_id: str, sys_entities) -> str:
     round_name = f"{system}/{run_id}"
     if not rows:
-        return (f"entity_matches.csv 缺少运行轮次 {round_name} 的对齐记录；"
+        return (f"entity_matches.csv 缺少运行轮次 {round_name} 的匹配记录；"
                 "请先运行 python -m experiments.expkit.match.cli_match 生成匹配表")
     if not confirmed:
         return (f"entity_matches.csv 里运行轮次 {round_name} 的 {len(rows)} 条候选没有一条已确认；"

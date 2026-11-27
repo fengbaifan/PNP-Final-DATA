@@ -5,7 +5,7 @@ errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工�
 
 - 关系端点未在 entities.csv 声明 → 仅 warnings。幻觉端点的最终裁决属
   rule_layer 的 hallucinated_endpoint_rate（grounded = 金标实体 ∪ run 自声明
-  实体，Oneshot/Twostage 幽灵口径同源），打包期不替指标层执法，只提示。
+  实体，Onestep/Twostage 幽灵口径同源），打包期不替指标层执法，只提示。
 - qualifiers/evidence 引用不存在的 relation_id → errors：结构性损坏（行无法
   归属），与幻觉不同属打包阻断。
 - external_provenance.jsonl 存在时，强制校验必填键（prov_id/target_id/source_name/

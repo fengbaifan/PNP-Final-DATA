@@ -1,7 +1,7 @@
-"""Oneshot 朴素单发基线：单提示全章抽取（spec §5.1 下界参照）。
+"""Onestep 朴素单发基线：单提示全章抽取（spec §5.1 下界参照）。
 
 无阶段划分、无词表约束：提示不注入谓词表与分类边界规则（那是 Twostage / Ours-Full 的
-变量），故 Oneshot 结果作为无约束抽取的下界参照。模型输出为单个 JSON 对象
+变量），故 Onestep 结果作为无约束抽取的下界参照。模型输出为单个 JSON 对象
 {"entities": [...], "relations": [...]}（对象是主路径，围栏/混杂文本兜底提取）。
 """
 from __future__ import annotations
@@ -13,16 +13,16 @@ from experiments.expkit.runtime import jsonio, llm
 from experiments.runners import common
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
-PROMPT = _CONFIGS / "prompts" / "oneshot.md"
+PROMPT = _CONFIGS / "prompts" / "onestep.md"
 _MODELS_CFG = _CONFIGS / "models.json"
 
 
 def run(chapter_text: str, client, out_root: Path, run_id: str,
         prompt_path: Path = PROMPT) -> Path:
-    """单提示全章抽取，写 experiments/data/runs/Oneshot/<run_id> 布局；返回 run 目录。
+    """单提示全章抽取，写 experiments/data/runs/Onestep/<run_id> 布局；返回 run 目录。
 
     entities/relations 均空时按同一提示重试一次，仍空抛 ValueError；
-    两次调用的成本行都进 cost.jsonl（第二行 stage=oneshot-retry）。
+    两次调用的成本行都进 cost.jsonl（第二行 stage=onestep-retry）。
     重试语义：temp=0 下同提示重试仍有意义，因供应商侧非比特确定性
     （DeepSeek/GLM 实测如此），退化输出换一次采样可能自愈；仅"可解析
     但双空"重试——不可解析或字段类型不对（多为截断/格式崩坏）时同
@@ -34,18 +34,18 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
     cost_rows: list[dict] = []
     ents_raw: list = []
     rels_raw: list = []
-    for stage in ("oneshot", "oneshot-retry"):
+    for stage in ("onestep", "onestep-retry"):
         with jsonio.Timer() as t:
             text, usage = client.chat(messages)
-        cost_rows.append(client.cost_row(usage, system="Oneshot", run_id=run_id,
+        cost_rows.append(client.cost_row(usage, system="Onestep", run_id=run_id,
                                          stage=stage, seconds=t.seconds))
-        data = common.parse_object(text, "Oneshot")
-        ents_raw = common.require_list(data, "entities", "Oneshot")
-        rels_raw = common.require_list(data, "relations", "Oneshot")
+        data = common.parse_object(text, "Onestep")
+        ents_raw = common.require_list(data, "entities", "Onestep")
+        rels_raw = common.require_list(data, "relations", "Onestep")
         if ents_raw or rels_raw:
             break
     else:
-        raise ValueError("Oneshot 空结果（两次调用 entities/relations 均为空）")
+        raise ValueError("Onestep 空结果（两次调用 entities/relations 均为空）")
 
     name_to_id: dict[str, str] = {}
     used_ids: set[str] = set()
@@ -84,18 +84,18 @@ def run(chapter_text: str, client, out_root: Path, run_id: str,
         if quals is None:
             quals = {}
         if not isinstance(quals, dict):
-            raise ValueError(f"Oneshot 输出 relation {rid} 的 qualifiers 非对象"
+            raise ValueError(f"Onestep 输出 relation {rid} 的 qualifiers 非对象"
                              f"（{type(quals).__name__}）：{str(quals)[:80]!r}")
         for k, v in quals.items():
             qualifiers.append({"relation_id": rid, "qual_key": k,
                                "qual_value": str(v)})
 
-    return common.write_run_dir(out_root / "Oneshot" / run_id, entities, relations,
+    return common.write_run_dir(out_root / "Onestep" / run_id, entities, relations,
                                 qualifiers, [], cost_rows)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Oneshot 朴素单发基线：单提示全章抽取")
+    ap = argparse.ArgumentParser(description="Onestep 朴素单发基线：单提示全章抽取")
     ap.add_argument("--chapter", type=int, required=True, help="章号（如 7）")
     ap.add_argument("--run-id", default="r1")
     ap.add_argument("--out-root", default="experiments/data/runs",
@@ -103,10 +103,10 @@ def main() -> None:
     args = ap.parse_args()
     common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
-    client = llm.client_for_role(models, "oneshot_main")
+    client = llm.client_for_role(models, "onestep_main")
     run_dir = run(chapter_text=common.load_chapter_text(args.chapter), client=client,
                   out_root=Path(args.out_root), run_id=args.run_id)
-    print(f"Oneshot done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
+    print(f"Onestep done: chapter {args.chapter} run {args.run_id} -> {run_dir}")
 
 
 if __name__ == "__main__":

@@ -5,17 +5,17 @@
 ## 总览（先读这节）
 
 **两阶段四步执行**：
-- **Stage1-Run（系统真实运行）**：系统输出与金标解耦，`experiments/data/runs/` 只冻结一次；同时运行双模型合成草稿审定链；
+- **Stage1-Run（系统真实运行）**：系统输出与金标解耦，`experiments/data/runs/` 只冻结一次；同时运行双模型草稿审定链；
 - **Stage1-Dryrun（合成草稿空跑）**：用双模型一致项合成草稿 `synth-draft` 跑通全评分链与裁判校准（**数字不进论文**）；
-- **Stage2-Gold（金标人工审定）**：分歧优先、不读系统输出，审定冻结正式金标 `experiments/data/gold/adjudicated/`；
+- **Stage2-Gold（抽取金标人工审定）**：分歧优先、不读系统输出，审定结果冻结为审定金标 `experiments/data/gold/adjudicated/`；
 - **Stage2-Eval（正式评分与单盲池化）**：仅重跑评分层，并经单盲池化补漏生成 `experiments/data/gold/pooled/` 出论文最终数字。
 
 **实验矩阵**：
 
 | 实验 | 内容 | 载体 |
 |---|---|---|
-| E1 | 构建方法对照+消融：`Oneshot` / `Twostage` / `GraphRAG` / `LightRAG` 四基线 + `Ours-Full` 与三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`），共 8 个参评系统，第 7+15 章冻结输入 | `runners/` + `protocols/agent-runs.md` |
-| E2 | 建成 KB 审计五层样本（`entities` / `statements` / `relations` / `decisions` / `fields`）分层抽样人工审计（LLM 裁决草稿辅助） | `expkit/audit` + `experiments/data/audit/` |
+| E1 | 构建方法对照+消融：`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` 四基线 + `Ours-Full` 与三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`），共 8 个参评系统，第 7+15 章冻结输入 | `runners/` + `protocols/agent-runs.md` |
+| E2 | 建成知识库的审计五层样本（`entities` / `statements` / `relations` / `decisions` / `fields`）分层抽样人工审计（LLM 裁决草稿辅助） | `expkit/audit` + `experiments/data/audit/` |
 | E3 | 下游 QA：同一题集（单跳50/多跳35/限定15/无据20）在 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 六条件下配对比较 | `expkit/qa` + `runners/qa_answer.py` |
 | E4 | 稳定性：重复重跑 ×3、中性扰动（`p1`/`p2`）、跨模型复制；**稳定≠正确** | `expkit/stability` + `scoring/stability.py` + `protocols/e4-runs.md` |
 
@@ -23,8 +23,8 @@
 
 | 支柱（人工） | 产物 | 支撑的数字 |
 |---|---|---|
-| ① 抽取标注答案：原文窗口穷尽标注后审定（含赛后单盲补漏） | `data/gold/adjudicated`、`data/gold/pooled` | E1 八个参评系统 P/R/F1、事实保留率、证据支持率等 |
-| ② 问答标准答案：120 题参考答案 | `data/gold/qa` | E3 六条件正确率、忠实度、拒答率等 |
+| ① 抽取金标：原文窗口穷尽标注后人工审定（含赛后单盲池化补漏） | `data/gold/adjudicated`、`data/gold/pooled` | E1 八个参评系统 P/R/F1、原子事实保留率、证据支持率等 |
+| ② 问答金标：120 题的题集与参考答案 | `data/gold/qa` | E3 六条件正确率、忠实度、拒答率等 |
 | ③ 抽取结果直接判断：1,250 行审计终审 | `data/audit/` 裁决列 | E2 全书库查准率（裁决完即得，不经评分层） |
 
 E4 稳定性不依赖任何答案（稳定≠正确），独立第四组。另有零头触点：裁判校准 ~50 题（人机一致率门槛 0.85）与小裁决队列（草稿分歧、匹配歧义、裁判分歧、单盲池化补漏）。
@@ -39,6 +39,7 @@ E4 稳定性不依赖任何答案（稳定≠正确），独立第四组。另�
 | 真实执行步骤与空跑步骤 | `runners/RUNBOOK-Stage1-Run.md` / `runners/RUNBOOK-Stage1-Dryrun.md` |
 | `Ours-*` 代理运行与 E4 轮次协议 | `protocols/agent-runs.md` / `protocols/e4-runs.md` |
 | 命令用法 | 本文件「用法」节 |
+| 代号与定名的含义 | 根目录 [GLOSSARY.md](../GLOSSARY.md) |
 | 历史变更、旧代号对照与往期裁决记录 | `log.md` |
 | 真实 API 冒烟记录 | `runners/smoke*.md` |
 
@@ -49,7 +50,7 @@ E4 稳定性不依赖任何答案（稳定≠正确），独立第四组。另�
 ```text
 experiments/                       # 论文实验工件（data/ 之内为数据产物，之外为装置）
 ├── configs/                       # 冻结配置（models.json、predicates.json、stage1-manifest.json 等）
-│   └── prompts/                   # 提示词模板（oneshot.md、twostage_*.md、qa_answer.md 等）
+│   └── prompts/                   # 提示词模板（onestep.md、twostage_*.md、qa_answer.md 等）
 ├── expkit/                        # 共享核心库（导览见 expkit/__init__.py）
 │   ├── analysis/                  # 指标与统计
 │   ├── audit/                     # E2 审计抽样表
@@ -60,16 +61,16 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 │   ├── qa/                        # 题集与检索索引
 │   ├── runtime/                   # LLM / CLI 代理调用与计费
 │   ├── stability/                 # E4 稳定性扰动（p1/p2）
-│   ├── synth/                     # 金标草稿审定链与赛后单盲池化
+│   ├── synth/                     # 草稿审定链与赛后单盲池化
 │   └── run_bundle.py              # 运行产物：打开一个 run 目录的唯一入口（契约文件名、列清单与验收、评分共用的事实只在这里定义）
 ├── protocols/                     # 代理会话执行规程（Ours-* 沙箱运行、E4 轮次）
 ├── runners/                       # 基线运行器、QA 作答、Ours 沙箱准备及 RUNBOOK/冒烟记录
 ├── scoring/                       # 评分层（CLI 入口 + judges.py / judge_metrics.py 库件）
 ├── data/                          # 统一实验数据产物目录
-│   ├── gold/                      # 金标（qa/ 题集 + adjudicated/ 审定金标 + pooled/ 池化金标）
-│   ├── drafting/                  # 金标草稿审定链（windows/、drafts/、synth/、adapted-synth-draft/）
+│   ├── gold/                      # 金标：问答金标（qa/ 题集与参考答案）与抽取金标（adjudicated/ 审定金标、pooled/ 池化金标）
+│   ├── drafting/                  # 草稿审定链（windows/、drafts/、synth/、adapted-synth-draft/）
 │   ├── audit/                     # E2 审计抽样表（从系统输出抽样判对错，非金标）
-│   ├── runs/                      # 系统输出（Oneshot、Twostage、GraphRAG、LightRAG、Ours-*、qa/、E4/）
+│   ├── runs/                      # 系统输出（Onestep、Twostage、GraphRAG、LightRAG、Ours-*、qa/、E4/）
 │   └── output/
 │       ├── scores/<version>/      # 评分输出（synth-draft / adjudicated / pooled）
 │       └── reports/               # 论文表图
@@ -81,37 +82,24 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 
 ## 术语表
 
-| 名称 | 一句话解释 |
-|---|---|
-| Stage1-Run / Stage1-Dryrun | 第一阶段前后两步：真实跑全部参评系统并冻结 `data/runs/` / 用合成草稿 `synth-draft` 空跑验证整条评分链（数字不进论文） |
-| Stage2-Gold / Stage2-Eval | 第二阶段前后两步：人工审定冻结 `data/gold/adjudicated` / 重跑评分层并经单盲池化产 `data/gold/pooled` 出论文数字 |
-| synth-draft / adjudicated / pooled | 答案键三态：双模型一致项合成草稿（**非金标**，空跑专用） / 事前人工审定金标 / 赛后单盲池化补漏金标 |
-| Oneshot / Twostage / GraphRAG / LightRAG | E1 四个抽取基线：朴素全章单发 / 分块两阶段受控词表 / 官方 GraphRAG CLI 索引 / LightRAG 库索引 |
-| Ours-Full / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext | E1 本项目流水线四个条件：完整 S0–S7 / 跳过 S3 身份对齐 / 免掉行级证据（段落锚点照常保留） / 移除语境分类边界规则 |
-| 轮次 / run 目录 | 一个参评系统在冻结输入上的一次执行；每轮一个 run 目录，即存放这一轮产物的地方（不说“运行目录”，它指代理执行时的工作目录，即沙箱运行目录） |
-| 运行产物（run bundle） | 一轮落在自己 run 目录里的全部契约文件，合起来是一个整体；验收（`runpack`）校验它、评分读取它，指的都是这个整体（不叫“运行包”，那是验收命令 `runpack` 的名字） |
-| ClosedBook / BookRAG / KB / BookPlusKB / GraphRAG / LightRAG | E3 问答六个检索条件：闭卷 / 原书向量+重排 / 知识库事实向量+重排 / 书+KB 合并 / GraphRAG 局部图检索 / LightRAG 混合图检索 |
-| entities / statements / relations / decisions / fields | E2 审计五层样本层名：实体（提及）、断言、关系、对齐决定、字段 |
-| draft_a / draft_b | 合成草稿两侧异构角色（`draft_a` 走单发 API，`draft_b` 走本机 `claude -p` 零工具无头〔模型 `glm-5.3`〕） |
-| judge_a / judge_b | 评分裁判异源双角色（`judge_a` 走 `claude -p` `glm-5.4`，`judge_b` 走 `agy -p` `gemini-4-hydrogen`） |
-| exp-v1.0 | `main` 上钉住全书知识表快照的 git tag（实验输入冻结基线） |
+本装置用到的代号与定名（阶段名、条件名、角色名、扰动变体等）统一解释在仓库根目录的 [GLOSSARY.md](../GLOSSARY.md)，本文件不另存一份。
 
 **当前状态**（2026-11-25）：
-- **装置与命名**：全目录、条件名、模型角色、门禁与文档已统一为自明命名体系（无历史代号包袱；新旧代号对照与往期演进归档于 [log.md](log.md)）；生产输出契约采用 v12 单向规范词表，窗口标注采用 Schema v3，评测采用窗口投影 + Track A/B 双轨制。
-- **模型配置**：`ours_main` / `answer_open` / `answer_closed` / `draft_b` 走本机 `claude -p`（`glm-5.3`）；双裁判为 `judge_a`（`claude -p` `glm-5.4`）与 `judge_b`（`agy -p` `gemini-4-hydrogen`）；四基线角色 `oneshot_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 及 `draft_a` / `e4_cross` / `match_assist` 配置于 `configs/models.json`（embed/rerank 为本机 `bge`，免计费）。
-- **产物与进度**：`draft_b` 全量 37/37 段抽取就绪（`data/drafting/drafts/draft_b/`，已接地至 Schema v3）；`Oneshot`（×3）、`Twostage`（×3）、`GraphRAG`（×1，已回填九类小写实体类型并完成离线溯源补投）、`LightRAG`（×1，已完成离线溯源补投）位于 `experiments/data/runs/`；待 `draft_a` 侧、审定 `gold/adjudicated`、`Ours-*` 运行及正式评分收口。
+- **装置与命名**：全目录、条件名、模型角色、门禁与文档已统一为自明命名体系（无历史代号包袱；新旧代号对照与往期演进归档于 [log.md](log.md)）；生产输出契约采用 v12 单向规范词表，窗口标注采用 Schema v3，评测采用窗口投影 + 双轨评分（图结构评分、事实保留评分）。
+- **模型配置**：`ours_main` / `answer_open` / `answer_closed` / `draft_b` 走本机 `claude -p`（`glm-5.3`）；双裁判为 `judge_a`（`claude -p` `glm-5.4`）与 `judge_b`（`agy -p` `gemini-4-hydrogen`）；四基线角色 `onestep_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 及 `draft_a` / `e4_cross` / `match_assist` 配置于 `configs/models.json`（embed/rerank 为本机 `bge`，免计费）。
+- **产物与进度**：`draft_b` 全量 37/37 段抽取就绪（`data/drafting/drafts/draft_b/`，已接地至 Schema v3）；`Onestep`（×3）、`Twostage`（×3）、`GraphRAG`（×1，已回填九类小写实体类型并完成离线溯源补投）、`LightRAG`（×1，已完成离线溯源补投）位于 `experiments/data/runs/`；待 `draft_a` 侧、审定 `gold/adjudicated`、`Ours-*` 运行及正式评分收口。
 
 ## 当前架构：v12 单向规范关系词表 + 窗口标注 Schema v3 + 双轨公平评测
 
 详见权威增补规格 `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`：
 
 - **生产输出契约 v12（单向规范存储 + 双向视图投影）**：存储态受控谓词采用 **59 个单向规范谓词**（39 个展示反向名转入 `inverse_display_only`，仅在卡片与可读视图按需投影）；`located_at` 按端点类型确定性分流至 `active_at / located_in / housed_at`（作品→地点泛空间保底留 `located_at`）；`book-statements.jsonl` 显式拆分 `statement_kind ∈ {relational, attribute, generalization}`，`relations.csv` 增补认识论列 `polarity / modality / attribution`；导出包新增剥离 UI 列宽布局字段的 `entity-attributes.jsonl`。
-- **金标标注 Schema v3（原文引文优先 + 确定性字符偏移 + 并集审定 + 跨段聚类）**：LLM 仅输出精确原文子串 `surface / quote` 与同段第几次出现 `occurrence`，由 `expkit/synth/grounding.py` 100% 确定性反算 `[start_char, end_char]`；`diff.py` 按同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；正式评分后经 `expkit/synth/blind_pool.py` 做剥离系统标签的单盲池化补漏产 `gold/pooled`。
+- **窗口标注 Schema v3（原文引文优先 + 确定性字符偏移 + 并集审定 + 跨段聚类）**：LLM 仅输出精确原文子串 `surface / quote` 与同段第几次出现 `occurrence`，由 `expkit/synth/grounding.py` 100% 确定性反算 `[start_char, end_char]`；`diff.py` 按同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；正式评分后经 `expkit/synth/blind_pool.py` 做剥离系统标签的单盲池化补漏产 `gold/pooled`。
 - **公平可复现评测流水线**：
   1. **运行产物（`expkit/run_bundle.py`）**：打开一个 run 目录的唯一入口——十个契约文件的名字与列清单，以及“什么算外部”“快照是否背书”“书内对象有没有段级溯源”三条事实只在这里定义一次；验收（`gate/runpack.py`）与评分各入口（`window_scope`、`rule_layer`、`fact_retention`、`judge_layer`、`cli_match`、`blind_pool`、E4 评分）都从它取，收口检查对 `Ours-*` 目录自动按严格口径校验；
   2. **窗口子图确定性裁剪（`expkit/eval/window_scope.py`）**：保留两整章冻结运行不变，按块/段溯源旁路表（`entity_meta.csv / relation_meta.csv / source_units.jsonl`）切出 37 段窗口子图再计精确率与 F1；
-  3. **可扩展三级漏斗对齐（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧。对齐产物 `entity_matches.csv` 由 `expkit/match/match_table.py` 统一读取——规则层、Track B 与单盲池化取某一轮的已确认配对都经它，某一轮有系统实体却没有一条已确认配对落进评测范围（启用窗口时即窗口子图，否则是全章的书内实体）即拒评并点名轮次，不静默算成 0；
-  4. **双轨评分**：**Track A（结构化图质量，`scoring/rule_layer.py`）** 同报严格/免类型实体 F1、对称谓词与框架无向边友好的严格/宽松关系 F1 及范围/认识论限定分维准确率；**Track B（架构中立事实保留率，`scoring/fact_retention.py`）** 基于系统窗口 1-hop 子图评估原子事实保留率与否定/情态/归因认识论保真度。
+  3. **可扩展三级漏斗匹配（`expkit/match/matching.py::match_entities_funnel`）**：Tier 1 跨度/唯一名称精确锁定 → Tier 2 字符 3-gram + 词项 + 可选向量 Top-K 召回 → Tier 3 注入描述与一度邻接上下文分批消歧。匹配表 `entity_matches.csv` 由 `expkit/match/match_table.py` 统一读取——规则层、事实保留评分与单盲池化取某一轮的已确认配对都经它，某一轮有系统实体却没有一条已确认配对落进评测范围（启用窗口时即窗口子图，否则是全章的书内实体）即拒评并点名轮次，不静默算成 0；
+  4. **双轨评分**：**图结构评分（`scoring/rule_layer.py`）** 同报实体的严格（类型一致）与宽松（免类型）F1、对称谓词与框架无向边友好的严格/宽松关系 F1 及范围/认识论限定分维准确率；**事实保留评分（`scoring/fact_retention.py`）** 基于系统窗口 1-hop 子图评估原子事实保留率与否定/情态/归因认识论保真率。
 
 ## 用法
 
@@ -121,7 +109,7 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 python -m experiments.expkit.freeze.cli_freeze            # 冻结输入 manifest（真实运行前一次）
 python -m experiments.expkit.match.cli_match --runs experiments/data/runs \
     --gold experiments/data/gold/<adjudicated|pooled> \
-    --windows experiments/data/drafting/windows           # E1 第一步：按 (system, run_id) 三级漏斗实体对齐（空跑加 --no-llm --auto-confirm）
+    --windows experiments/data/drafting/windows           # E1 第一步：按 (system, run_id) 三级漏斗实体匹配（空跑加 --no-llm --auto-confirm）
 python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --gold experiments/data/gold/<adjudicated|pooled> \
     --out experiments/data/output/scores/<adjudicated|pooled>/e1 \
@@ -131,10 +119,10 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs \
 pytest tests/test_exp_*.py -v                             # 装置测试
 ```
 
-基线运行器（E1 的 `Oneshot` / `Twostage` 脚本化、`GraphRAG` / `LightRAG` 框架；均从仓库根运行，密钥自动装载）：
+基线运行器（E1 的 `Onestep` / `Twostage` 脚本化、`GraphRAG` / `LightRAG` 框架；均从仓库根运行，密钥自动装载）：
 
 ```bash
-python -m experiments.runners.oneshot         --chapter 7 --run-id r1
+python -m experiments.runners.onestep         --chapter 7 --run-id r1
 python -m experiments.runners.twostage        --chapter 7 --run-id r1 [--chunk-chars 10000]
 python -m experiments.runners.graphrag_runner --chapter 7 --run-id r1 [--workdir <dir>]
 python -m experiments.runners.lightrag_runner --chapter 7 --run-id r1 [--workdir <dir>]
@@ -144,9 +132,9 @@ python -m experiments.runners.lightrag_runner --chapter 7 --run-id r1 [--workdir
 - **E1 真实运行的两章口径**：四基线每轮两章合一、单目录 `<系统名>/r<N>-<date>/`——经 `run()` 传入两章拼接文本（`load_chapter_text(7) + "\n\n" + load_chapter_text(15)`），与 `Ours-*` 一轮一目录覆盖两章一致；CLI 的 `--chapter` 单章用法只用于冒烟/排查，不用于 E1 正式运行。
 - `GraphRAG` / `LightRAG` 的 `--workdir` 缺省 `experiments/.work/{graphrag,lightrag}/<run_id>`（gitignored，框架索引大产物不入库）。
 - `GraphRAG` 受控容忍口径：DeepSeek 端点不支持 `json_schema` `response_format`，社区报告链失败且 `finalize_graph` 产物完整时按产物边界继续并在 `cost.jsonl` `note` 与 `index.log` 双披露（详见 `runners/smoke.md`）。
-- **`GraphRAG` / `LightRAG` 实体类型词表对齐**：两框架索引注入与 `Twostage` 同源的九类纯标签（`runners/common.py` 的 `ENTITY_TYPE_LABELS`），直接替换框架默认词表；只传标签不传边界规则（规则属 `Ours-*` 处理变量）。导出侧 `GraphRAG`（将框架大写 `type` 归一小写）与 `LightRAG` 均如实透传实体类型，评分侧同报严格（类型一致）与免类型（Relaxed）双口径实体 F1。
-- 三级漏斗实体对齐 CLI：`python -m experiments.expkit.match.cli_match`（支持 `--no-llm` 离线零成本锚定或 `match_assist` 角色 Tier 3 消歧，产物按 `(system, run_id)` 隔离写入 `<gold>/entity_matches.csv` 与 `entity_matches_ambiguity.csv`）。
-- **`Ours-*`（`Ours-Full` 与三消融）无 CLI——被评系统就是 S0–S7 语义流水线本身**：
+- **`GraphRAG` / `LightRAG` 实体类型词表对齐**：两框架索引注入与 `Twostage` 同源的九类纯标签（`runners/common.py` 的 `ENTITY_TYPE_LABELS`），直接替换框架默认词表；只传标签不传边界规则（规则属 `Ours-*` 处理变量）。导出侧 `GraphRAG`（将框架大写 `type` 归一小写）与 `LightRAG` 均如实透传实体类型，评分侧同报严格（类型一致）与宽松（免类型）双口径实体 F1。
+- 三级漏斗实体匹配 CLI：`python -m experiments.expkit.match.cli_match`（支持 `--no-llm` 离线零成本锚定或 `match_assist` 角色 Tier 3 消歧，产物按 `(system, run_id)` 隔离写入 `<gold>/entity_matches.csv` 与 `entity_matches_ambiguity.csv`）。
+- **`Ours-*`（`Ours-Full` 与三消融）无 CLI——参评系统就是 S0–S7 语义流水线本身**：
   执行环境用 `prepare_ours` 生成自包含沙箱（白名单只含两章冻结原文与规则快照，裁剪 diff 与取材 commit 随沙箱留痕，详见 `protocols/agent-runs.md`）：
 
   ```bash
@@ -154,7 +142,7 @@ python -m experiments.runners.lightrag_runner --chapter 7 --run-id r1 [--workdir
   python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours  # 沙箱拷回前强检双源分界与外部快照闭合
   ```
 
-  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`、`source_units.jsonl`——每段带逐字原文；`Ours-*` 的段 ID 取自整章文件，与金标窗口取自分节文件的段 ID 不重合，评分层因此按段原文判定窗口归属，与分块基线同一逻辑）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
+  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`、`source_units.jsonl`——每段带逐字原文；`Ours-*` 的段 ID 取自整章文件，与抽取金标窗口取自分节文件的段 ID 不重合，评分层因此按段原文判定窗口归属，与分块基线同一逻辑）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
 
 E3 问答题集与检索条件作答（100 道有据题严格限定 `origin=book` 且原书行号可解析 + 20 道全库无据题）：
 
@@ -187,7 +175,7 @@ python -m experiments.scoring.judge_layer --mode e1 --runs experiments/data/runs
 python -m experiments.scoring.fact_retention --runs experiments/data/runs \
     --gold experiments/data/gold/<adjudicated|pooled> \
     --windows experiments/data/drafting/windows \
-    --out experiments/data/output/scores/<version>/e1          # E1 Track B 原子事实保留率
+    --out experiments/data/output/scores/<version>/e1          # E1 事实保留评分（原子事实保留率与认识论保真率）
 python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs \
     --gold experiments/data/gold/adjudicated \
     --windows experiments/data/drafting/windows \
@@ -249,7 +237,7 @@ python -m experiments.expkit.gate.stage1 --stage Stage1-Run \
 ```
 
 - 扰动文本：`expkit/stability/perturb.py`（`reflow` / `headers` / `footnotes` × `p1` / `p2`，确定性、语义保持由测试约束）；E4 轮次产物布局见 `protocols/e4-runs.md`。冻结原书的脚注引用是贴在句末标点、逗号、引号或词尾的裸数字（如 `Rome,1`、`Amsterdam1;`），`footnotes` 按这个写法识别标记、只挪标记不动其他字符；`prepare_e4` 组装沙箱前核对每种扰动确实改了文本，空操作即中止。
-- 扰动匹配表：`expkit/stability/perturb_match.py` 以基线轮实体为金标侧、各扰动变体为系统侧，离线跑与 E1 同一套实体对齐（不调 LLM）；只有名称或别名精确一致的配对自动确认，其余保留但不确认、不进分子，各变体的保留配对数与未确认数写进 `perturb_matches_meta.json` 与 `stability.json`。已有匹配表默认不覆盖，重新生成加 `--force`。
+- 扰动匹配表：`expkit/stability/perturb_match.py` 以基线轮实体为基线侧、各扰动变体为系统侧，离线跑与 E1 同一套实体匹配（不调 LLM）；只有名称或别名精确一致的配对自动确认，其余保留但不确认、不进分子，各变体的保留配对数与未确认数写进 `perturb_matches_meta.json` 与 `stability.json`。已有匹配表默认不覆盖，重新生成加 `--force`。
 - 草稿审定链 = AI 先写答案草稿、人工后审定：两条调模型命令以 `draft_a`/`draft_b` 两角色各跑一遍（成本行 `system="synth"`，落 `experiments/data/drafting/drafts/<role>/`）——`extract`（窗口逐段穷尽抽取）、`preannotate`（审计抽样表预裁决）。两角色为方法异构：`draft_a` 走单发 API，`draft_b` 经 `expkit/runtime/claude_cli.py` 走本机 `claude -p`（`--bare` 零工具无头 agent，模型 `glm-5.3`；thinking 开启、`CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000`、`cli_timeout_s=2400`、超时 `taskkill /T` 树杀），以降低两侧同错的相关风险。
 - `extract` 窗口抽取遵循 **Schema v3 + v12 单向规范词表**（`mentions` + 结构化 `statements`）：`subj` 必须特定实体/概念（组引用），`pred` 遵循 v12 受控 59 单向规范谓词 `∪ unmapped`，LLM 输出精确原文子串 `surface / quote` 与同段 `occurrence`，由 `expkit/synth/grounding.py` 确定性反算 `[start_char, end_char]`；九类词表单一来源 `expkit/entity_types.py`；提示词语义准则的 18 判定案例回归集见 `tests/fixtures/extract-regression-cases.json`（设 `EXTRACT_REGRESSION_API=1` 复跑真实 API 回归）。
 - `diff` 按同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；`derive` 派生关系视图（损耗披露 `derive-meta.json`）；`calibration` 自一致项挑 50 道校准题（`human_verdict` 留空待用户前置裁决）。
@@ -257,5 +245,5 @@ python -m experiments.expkit.gate.stage1 --stage Stage1-Run \
 
 ## 密钥与模型
 
-LLM 经 OpenAI 兼容接口或本机 CLI 代理调用，密钥只走环境变量（角色→变量见 `configs/models.json` 的 `api_key_env`）。四基线各绑独立密钥（按批计费隔离）：`Oneshot` `ONESTEP_DEEPSEEK_API_KEY`、`Twostage` `TWO_STEP_DEEPSEEK_API_KEY`、`GraphRAG` `GRAPHRAG_DEEPSEEK_API_KEY`、`LightRAG` `LIGHTRAG_DEEPSEEK_API_KEY`（含 E3 `LightRAG` 检索的关键词抽取调用）；`draft_a` / `e4_cross` / `match_assist` 共用 `DEEPSEEK_API_KEY`（`ours_main` / `answer_open` / `answer_closed` / `draft_b` / `judge_a` 走本机 `claude -p`，`judge_b` 走本机 `agy -p`，不消费 `api_key_env`），向量与重排用 `EMB_API_KEY`。
+LLM 经 OpenAI 兼容接口或本机 CLI 代理调用，密钥只走环境变量（角色→变量见 `configs/models.json` 的 `api_key_env`）。四基线各绑独立密钥（按批计费隔离）：`Onestep` `ONESTEP_DEEPSEEK_API_KEY`、`Twostage` `TWO_STEP_DEEPSEEK_API_KEY`、`GraphRAG` `GRAPHRAG_DEEPSEEK_API_KEY`、`LightRAG` `LIGHTRAG_DEEPSEEK_API_KEY`（含 E3 `LightRAG` 检索的关键词抽取调用）；`draft_a` / `e4_cross` / `match_assist` 共用 `DEEPSEEK_API_KEY`（`ours_main` / `answer_open` / `answer_closed` / `draft_b` / `judge_a` 走本机 `claude -p`，`judge_b` 走本机 `agy -p`，不消费 `api_key_env`），向量与重排用 `EMB_API_KEY`。
 运行器（`common.check_models`）与 `ChatClient` 构造时自动装载 `experiments/configs/.env`（其次仓库根 `.env`），已设的真实环境变量优先；`.env` 已被 `.gitignore` 忽略（不入库）。任何文件不得写入密钥。

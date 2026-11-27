@@ -258,8 +258,8 @@ def test_rule_layer_predicates_and_json_string_qualifiers(tmp_path):
 
 def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
     # r1 与 r2 拥有完全相同的实体 ID 集合 {s1, s2}，但 r2 仅确认 s2->g2（s1 为误报）
-    _write_run(tmp_path / "runs" / "Oneshot" / "r1", cost_system="Oneshot")
-    _write_run(tmp_path / "runs" / "Oneshot" / "r2", cost_system="Oneshot")
+    _write_run(tmp_path / "runs" / "Onestep" / "r1", cost_system="Onestep")
+    _write_run(tmp_path / "runs" / "Onestep" / "r2", cost_system="Onestep")
     gold = tmp_path / "gold" / "scoped"
     _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
@@ -269,30 +269,30 @@ def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
         gold / "entity_matches.csv",
         ["system", "run_id", "gold_id", "sys_id", "match_type", "confirmed"],
         [
-            {"system": "Oneshot", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
-            {"system": "Oneshot", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
-            {"system": "Oneshot", "run_id": "r2", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+            {"system": "Onestep", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "Onestep", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+            {"system": "Onestep", "run_id": "r2", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
         ],
     )
     r, out = _run_cli(tmp_path, gold)
     assert r.returncode == 0, r.stderr
     data = json.loads((out / "rule_layer.json").read_text(encoding="utf-8"))
-    assert data["Oneshot"]["r1"]["entity"]["tp"] == 2
-    assert data["Oneshot"]["r2"]["entity"]["tp"] == 1
-    assert data["Oneshot"]["r2"]["entity"]["fp"] == 1
-    assert data["Oneshot"]["r2"]["relation"]["strict"]["tp"] == 0
+    assert data["Onestep"]["r1"]["entity"]["tp"] == 2
+    assert data["Onestep"]["r2"]["entity"]["tp"] == 1
+    assert data["Onestep"]["r2"]["entity"]["fp"] == 1
+    assert data["Onestep"]["r2"]["relation"]["strict"]["tp"] == 0
 
     # 新增未对齐的 r3 时必须显式报错，不能静默算 0
-    _write_run(tmp_path / "runs" / "Oneshot" / "r3", cost_system="Oneshot")
+    _write_run(tmp_path / "runs" / "Onestep" / "r3", cost_system="Onestep")
     r_bad, _ = _run_cli(tmp_path, gold)
     assert r_bad.returncode != 0
-    assert "Oneshot/r3" in r_bad.stderr
+    assert "Onestep/r3" in r_bad.stderr
 
 
 def test_rule_layer_refuses_a_round_whose_candidates_are_all_unconfirmed(tmp_path):
-    # Oneshot r2 在匹配表里有候选，但没有一条确认：不能把它算成 tp=0 照常出分
-    _write_run(tmp_path / "runs" / "Oneshot" / "r1", cost_system="Oneshot")
-    _write_run(tmp_path / "runs" / "Oneshot" / "r2", cost_system="Oneshot")
+    # Onestep r2 在匹配表里有候选，但没有一条确认：不能把它算成 tp=0 照常出分
+    _write_run(tmp_path / "runs" / "Onestep" / "r1", cost_system="Onestep")
+    _write_run(tmp_path / "runs" / "Onestep" / "r2", cost_system="Onestep")
     gold = tmp_path / "gold" / "scoped"
     _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
@@ -302,12 +302,12 @@ def test_rule_layer_refuses_a_round_whose_candidates_are_all_unconfirmed(tmp_pat
         gold / "entity_matches.csv",
         ["system", "run_id", "gold_id", "sys_id", "match_type", "confirmed"],
         [
-            {"system": "Oneshot", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
-            {"system": "Oneshot", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
-            {"system": "Oneshot", "run_id": "r2", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": ""},
-            {"system": "Oneshot", "run_id": "r2", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": ""},
+            {"system": "Onestep", "run_id": "r1", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": "true"},
+            {"system": "Onestep", "run_id": "r1", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": "true"},
+            {"system": "Onestep", "run_id": "r2", "gold_id": "g1", "sys_id": "s1", "match_type": "exact", "confirmed": ""},
+            {"system": "Onestep", "run_id": "r2", "gold_id": "g2", "sys_id": "s2", "match_type": "exact", "confirmed": ""},
         ],
     )
     r, _ = _run_cli(tmp_path, gold)
     assert r.returncode != 0
-    assert "Oneshot/r2" in r.stderr
+    assert "Onestep/r2" in r.stderr

@@ -13,7 +13,7 @@ PYPROJECT = ROOT / "pyproject.toml"
 def test_models_cfg_schema():
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     roles = cfg["roles"]
-    for role in ("oneshot_main", "twostage_main", "graphrag_index", "lightrag_index",
+    for role in ("onestep_main", "twostage_main", "graphrag_index", "lightrag_index",
                  "match_assist", "embed_unified", "rerank_unified"):
         entry = roles[role]
         assert entry["provider"] and entry["model"] and entry["base_url"]
@@ -74,9 +74,9 @@ def test_judges_cfg_schema():
 
 def test_fill_at_freeze_entries_frozen():
     frozen = {
-        "roles.oneshot_main.model": "deepseek-flash",
-        "roles.oneshot_main.prices.in_per_1m": 2.0,
-        "roles.oneshot_main.prices.out_per_1m": 8.0,
+        "roles.onestep_main.model": "deepseek-flash",
+        "roles.onestep_main.prices.in_per_1m": 2.0,
+        "roles.onestep_main.prices.out_per_1m": 8.0,
         "roles.twostage_main.model": "deepseek-flash",
         "roles.twostage_main.prices.in_per_1m": 2.0,
         "roles.twostage_main.prices.out_per_1m": 8.0,

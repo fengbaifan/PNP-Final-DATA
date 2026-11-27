@@ -1,7 +1,7 @@
 """Twostage 两阶段基线：分块 → 实体抽取 → 关系抽取（spec §5.1 系统定义、§5.2 公平性）。
 
-与 Oneshot 的差异有两层：
-1. 输入处理：全章按固定字符窗切块（chunk_text，无语义感知）。块边界与 Oneshot 的
+与 Onestep 的差异有两层：
+1. 输入处理：全章按固定字符窗切块（chunk_text，无语义感知）。块边界与 Onestep 的
    全章单发同属输入处理差异，而非语义规则差异；评分与成本计量口径保持一致。
 2. 流程与词表：每块两阶段（先实体、后关系）。实体提示注入九类词表，关系提示
    注入累计实体表（到本块为止的全部已声明实体，过滤幽灵——幽灵是运行器补的
@@ -36,7 +36,7 @@ def chunk_text(text: str, chunk_chars: int) -> list[str]:
     """按固定字符窗切块：不重叠、末块可短；chunk_chars 非正抛 ValueError。
 
     纯字符窗、无语义感知（可能在句/段中间截断）——这是 Twostage 刻意的输入处理
-    口径，与 Oneshot 全章单发的差异同属输入处理维度，docstring 见模块头。
+    口径，与 Onestep 全章单发的差异同属输入处理维度，docstring 见模块头。
     """
     if chunk_chars <= 0:
         raise ValueError(f"chunk_chars 须为正整数：{chunk_chars}")
@@ -66,7 +66,7 @@ def _chat_parse(client, messages: list[dict], run_dir: Path, run_id: str,
     """单次调用+解析；退化响应（空串/不可解析 JSON）同提示重试一次。
 
     2026-11-21 增设：当日 r2 第 43 块关系空响应击穿整轮（约 2.5 小时成本
-    随进程丢失）后补的护栏，语义与 Oneshot 的 oneshot-retry 同源——temp=0 下
+    随进程丢失）后补的护栏，语义与 Onestep 的 onestep-retry 同源——temp=0 下
     供应商侧非比特确定，退化输出换一次采样可能自愈；两次调用的成本行均
     进 cost.jsonl（第二次 stage 带 -retry 后缀），不静默。重试仍失败则如实
     抛错保可诊断性；可解析但字段类型不对（截断/格式崩坏类，同提示重试

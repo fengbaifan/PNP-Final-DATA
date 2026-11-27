@@ -5,7 +5,7 @@
 实验分两阶段四步走：
 - **Stage1-Run（本手册）**：运行全部参评系统、收集输出冻结至 `experiments/data/runs/`，同时跑双模型草稿审定链；
 - **Stage1-Dryrun**：用合成草稿 `synth-draft` 空跑整条评分链验证装置（见 [RUNBOOK-Stage1-Dryrun.md](RUNBOOK-Stage1-Dryrun.md)）；
-- **Stage2-Gold**：人工审定冻结正式金标 `experiments/data/gold/adjudicated/`；
+- **Stage2-Gold**：人工审定抽取金标，冻结为审定金标 `experiments/data/gold/adjudicated/`；
 - **Stage2-Eval**：重跑评分层并经单盲池化产 `experiments/data/gold/pooled/` 出论文最终数字。
 
 两条贯穿始终的红线：
@@ -17,7 +17,7 @@
 1. 核对 `experiments/configs/models.json` 终评目标矩阵与单价（`fill_at_freeze` 清单）：
    - 双裁判异源：`judge_a` 走本机 `claude -p` 执行 `glm-5.4`；`judge_b` 走本机 Antigravity CLI（`agy -p`）执行 `gemini-4-hydrogen`；
    - 合成草稿异构：`draft_a`（单发 API 侧）、`draft_b`（本机 `claude -p` 执行 `glm-5.3`）；跨模型复制 `e4_cross`；
-   - 问答作答与本系统主代理：`answer_open` / `answer_closed` / `ours_main` 走本机 `claude -p` 执行 `glm-5.3`；四基线 `oneshot_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 各绑独立环境变量（依次 `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），在 `experiments/configs/.env` 按批填值。
+   - 问答作答与本系统主代理：`answer_open` / `answer_closed` / `ours_main` 走本机 `claude -p` 执行 `glm-5.3`；四基线 `onestep_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 各绑独立环境变量（依次 `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），在 `experiments/configs/.env` 按批填值。
 2. 验 `claude` CLI 通道：
    `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 claude --bare -p --output-format json --tools "" --strict-mcp-config --no-session-persistence --model glm-5.3 "只输出 JSON: {\"ok\": true}"`，确认认证通、stdout 的 `result`/`usage` 字段在（`judge_a` 同理将 `--model` 换为 `glm-5.4` 试连一次）。
 3. 验 Antigravity CLI 通道（`judge_b`）：
@@ -74,7 +74,7 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 ## 4 八系统构建运行（E1 方法对照与消融）
 
-- `Oneshot` / `Twostage`（两条脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本（CLI `--chapter` 单章调用仅用于冒烟/排查）；
+- `Onestep` / `Twostage`（两条脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——`run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本（CLI `--chapter` 单章调用仅用于冒烟/排查）；
 - `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；`Ours-Full` ×3、三消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结；
 - `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
 

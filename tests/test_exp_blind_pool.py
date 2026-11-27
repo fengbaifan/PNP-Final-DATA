@@ -102,15 +102,15 @@ def test_blind_pool_scoped_matches_prevent_cross_system_suppression(tmp_path):
         encoding="utf-8-sig",
     )
     (gold_v1 / "relations.csv").write_text("id,subj,obj,pred,dir\ngr1,g1,g2,active_at,->\n", encoding="utf-8-sig")
-    # Oneshot 的 e1/e2 已覆盖 (Guercino, Rome)，Twostage 虽然也用同 ID e1/e2 但指向未覆盖对 (Guercino, Cento)
+    # Onestep 的 e1/e2 已覆盖 (Guercino, Rome)，Twostage 虽然也用同 ID e1/e2 但指向未覆盖对 (Guercino, Cento)
     (gold_v1 / "entity_matches.csv").write_text(
         "system,run_id,gold_id,sys_id,match_type,tier,confirmed,reason\n"
-        "Oneshot,r1,g1,e1,exact,tier1_exact,true,init\n"
-        "Oneshot,r1,g2,e2,exact,tier1_exact,true,init\n"
+        "Onestep,r1,g1,e1,exact,tier1_exact,true,init\n"
+        "Onestep,r1,g2,e2,exact,tier1_exact,true,init\n"
         "Twostage,r1,g1,e1,exact,tier1_exact,true,init\n",
         encoding="utf-8-sig",
     )
-    run_os = tmp_path / "runs" / "Oneshot" / "r1"
+    run_os = tmp_path / "runs" / "Onestep" / "r1"
     common.write_run_dir(
         run_os,
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
@@ -128,10 +128,10 @@ def test_blind_pool_scoped_matches_prevent_cross_system_suppression(tmp_path):
     )
     pool_dir = tmp_path / "pool"
     meta = blind_pool.build_blind_pool(
-        {"Oneshot": run_os, "Twostage": run_ts},
+        {"Onestep": run_os, "Twostage": run_ts},
         gold_dir=gold_v1, windows_dir=None, out_dir=pool_dir,
     )
-    # Twostage 的 (e1, e2) 不会被 Oneshot 的同名 ID 误判为已覆盖
+    # Twostage 的 (e1, e2) 不会被 Onestep 的同名 ID 误判为已覆盖
     assert meta["pool_size"] == 1
     rows = list(csv.DictReader(open(pool_dir / "blind_pool_sheet.csv", encoding="utf-8-sig")))
     rows[0]["human_verdict"] = "accept"
@@ -216,7 +216,7 @@ def test_blind_pool_without_a_window_leaves_out_external_objects(tmp_path):
 
 
 def test_build_stops_when_no_confirmed_pair_reaches_a_system_s_round(tmp_path):
-    """对齐命令带 --systems 只重写了 Oneshot 的匹配表，Twostage 的配对一条都到不了：此时停下并点名轮次，
+    """匹配命令带 --systems 只重写了 Onestep 的匹配表，Twostage 的配对一条都到不了：此时停下并点名轮次，
     而不是把它已经覆盖的金标关系当成漏抽塞进盲审池。"""
     gold = tmp_path / "gold"
     gold.mkdir()
@@ -224,11 +224,11 @@ def test_build_stops_when_no_confirmed_pair_reaches_a_system_s_round(tmp_path):
     (gold / "relations.csv").write_text("id,subj,obj,pred,dir\ngr1,g1,g2,active_at,->\n", encoding="utf-8-sig")
     (gold / "entity_matches.csv").write_text(
         "system,run_id,gold_id,sys_id,match_type,tier,confirmed,reason\n"
-        "Oneshot,r1,g1,e1,exact,tier1_exact,true,init\n"
-        "Oneshot,r1,g2,e2,exact,tier1_exact,true,init\n",
+        "Onestep,r1,g1,e1,exact,tier1_exact,true,init\n"
+        "Onestep,r1,g2,e2,exact,tier1_exact,true,init\n",
         encoding="utf-8-sig")
     runs = {}
-    for system in ("Oneshot", "Twostage"):
+    for system in ("Onestep", "Twostage"):
         runs[system] = tmp_path / "runs" / system / "r1"
         common.write_run_dir(
             runs[system],
