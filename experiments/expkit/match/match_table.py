@@ -99,8 +99,15 @@ def partition_gold_by_window(
     ]
 
 
-def _refusal(rows: list[dict], confirmed: list[dict], system: str, run_id: str, sys_entities) -> str:
-    round_name = f"{system}/{run_id}"
+def _refusal(
+    rows: list[dict],
+    confirmed: list[dict],
+    system: str,
+    run_id: str,
+    sys_entities,
+    track: str = "",
+) -> str:
+    round_name = f"{track}/{system}/{run_id}" if track else f"{system}/{run_id}"
     if not rows:
         return (f"entity_matches.csv 缺少运行轮次 {round_name} 的匹配记录；"
                 "请先运行 python -m experiments.expkit.match.cli_match 生成匹配表")
@@ -118,22 +125,48 @@ def confirmed_pairs_for_run(
     run_id,
     sys_entities,
     *,
+    track: str = "",
     gold_entities=None,
     allow_empty_landed: bool = False,
 ) -> list[dict]:
     """某一轮已确认、且落进这一轮评测范围的配对，保持表内顺序；取不到即抛 ValueError。
 
     matches             entity_matches.csv 的行
-    system, run_id      轮次
+    system, run_id      轮次（支持可选 track 隔离双模型轨）
     sys_entities        这一轮评测范围内的系统实体，{entity_id: row}
     gold_entities       金标实体 {gold_id: row}；给了就只留金标里有的配对
     allow_empty_landed  多窗口分组逐窗取配对时置 True（单窗无落点不抛错，由外层汇总核验总落点非空）
     """
+    trk = _text(track)
     scoped = any(_text(m.get("system")) or _text(m.get("run_id")) for m in matches)
-    rows = (
-        [m for m in matches if _text(m.get("system")) == system and _text(m.get("run_id")) == run_id]
-        if scoped else list(matches)
-    )
+    has_track_col = any(_text(m.get("track")) for m in matches)
+    if scoped:
+        if trk and has_track_col:
+            rows = [
+                m for m in matches
+                if _text(m.get("track")) == trk
+                and _text(m.get("system")) == system
+                and _text(m.get("run_id")) == run_id
+            ]
+        elif not trk and has_track_col:
+            # 未指定 track 但表内存在多轨记录时，仅匹配无轨（平铺）行，若无则退化按 (system, run_id)
+            untracked = [
+                m for m in matches
+                if not _text(m.get("track"))
+                and _text(m.get("system")) == system
+                and _text(m.get("run_id")) == run_id
+            ]
+            rows = untracked if untracked else [
+                m for m in matches
+                if _text(m.get("system")) == system and _text(m.get("run_id")) == run_id
+            ]
+        else:
+            rows = [
+                m for m in matches
+                if _text(m.get("system")) == system and _text(m.get("run_id")) == run_id
+            ]
+    else:
+        rows = list(matches)
     confirmed = [m for m in rows if _text(m.get("confirmed")).lower() == "true"]
     landed = [
         m for m in confirmed
@@ -144,4 +177,4 @@ def confirmed_pairs_for_run(
         return landed
     if allow_empty_landed and confirmed:
         return []
-    raise ValueError(_refusal(rows, confirmed, system, run_id, sys_entities))
+    raise ValueError(_refusal(rows, confirmed, system, run_id, sys_entities, track=trk))

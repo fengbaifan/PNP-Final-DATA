@@ -371,7 +371,7 @@ def test_protocol_and_sandbox_entry_list_source_units_and_drop_id_alignment_clai
 
 
 def test_rule_layer_docs_pass_repository_root_as_sources():
-    for rel in ("experiments/README.md", "experiments/runners/RUNBOOK-Stage1-Dryrun.md"):
+    for rel in ("experiments/README.md", "docs/experiments/runbooks/RUNBOOK-Stage1-Dryrun.md"):
         text = (inputs.REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "--sources 02-sources/02-Markdown" not in text   # 与协议的仓库根相对路径不匹配，定位率会静默为 0
         assert "--sources ." in text
@@ -402,7 +402,7 @@ def test_dual_evidence_relations_belong_to_the_book_view():
 def test_docs_do_not_overclaim_source_identity_or_reproducibility():
     protocol = prepare_ours.PROTO_SRC.read_text(encoding="utf-8")
     spec = (inputs.REPO_ROOT / "docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md").read_text(encoding="utf-8")
-    plan = (inputs.REPO_ROOT / "experiments/ANALYSIS-PLAN.md").read_text(encoding="utf-8")
+    plan = (inputs.REPO_ROOT / "docs/experiments/ANALYSIS-PLAN.md").read_text(encoding="utf-8")
     # S3 的外部身份核对与模型自身知识仍在，不能称信息源完全相同
     assert "100% 相同原书信息源" not in protocol
     # 快照只覆盖引文，网页日后会变，不能承诺离线复现

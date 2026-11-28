@@ -1,6 +1,6 @@
 # data/：一切数据产物
 
-本目录集中存放实验的全部数据产物；`data/` 之外是装置（代码 `expkit/`、`scoring/`、`runners/`，配置 `configs/`，协议文档 `protocols/`）。归档、忽略规则、复现包打包都按这条边界切。
+本目录集中存放实验的全部数据产物；`data/` 之外是可执行装置（总控入口 `cli.py`，代码 `expkit/`、`scoring/`、`runners/`，配置 `configs/`，运行时代理协议 `protocols/`；面向人工的操作手册 `runbooks/`、分析计划 `ANALYSIS-PLAN.md` 与审查记录归档于仓库 `docs/experiments/`）。归档、忽略规则、复现包打包都按这条边界切。
 
 | 目录 | 是什么 | 金标？ |
 |---|---|---|

@@ -1,0 +1,62 @@
+# Ours-* 完整系统与消融条件声明式定义（供 prepare_ours.py 与报告层统一读取）
+
+pin_commit: "0908338be8fa8364767387896bc167e5c5ba6b66"
+
+whitelist:
+  - ".agents"
+  - "01-domain"
+  - "02-sources/02-Markdown/07_CHP-7.md"
+  - "02-sources/02-Markdown/15_CHP-15.md"
+
+sandbox_inputs:
+  - "01-domain/taxonomy-registry.md"
+  - "01-domain/relation-domain-range.yml"
+  - "02-sources/02-Markdown/07_CHP-7.md"
+  - "02-sources/02-Markdown/15_CHP-15.md"
+
+conditions:
+  Ours-Full:
+    stage1_included: true
+    ablation_def: "无差异：完整执行 S0–S7（限于第 7/15 章）。"
+    evidence_clause: "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）"
+    external_rule: >
+      3. 外部检索受控边界（路线 2）：S3 外部身份对齐与 S5 缺口补足允许访问公开权威外部库（Wikidata/Wikipedia/Getty/VIAF/DBI/馆藏目录等），但严禁搜索本项目仓库，严禁拿转引/复述 Haskell 本书的二手网页充当书内依据或倒填原书 S2 未抽出的断言。
+
+  Ours-2Stage:
+    stage1_included: false
+    ablation_def: "同代理交互形态与同输出契约的两阶段粒度消融（6.D1）：不走 S0–S7 细粒度八阶段交接与外部对齐/补足，压缩为两步——第 1 步在原书分段上直接产出九类语境边界实体（含段落锚点与书内描述），第 2 步在已建实体上直接裁决并绑定行级证据产出 v12 规范 formal 关系（纯书内 origin=book，无 S3/S5）。"
+    evidence_clause: "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）"
+    external_rule: >
+      3. 本条件（Ours-2Stage，6.D1 流程粒度消融）不执行独立 S3 外部身份核对与 S5 外部补足，全程仅基于两章原书输入分两步（第 1 步分段+实体建表，第 2 步关系裁决+行级证据绑定）产出纯书内 `origin=book` 产物。
+    disable_skills: ["verify", "enrich"]
+    banner_targets: [".agents/pipeline.md", ".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md"]
+
+  Ours-NoAlign:
+    stage1_included: true
+    ablation_def: "跳过 S3 身份对齐；实体只按名称精确匹配（casefold 后去重），其余照常。"
+    evidence_clause: "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）"
+    external_rule: >
+      3. 本条件（Ours-NoAlign）依消融定义跳过 S3 跨名语义消歧与外部身份核对；S5 若采用外部权威源补足，须遵守第 4 条双源隔离与快照归档。
+    pipeline_row_overrides:
+      "S3": "| S3 身份对齐（Ours-NoAlign 消融） | `alignment.csv` | 不做身份对齐；仅按名称 casefold 精确匹配去重 | 每候选有 same/new 决定；same 仅当 casefold 名称一致；不做外部核对 |"
+
+  Ours-NoEvidence:
+    stage1_included: true
+    ablation_def: "免掉行级证据：不要求 formal 关系绑定 evidence.csv 的行号证据、不要求断言带证据跨度；段落锚点照常保留——每条书内实体与关系仍须注明出自哪一段（source_units.jsonl 以及 entity_meta.csv、relation_meta.csv 的 source_units 照常必供），其余照常。"
+    evidence_clause: "evidence.csv 不产出（本消融免掉行级证据；段落锚点照常，source_units.jsonl、entity_meta.csv 与 relation_meta.csv 的 source_units 仍必供）"
+    external_rule: >
+      3. 外部检索受控边界（路线 2）：S3 外部身份对齐与 S5 缺口补足允许访问公开权威外部库（Wikidata/Wikipedia/Getty/VIAF/DBI/馆藏目录等），但严禁搜索本项目仓库，严禁拿转引/复述 Haskell 本书的二手网页充当书内依据或倒填原书 S2 未抽出的断言。
+    pipeline_row_overrides:
+      "S6": "| S6 关系 | `relations.csv` | 逐候选裁决正式/待证/否决（Ours-NoEvidence 消融） | 主客体类型过域值域矩阵（Ours-NoEvidence 消融：formal 不要求绑定行级证据；段落锚点照常保留） |"
+    banner_targets: [".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md"]
+
+  Ours-NoContext:
+    stage1_included: true
+    ablation_def: "保留九类词表，但去掉“按语境辨认边界”的规则，按名称字面分类。"
+    evidence_clause: "evidence.csv（仅收 origin=book 正式关系的原书行号 source_file/source_span）"
+    external_rule: >
+      3. 外部检索受控边界（路线 2）：S3 外部身份对齐与 S5 缺口补足允许访问公开权威外部库（Wikidata/Wikipedia/Getty/VIAF/DBI/馆藏目录等），但严禁搜索本项目仓库，严禁拿转引/复述 Haskell 本书的二手网页充当书内依据或倒填原书 S2 未抽出的断言。
+    drop_taxonomy_headings:
+      - "按语境辨认边界"
+      - "家族、成员与家户"
+    banner_targets: [".agents/skills/ingest/SKILL.md"]

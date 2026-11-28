@@ -1,0 +1,189 @@
+# ESWA 论文实验单一声明式矩阵（Single Source of Truth）
+# 所有运行编排（experiments.cli）、门禁检查（gate.stage1）、词表契约判定（rule_layer）与论文制表（report_tables）共用本配置。
+
+paper_target: "Expert Systems with Applications (ESWA)"
+evaluation_scope:
+  chapters: [7, 15]
+  window_segments_total: 37
+  window_segments_by_chapter:
+    7: 20
+    15: 17
+
+tracks:
+  deepseek:
+    canonical_model: "DeepSeek-V4.1-Flash-1017"
+    api_model_id: "deepseek-flash"
+    runs_subdir: "deepseek"
+    channel_summary: "OpenAI-compatible HTTP API (temperature=0.0, thinking=disabled)"
+  glm:
+    canonical_model: "glm-5.3"
+    api_model_id: "glm-5.3"
+    runs_subdir: "glm"
+    requires_pinned_snapshot: true
+    channel_summary: "Headless CLI (claude -p, default sampling/thinking) for script/agent systems; HTTP API (temperature=0.0, thinking=disabled) for GraphRAG/LightRAG"
+
+# 按 ESWA 论证阶梯排序：朴素下界 -> 同契约单发桥 -> 分块两阶段 -> 外部图框架 -> 本方法全量 -> 粒度与模块消融
+systems:
+  Onestep:
+    order: 10
+    group: "baseline_naive"
+    display_name: "Onestep (Naive Single-Shot)"
+    runner_module: "experiments.runners.baselines.onestep"
+    execution_mode: "script"
+    schema_constrained: false
+    line_evidence: false
+    is_ours: false
+    stage1_rounds: 3
+    tracks:
+      deepseek: { role: "onestep_main", rounds: 3, in_main_table: true }
+      glm:      { role: "onestep_glm",  rounds: 3, in_main_table: true }
+
+  SingleShot-Contract:
+    order: 20
+    group: "baseline_bridge"
+    display_name: "SingleShot-Contract (Schema+Boundary Single-Shot)"
+    runner_module: "experiments.runners.baselines.singleshot_contract"
+    execution_mode: "script"
+    schema_constrained: true
+    line_evidence: false
+    is_ours: false
+    stage1_rounds: 0
+    tracks:
+      deepseek: { role: "singleshot_contract_deepseek", rounds: 0, in_main_table: false, optional: true }
+      glm:      { role: "singleshot_contract_main",     rounds: 3, in_main_table: false, in_ablation_bridge: true }
+
+  Twostage:
+    order: 30
+    group: "baseline_chunked"
+    display_name: "Twostage (Chunked Entity->Relation)"
+    runner_module: "experiments.runners.baselines.twostage"
+    execution_mode: "script"
+    schema_constrained: true
+    line_evidence: false
+    is_ours: false
+    stage1_rounds: 3
+    tracks:
+      deepseek: { role: "twostage_main", rounds: 3, in_main_table: true }
+      glm:      { role: "twostage_glm",  rounds: 3, in_main_table: true }
+
+  GraphRAG:
+    order: 40
+    group: "baseline_framework"
+    display_name: "GraphRAG"
+    runner_module: "experiments.runners.frameworks.graphrag_runner"
+    execution_mode: "framework"
+    schema_constrained: false
+    line_evidence: false
+    is_ours: false
+    stage1_rounds: 1
+    tracks:
+      deepseek: { role: "graphrag_index", rounds: 1, in_main_table: true }
+      glm:      { role: "graphrag_glm",   rounds: 1, in_main_table: true }
+
+  LightRAG:
+    order: 50
+    group: "baseline_framework"
+    display_name: "LightRAG"
+    runner_module: "experiments.runners.frameworks.lightrag_runner"
+    execution_mode: "framework"
+    schema_constrained: false
+    line_evidence: false
+    is_ours: false
+    stage1_rounds: 1
+    tracks:
+      deepseek: { role: "lightrag_index", rounds: 1, in_main_table: true }
+      glm:      { role: "lightrag_glm",   rounds: 1, in_main_table: true }
+
+  Ours-Full:
+    order: 60
+    group: "ours_full"
+    display_name: "Ours-Full (S0-S7 Complete Pipeline)"
+    runner_module: "experiments.runners.ours.prepare_ours"
+    execution_mode: "agent_sandbox"
+    schema_constrained: true
+    line_evidence: true
+    is_ours: true
+    stage1_rounds: 3
+    tracks:
+      deepseek: { role: "ours_deepseek", rounds: 3, in_main_table: true }
+      glm:      { role: "ours_main",     rounds: 3, in_main_table: true, in_ablation_anchor: true }
+
+  Ours-2Stage:
+    order: 70
+    group: "ablation_granularity"
+    display_name: "Ours-2Stage (w/o Fine-Grained S0-S7 Decomposition)"
+    runner_module: "experiments.runners.ours.prepare_ours"
+    execution_mode: "agent_sandbox"
+    schema_constrained: true
+    line_evidence: true
+    is_ours: true
+    ablation_of: "Ours-Full"
+    stage1_rounds: 3
+    tracks:
+      glm: { role: "ours_main", rounds: 3, in_main_table: false, in_ablation_table: true }
+
+  Ours-NoAlign:
+    order: 80
+    group: "ablation_module"
+    display_name: "Ours-NoAlign (w/o S3 Identity Alignment)"
+    runner_module: "experiments.runners.ours.prepare_ours"
+    execution_mode: "agent_sandbox"
+    schema_constrained: true
+    line_evidence: true
+    is_ours: true
+    ablation_of: "Ours-Full"
+    stage1_rounds: 1
+    tracks:
+      glm: { role: "ours_main", rounds: 1, in_main_table: false, in_ablation_table: true }
+
+  Ours-NoEvidence:
+    order: 90
+    group: "ablation_module"
+    display_name: "Ours-NoEvidence (w/o Line-Level Evidence Contract)"
+    runner_module: "experiments.runners.ours.prepare_ours"
+    execution_mode: "agent_sandbox"
+    schema_constrained: true
+    line_evidence: false
+    is_ours: true
+    ablation_of: "Ours-Full"
+    stage1_rounds: 1
+    tracks:
+      glm: { role: "ours_main", rounds: 1, in_main_table: false, in_ablation_table: true }
+
+  Ours-NoContext:
+    order: 100
+    group: "ablation_module"
+    display_name: "Ours-NoContext (w/o Context-Sensitive Boundary Rules)"
+    runner_module: "experiments.runners.ours.prepare_ours"
+    execution_mode: "agent_sandbox"
+    schema_constrained: true
+    line_evidence: true
+    is_ours: true
+    ablation_of: "Ours-Full"
+    stage1_rounds: 1
+    tracks:
+      glm: { role: "ours_main", rounds: 1, in_main_table: false, in_ablation_table: true }
+
+qa_conditions:
+  ClosedBook:  { role: "answer_closed", order: 10, requires_context: false }
+  BookRAG:     { role: "answer_open",   order: 20, requires_context: true }
+  KB:          { role: "answer_open",   order: 30, requires_context: true }
+  BookPlusKB:  { role: "answer_open",   order: 40, requires_context: true }
+  GraphRAG:    { role: "answer_open",   order: 50, requires_context: true, span_degraded: true }
+  LightRAG:    { role: "answer_open",   order: 60, requires_context: true, span_degraded: true }
+  KB-Enriched: { role: "answer_open",   order: 70, requires_context: true, optional: true }
+
+e4_perturbations:
+  - "reflow-p1"
+  - "reflow-p2"
+  - "headers-p1"
+  - "headers-p2"
+  - "footnotes-p1"
+  - "footnotes-p2"
+
+audit_layers:
+  - "entities"
+  - "statements"
+  - "relations"
+  - "decisions"
+  - "fields"

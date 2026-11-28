@@ -168,16 +168,22 @@ def generate_from_window_gold(
 
     # 构造自然显示名（禁用中文+英文括号拼接，消除对 KB 的词汇偏袒）与别名表
     names: dict[str, tuple[str, str]] = {}
+    ent_types: dict[str, str] = {}
     extra_aliases: dict[str, list[str]] = {}
     specific_ids: set[str] = set()
     ent_segs: dict[str, set[str]] = {}
     for e in ent_rows:
         gid = e["gold_id"]
-        cname = str(e.get("canonical_name") or e.get("name") or gid).strip()
+        cname = " ".join(str(e.get("canonical_name") or e.get("name") or gid).split()).strip()
         names[gid] = (cname, "")
+        ent_types[gid] = str(e.get("type") or "").strip().lower()
         als: list[str] = []
+        if cname.lower().startswith("the ") and len(cname) > 7:
+            bare_c = cname[4:].strip()
+            if bare_c and bare_c not in als and bare_c != cname:
+                als.append(bare_c)
         for raw_a in str(e.get("aliases_in_window") or "").split(";"):
-            a = raw_a.strip()
+            a = " ".join(raw_a.split()).strip()
             # 过滤纯所有格词尾变体作主答案别名干扰，但保留真实异名
             if a and a not in als and a != cname:
                 als.append(a)
@@ -185,6 +191,10 @@ def generate_from_window_gold(
                     stem = a[:-2].strip()
                     if stem and stem not in als and stem != cname:
                         als.append(stem)
+                if a.lower().startswith("the ") and len(a) > 7:
+                    bare_a = a[4:].strip()
+                    if bare_a and bare_a not in als and bare_a != cname:
+                        als.append(bare_a)
         extra_aliases[gid] = als
         if is_specific_named_entity(cname, e.get("type", "")):
             specific_ids.add(gid)
@@ -305,6 +315,8 @@ def generate_from_window_gold(
                 "source_pipeline": "window_gold_ch7_15",
                 "kb_refs": [],
                 "pair": [a, b],
+                "subj_type": ent_types.get(a, ""),
+                "obj_type": ent_types.get(b, ""),
                 "check": "no_gold_edge_or_stmt+no_shared_or_nearby_paragraph_in_ch7_15",
                 "human_book_verified": False,
             }

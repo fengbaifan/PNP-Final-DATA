@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-11-28：面向 ESWA 主投完成实验装置全栈重构与工程止血
+
+- **用户决策**：主投目标选定 **Expert Systems with Applications (ESWA)**；对测评实验部分执行完整的修复与代码架构重构，解决基线/消融配置分散、双轨路径断裂、局部重跑丢数据、缺断点续跑与统计报表断路问题。
+- **核心改动**：
+  1. **单一声明式矩阵与跨配置门禁（`configs/matrix.yaml` + `configs/ablations.yaml` + `expkit/matrix.py`）**：将 10 个参评条件（含 `SingleShot-Contract` 与 `Ours-2Stage`）、双模型轨（`deepseek` / `glm`）、轮次配额、受控词表契约及行级证据标记收敛至唯一真源，自动与 `models.json`、`stage1-manifest.json` 交叉校验；`gate/stage1.py` 新增 `Stage2-Run` 双轨完备性与同源 `_meta.json` 校验。
+  2. **双模型分层路径统一与冻结目录零污染（`expkit/run_bundle.py::iter_e1_runs`）**：统一识别平铺 `runs/<Sys>/<rid>`、单轨子根与双轨总根 `runs/<track>/<Sys>/<rid>`；`cli_match.py` 新增 `track` 列隔离并改为按 `(track, system)` 增量 upsert 更新（修复 `--systems` 局部重跑清空全表的隐患）；`rule_layer` 与 `cli_match` 停止向 `data/runs/` 反向写 `window_membership.json`（改落 `scores/<ver>/e1/window_membership/`）；`fact_retention` / `judge_layer` 遇到空运行目录显式报错而非静默输出空汇总，并修复 `fact_retention` 跨系统全局缓存计数混写问题。
+  3. **请求级 SQLite 断点续跑缓存与单步 Debug 开关（`expkit/runtime/cache.py`）**：新增无外部依赖的 `SqliteCallCache` 与透明代理 `CachedClient`（按 `namespace` 严格隔离不同运行轮次，同轮内按递增 `call_seq` 区分重试槽位），默认接入脚本基线、`qa_answer` 与双裁判评分器（`--no-cache` 可关）；补齐 `--limit`、`--limit-chunks`、`--question-ids`、`--dump-prompts` 调试开关。
+  4. **运行器职责分层、文档归档至 `docs/experiments/` 与结构化消融裁剪**：`runners/` 拆分为 `baselines/`（抽出 `EntityRelationAssembler` 公共后处理组装器）、`frameworks/`、`ours/`、`qa/`、`e4/` 五个子包，顶层保留 `sys.modules` 透明模块别名兼容全部既有导入；面向人工阅读的 `ANALYSIS-PLAN.md`、`runbooks/`（操作手册与冒烟记录）及 `reviews/`（审查记录）统一迁入 `docs/experiments/`，运行时代理会话规程 `experiments/protocols/` 保留在实验装置原处；`prepare_ours.py` 废除脆弱的中文原句匹配替换，改为按 Markdown 阶段表行号与二级标题结构化裁剪，并在 Skill 顶部与文末双置消融横幅。
+  5. **QA 判分修复、ESWA 统计制表与统一总控 CLI（`scoring/report_tables.py` + `experiments/cli.py`）**：修复 `qa.normalize_answer` 未折叠 OCR 硬换行及前导冠词 `the ` 误判，在 `qa_gen.py` 源头折叠换行并自动补无冠词别名，新增 `expkit/qa/qa_lint.py`（含 20 道无据题导出/回写核验表闭环）；新增 `report_tables.py` 正式接通 37 段成对块 Bootstrap CI、McNemar 精确检验、指标族内 Holm 步降校正、M14 消融极差噪声裁定与细粒度错误诊断单 `error_diagnosis.md`。
+  6. **六阶段执行闭环补齐与文档分层（`docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md` + `cli_synth apply-audit`）**：升级 `diff_audit` 在 `disputes-<layer>.csv` 保留原表上下文并预填一致字段，新增 `cli_synth apply-audit` 将一致项与人工分歧裁决合表回写以打通 E2 `audit_score.py`；在 `python -m experiments` 补齐六阶段实时状态面板 `status`、框架双轨 `.work/` 自动隔离，以及 `e2-eval` / `e3-index` / `e3-run` / `e3-eval` / `e4-eval` 批处理入口；新增 `docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md` 并按六阶段闭环重写 `experiments/README.md`。
+
+---
+
 ## 2026-11-28：更正「glm 无法钉版本」误判（解除 glm 轨假阻断）与通道 thinking 裁定
 
 - **误判来源**：2026-11-27 落地 6.D1 时，Agent 判定 `glm-5.3` 无日期后缀、视为浮动别名，遂在 `models.json` 六个 glm 角色写入 `snapshot_id = "UNPINNED_ALIAS:glm-5.3"`，并让 `check_models(require_pinned_snapshot=True)` 拒绝该前缀——结果是**正式双模型矩阵被自家门禁锁死**。用户澄清：`glm-5.3` 不是别名，而是该提供方的唯一版本代号。**判定标准错误**：门禁当时按"id 长得像不像别名"判断，而不是按"有没有声明"。

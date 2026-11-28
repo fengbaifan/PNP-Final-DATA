@@ -19,7 +19,7 @@ from experiments.expkit import run_bundle
 from experiments.expkit.gate import runpack
 
 MANIFEST = Path(__file__).resolve().parents[2] / "configs" / "stage1-manifest.json"
-STAGES = ("Stage1-Run", "Stage1-Dryrun")
+STAGES = ("Stage1-Run", "Stage1-Dryrun", "Stage2-Run")
 
 
 def _load() -> dict:
@@ -119,9 +119,56 @@ def _check_dryrun(cfg: dict, scores_root: Path) -> tuple[list[str], int]:
     return missing, checks
 
 
+def _check_stage2_run(
+    runs_root: Path,
+    tracks: tuple[str, ...] | None = None,
+) -> tuple[list[str], int]:
+    """Stage2-Run 双模型分层完备性与同源元数据检查（读取 matrix.yaml）。"""
+    from experiments.expkit import matrix
+
+    missing: list[str] = []
+    checks = 0
+    target_tracks = tracks or matrix.known_tracks()
+    for trk in target_tracks:
+        expected = matrix.expected_stage2_rounds(trk)
+        trk_root = runs_root / trk
+        for system, rounds in expected.items():
+            by_round = _round_dirs(trk_root / system)
+            seen_models: set[str] = set()
+            for i in range(1, rounds + 1):
+                rid = f"r{i}"
+                checks += 1
+                dirs = by_round.get(rid, [])
+                if not dirs:
+                    missing.append(f"{trk}/{system}: 第 {i} 轮 run 目录缺失（{rid}，需 {rounds} 轮）")
+                    continue
+                if len(dirs) > 1:
+                    missing.append(
+                        f"{trk}/{system}: 第 {i} 轮存在多个冲突目录 {[d.name for d in dirs]}，须保持每轮唯一"
+                    )
+                for d in dirs:
+                    res = runpack.validate(d, strict_ours=run_bundle.is_ours_run(d))
+                    for err in res["errors"]:
+                        missing.append(f"{trk}/{system}/{d.name}: {err}")
+                    meta_file = d / "_meta.json"
+                    if not meta_file.is_file():
+                        missing.append(f"{trk}/{system}/{d.name}: 缺少复现元数据 _meta.json")
+                    else:
+                        try:
+                            mdata = json.loads(meta_file.read_text(encoding="utf-8"))
+                            snap = str(mdata.get("snapshot_id") or mdata.get("model") or "").strip()
+                            if snap:
+                                seen_models.add(snap)
+                        except Exception as exc:
+                            missing.append(f"{trk}/{system}/{d.name}: _meta.json 无法解析（{exc}）")
+            if len(seen_models) > 1:
+                missing.append(f"{trk}/{system}: 多轮 snapshot_id/model 不一致 {sorted(seen_models)}")
+    return missing, checks
+
+
 def check(stage: str, runs_root=None, scores_root=None, indexes_root=None,
-          audit_root=None, drafting_root=None) -> dict:
-    """stage ∈ {"Stage1-Run", "Stage1-Dryrun"}；返回 {"ok", "missing", "present_count"}。"""
+          audit_root=None, drafting_root=None, *, tracks: tuple[str, ...] | None = None) -> dict:
+    """stage ∈ {"Stage1-Run", "Stage1-Dryrun", "Stage2-Run"}；返回 {"ok", "missing", "present_count"}。"""
     manifest = _load()
     if stage == "Stage1-Run":
         missing, checks = _check_run(manifest["Stage1-Run"], Path(runs_root),
@@ -129,6 +176,8 @@ def check(stage: str, runs_root=None, scores_root=None, indexes_root=None,
                                      Path(drafting_root))
     elif stage == "Stage1-Dryrun":
         missing, checks = _check_dryrun(manifest["Stage1-Dryrun"], Path(scores_root))
+    elif stage == "Stage2-Run":
+        missing, checks = _check_stage2_run(Path(runs_root), tracks=tracks)
     else:
         raise ValueError(f"未知阶段：{stage}")
     return {"ok": not missing, "missing": missing, "present_count": checks - len(missing)}

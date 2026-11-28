@@ -464,6 +464,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--qa", help="qa.jsonl（mode=e3 必填）")
     ap.add_argument("--runs", default="experiments/data/runs", help="运行根目录（mode=e1|map-predicates）")
     ap.add_argument("--systems", default=None, help="逗号分隔系统名（mode=e1|map-predicates，缺省扫描 runs 目录）")
+    ap.add_argument("--tracks", default=None, help="可选：逗号分隔模型轨过滤（如 deepseek,glm）")
+    ap.add_argument("--limit", type=int, default=None, help="Debug 开关：仅评测前 N 条作答")
+    ap.add_argument("--no-cache", action="store_true", help="禁用裁判调用的 SQLite 断点续跑缓存")
     ap.add_argument("--windows", default=None, help="可选：37 段窗口目录（mode=e1|map-predicates 启用窗口裁剪）")
     ap.add_argument("--sources", default=None, help="源文解析根目录（mode=e1 缺省为仓库根）")
     ap.add_argument("--predicates", default="experiments/configs/predicates.json",
@@ -476,20 +479,32 @@ def main(argv: list[str] | None = None) -> None:
                     help="可选：已人工填妥 human_score 的 disputes.csv 路径（消除 0/1 静默折中）")
     args = ap.parse_args(argv)
 
+    def _build_judges(j_names: list[str], resolver=None, ns_prefix: str = "judge") -> list[JudgeRuntime]:
+        rts = [JudgeRuntime.build(name=jn, models_path=args.models, resolver=resolver) for jn in j_names]
+        if not args.no_cache:
+            from experiments.expkit.runtime import cache as cache_mod
+            for rt in rts:
+                if getattr(rt, "judge_llm", None) is not None:
+                    rt.judge_llm.client = cache_mod.wrap_client(
+                        rt.judge_llm.client, namespace=f"{ns_prefix}:{rt.name}"
+                    )
+        return rts
+
     if args.mode == "e1":
+        from experiments.expkit import run_bundle
         runs_root = Path(args.runs)
-        sys_list = (
-            [s.strip() for s in args.systems.split(",") if s.strip()]
-            if args.systems
-            else sorted(
-                d.name for d in runs_root.iterdir()
-                if d.is_dir() and not d.name.startswith("_") and d.name not in ("E4", "qa")
-            )
+        sys_filter = {s.strip() for s in args.systems.split(",") if s.strip()} if args.systems else None
+        trk_filter = {t.strip() for t in args.tracks.split(",") if t.strip()} if args.tracks else None
+        refs, multi_track = run_bundle.iter_e1_runs(
+            runs_root, systems=sys_filter, tracks=trk_filter, strict_rounds=True
         )
+        if not refs and not args.systems:
+            raise ValueError(f"在 {runs_root} 下未找到任何有效运行轮次（entities.csv）")
+        sys_list = sorted({ref.system_key(multi_track) for ref in refs}) if refs else sorted(sys_filter or ())
         base_src = Path(args.sources) if args.sources else inputs.REPO_ROOT
         resolver = spans.make_resolver(base_src)
         j_names = [n.strip() for n in args.judges.split(",") if n.strip()]
-        rts = [JudgeRuntime.build(name=jn, models_path=args.models, resolver=resolver) for jn in j_names]
+        rts = _build_judges(j_names, resolver=resolver, ns_prefix="judge:e1")
         rows = score_e1(
             runs_root=runs_root,
             systems=sys_list,
@@ -589,8 +604,12 @@ def main(argv: list[str] | None = None) -> None:
             if hs:
                 resolved_map[(drow["condition"], drow["question_id"], drow["metric"])] = float(hs)
 
-    judges = [JudgeRuntime.build(name=n.strip(), models_path=args.models)
-              for n in args.judges.split(",") if n.strip()]
+    if args.limit is not None and args.limit > 0:
+        answers = answers[: args.limit]
+    judges = _build_judges(
+        [n.strip() for n in args.judges.split(",") if n.strip()],
+        ns_prefix="judge:e3",
+    )
     score_e3(answers=answers, qa=qa_map, contexts=contexts,
              judges=judges, out_dir=args.out, conditions=conditions,
              dispute_gap=cfg.get("dispute_score_gap", 0.5),

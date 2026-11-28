@@ -4,7 +4,7 @@
 
 系统输出已在 `Stage1-Run` 冻结（前置：`RUNBOOK-Stage1-Run.md` 第 7 步完备性检查全绿、`experiments/data/runs/` 已冻结）。本步用**合成草稿 `synth-draft`**（双模型预标注的一致项，非金标）对冻结输出把整条评分链跑一遍——目的是验证装置、校准裁判、提前暴露口径问题。**本步产出的任何数字不得进入论文正文**：论文数字只来自 `Stage2-Gold` 审定后的 `experiments/data/gold/adjudicated/` 与 `Stage2-Eval` 单盲池化后的 `experiments/data/gold/pooled/`。
 
-歧义项只记「待人工」日志，统一延迟至 `Stage2-Gold` / `Stage2-Eval` 一次处理，不重复消耗人工触点。
+歧义项只记「待人工」日志，统一延迟至 `Stage2-Gold` / `Stage2-Eval` 一次处理，不重复消耗人工触点。（提示：日常串联匹配、评分与报表可直接执行 `python -m experiments eval --version synth-draft [--skip-judges]`，无需逐条手敲下文底层命令。）
 
 ## 1 草稿适配与实体匹配（产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
 
@@ -98,8 +98,8 @@ python -m experiments.scoring.judge_calibration \
 
 `agreement < 0.85`（`judges.json` 冻结门槛）→ 改 rubric 或换裁判模型，复测通过后再继续；本步不改 `runs/`。
 
-## 6 草表与收口
+## 6 汇总报表与收口
 
-- `reportgen.render_e3 / render_e4` 产草表（`data/output/scores/synth-draft/` 下，仅供装置检视）。
+- 运行 `python -m experiments report --version synth-draft`（底层调用 `experiments.scoring.report_tables`），在 `experiments/data/output/reports/synth-draft/` 下生成带段级 Bootstrap CI、McNemar 与 Holm 校正的草表（`e1_main_table.md`、`e1_ablation_delta.md`、`e3_qa_table.md`）与细粒度错误诊断单 `error_diagnosis.md`（仅供装置检视与 Debug）。
 - `python -m experiments.expkit.gate.stage1 --stage Stage1-Dryrun` 全绿（退出码 0）。
 - 汇总装置异常与降级记录（rerank 降级、span 越界计数、枚举 invalid 计数、disputes 规模），交 `Stage2-Gold` 排期参考；数字不进论文。

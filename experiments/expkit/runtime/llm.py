@@ -120,19 +120,30 @@ def load_models(path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def client_for_role(models: dict, role: str, **kw):
+def client_for_role(models: dict, role: str, *, cache_namespace: str | None = None,
+                    cache_path: Path | str | None = None, **kw):
     """按角色构造客户端：
     - provider=="claude-cli" 换装 runtime.claude_cli.ClaudeCliClient（claude -p 无头通道）
     - provider=="agy-cli"    换装 runtime.agy_cli.AgyCliClient（agy -p 无头通道）
-    - 其余走 OpenAI 兼容 ChatClient。"""
+    - 其余走 OpenAI 兼容 ChatClient。
+    可选传入 `cache_namespace` 启用 SQLite 请求级断点续跑缓存。"""
     if role not in models["roles"]:
         raise KeyError(f"models.json 无角色 {role}")
     cfg = models["roles"][role]
     provider = cfg.get("provider")
     if provider == "claude-cli":
         from experiments.expkit.runtime.claude_cli import ClaudeCliClient
-        return ClaudeCliClient(cfg, **kw)
-    if provider == "agy-cli":
+        cli = ClaudeCliClient(cfg, **kw)
+    elif provider == "agy-cli":
         from experiments.expkit.runtime.agy_cli import AgyCliClient
-        return AgyCliClient(cfg, **kw)
-    return ChatClient(cfg, **kw)
+        cli = AgyCliClient(cfg, **kw)
+    else:
+        cli = ChatClient(cfg, **kw)
+    if cache_namespace:
+        from experiments.expkit.runtime import cache as cache_mod
+        return cache_mod.wrap_client(
+            cli,
+            namespace=cache_namespace,
+            cache_path=cache_path or cache_mod.DEFAULT_CACHE_PATH,
+        )
+    return cli

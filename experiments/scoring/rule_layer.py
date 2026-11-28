@@ -17,19 +17,18 @@ import json
 import sys
 from pathlib import Path
 
-from experiments.expkit import run_bundle
+from experiments.expkit import matrix, run_bundle
 from experiments.expkit.match import match_table
 from experiments.expkit.runtime import cost
 from experiments.expkit.freeze import inputs
 from experiments.expkit.analysis import metrics, reportgen, spans
 
-#: 未使用受控关系词表的参评系统（2026-11-27 审查决策 6.D2）：
-#: 主表照常报无向端点对 P/R/F1，三元组口径显式标 n/a（不写 0.00），词表覆盖率单列作结构属性解释。
-SCHEMA_FREE_SYSTEMS = frozenset({"Onestep", "GraphRAG", "LightRAG"})
+#: 未使用受控关系词表的参评系统（单一真源由 configs/matrix.yaml 驱动，保留常量供向后兼容）
+SCHEMA_FREE_SYSTEMS = matrix.schema_free_systems()
 
 
 def is_schema_constrained_system(system_name: str) -> bool:
-    return system_name not in SCHEMA_FREE_SYSTEMS
+    return matrix.is_schema_constrained(system_name)
 def _read_csv(path: Path) -> list[dict]:
     """读答案键目录里的表（答案键不是 run 目录，不经运行产物模块）。"""
     return inputs.read_csv_rows(path) if path.exists() else []
@@ -76,6 +75,9 @@ def score_run(
     compat_classes: set[frozenset] | None = None,
     symmetric_preds: set[str] | None = None,
     controlled_preds: set[str] | None = None,
+    *,
+    track: str = "",
+    out_membership_path: Path | None = None,
 ) -> dict:
     b = run_bundle.load_run_bundle(run_dir)
     if b is None:
@@ -83,8 +85,14 @@ def score_run(
         raise run_bundle.RunBundleError(f"{run_dir}：不是一轮 run 目录（没有 {run_bundle.ROUND_MARKER}）")
     from experiments.expkit.eval import window_scope
     if windows_dir is not None:
-        proj = window_scope.project_run_to_window(run_dir, windows_dir)
+        # 严禁在评分阶段向只读冻结的 data/runs/ 目录反向写入文件；窗口成员清单仅按需落到 scores/ 下
+        proj = window_scope.project_run_to_window(run_dir, windows_dir, write_membership=False)
         membership = proj["membership"]
+        if out_membership_path is not None:
+            out_membership_path.parent.mkdir(parents=True, exist_ok=True)
+            out_membership_path.write_text(
+                json.dumps(membership, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
     else:
         proj = window_scope.filter_book_run(run_dir)
         membership = None
@@ -96,6 +104,8 @@ def score_run(
         gold["entities"], windows_dir, gold["relations"]
     )
     result: dict = {}
+    if track:
+        result["track"] = track
     if membership is not None:
         result["window_scope"] = {
             k: membership[k]
@@ -127,6 +137,7 @@ def score_run(
                 run_dir.parent.name,
                 run_dir.name,
                 proj_ch["entities"],
+                track=track,
                 gold_entities=ch_gold_ents,
                 allow_empty_landed=True,
             )
@@ -138,7 +149,7 @@ def score_run(
             # 全部章窗口合起来仍无一条已确认配对落入评测范围，触发标准拒评
             match_table.confirmed_pairs_for_run(
                 gold["matches"], run_dir.parent.name, run_dir.name, entities,
-                gold_entities=gold["entities"]
+                track=track, gold_entities=gold["entities"]
             )
         result["entity"] = metrics.aggregate_entity_scores(per_win_scores)
         if "window_scope" in result:
@@ -148,7 +159,7 @@ def score_run(
         # 单窗或未启用窗口：单组配对与计分
         matches = match_table.confirmed_pairs_for_run(
             gold["matches"], run_dir.parent.name, run_dir.name, entities,
-            gold_entities=gold["entities"])
+            track=track, gold_entities=gold["entities"])
         result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
     # 不输出边界错误分解（合并/拆分）：该统计在裁决后恒为 0，而 render_summary 是全量
     # 展平 block.items()，会把这些 0 逐行印进 summary.md——即"看起来测过而且没错"。
@@ -226,7 +237,7 @@ def _qualifier_pairs(gold_relations: list[dict], gold_q: dict, relations: list[d
     return pairs
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
     ap.add_argument("--gold", required=True)
@@ -242,7 +253,9 @@ def main() -> None:
                     help="可选：37 段金标窗口目录（如 experiments/data/drafting/windows），启用窗口子图公平裁剪")
     ap.add_argument("--predicates", default=None,
                     help="可选：受控谓词配置（如 experiments/configs/predicates.json），启用相容类与对称谓词规则")
-    args = ap.parse_args()
+    ap.add_argument("--systems", default=None, help="可选：逗号分隔过滤指定系统名")
+    ap.add_argument("--tracks", default=None, help="可选：逗号分隔过滤模型轨（如 deepseek,glm）")
+    args = ap.parse_args(argv)
     # 错路径会静默产出 rate 0.0（make_resolver 对一切不可解析返回 None），必须显式拒绝
     if args.sources and not Path(args.sources).is_dir():
         ap.error(f"--sources 目录不存在：{args.sources}")
@@ -287,38 +300,42 @@ def main() -> None:
         "span_resolver": spans.make_resolver(Path(args.sources)) if args.sources else None,
     }
     out = Path(args.out)
-    for name in ("rule_layer.json", "summary.md", "relations_d2.md"):
+    for name in ("rule_layer.json", "summary.md", "entities_e1.md", "relations_d2.md"):
         (out / name).unlink(missing_ok=True)
+    sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
+    trk_filter = {x.strip() for x in args.tracks.split(",") if x.strip()} if args.tracks else None
+    run_refs, multi_track = run_bundle.iter_e1_runs(
+        args.runs, systems=sys_filter, tracks=trk_filter, strict_rounds=True
+    )
     results = {}
     evidence_total = evidence_localized = 0
-    for system_dir in sorted(Path(args.runs).iterdir()):
-        if (
-            not system_dir.is_dir()
-            or system_dir.name.startswith("_")
-            or system_dir.name in ("E4", "qa")
-        ):
-            continue
-        for run_dir in sorted(system_dir.iterdir()):
-            if not run_dir.is_dir() or run_dir.name.startswith("_"):
-                continue
-            # 按 run_id 分键：重复轮次各自保留，聚合口径由报告层决定（不做 last-run-wins）
-            scored = score_run(
-                run_dir, gold, grounded_texts=grounded_texts,
-                windows_dir=windows_dir,
-                compat_classes=compat_cls,
-                symmetric_preds=sym_preds,
-                controlled_preds=ctrl_preds,
-            )
-            loc = scored.get("evidence_localization")
-            if loc:
-                evidence_total += loc["total"]
-                evidence_localized += loc["localized"]
-            results.setdefault(system_dir.name, {})[run_dir.name] = scored
+    for ref in run_refs:
+        sys_key = ref.system_key(multi_track)
+        mem_out = (
+            out / "window_membership" / f"{sys_key.replace('/', '__')}__{ref.run_id}.json"
+            if windows_dir is not None else None
+        )
+        scored = score_run(
+            ref.run_dir, gold, grounded_texts=grounded_texts,
+            windows_dir=windows_dir,
+            compat_classes=compat_cls,
+            symmetric_preds=sym_preds,
+            controlled_preds=ctrl_preds,
+            track=ref.track,
+            out_membership_path=mem_out,
+        )
+        loc = scored.get("evidence_localization")
+        if loc:
+            evidence_total += loc["total"]
+            evidence_localized += loc["localized"]
+        results.setdefault(sys_key, {})[ref.run_id] = scored
     out.mkdir(parents=True, exist_ok=True)
     (out / "rule_layer.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "summary.md").write_text(
         reportgen.render_summary(results), encoding="utf-8")
+    (out / "entities_e1.md").write_text(
+        reportgen.render_e1_entities(results), encoding="utf-8")
     (out / "relations_d2.md").write_text(
         reportgen.render_e1_relations(results), encoding="utf-8")
     if evidence_total and not evidence_localized:

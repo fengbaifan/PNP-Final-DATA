@@ -71,6 +71,8 @@ Data Descriptor集中描述可复用数据、生成方法和技术质量，要�
 
 ## 选刊决定如何落地
 
-当前先按**JOCCH方向的完整研究论文**准备，正文重点写构建方法、领域问题及实验；若后续形成更强语义网方法／资源贡献，再评估Semantic Web。若核心论证更偏数字人文方法，则以DSH重新调整正文。JASIST和Scientific Data暂列有条件路线。
+**2026-11-28 用户主投裁定：选定 *Expert Systems with Applications*（ESWA，Elsevier，SCIE 计算机科学 / 人工智能一区 TOP）作为本轮实验与方法论文的主投目标**；JOCCH 保留为文化遗产计算方向的备选路线。ESWA 重视领域专家知识的形式化契约（九类语境敏感边界 + v12 单向规范谓词 + 双源受控扩展）、完整的基线与阶梯消融归因、统计假设检验（段级成对 Bootstrap CI、McNemar 与 Holm 多重比较校正）及可复现工程系统，实验装置已按此标准在 `experiments/configs/matrix.yaml` 与 `experiments/scoring/report_tables.py` 完成对齐。
+
+原备选判断保留参考：若后续侧重数字人文叙事与领域案例阐释，优先转投 JOCCH 或 DSH；若形成更强语义网标准化资源，再评估 Semantic Web 或 Scientific Data。
 
 第一章收尾后，先看实际实验能支持哪种结论，再确定最终目标刊。不同路线共享当前研究基础，不拆成数篇重复介绍同一流程的稿件，也不为选刊额外启动知识发现、页面或人工校验。

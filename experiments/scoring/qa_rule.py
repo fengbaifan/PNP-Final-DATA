@@ -144,7 +144,7 @@ def write_outputs(rows: list[dict], condition: str, answer_role: str, out_dir,
                         json.dumps(_citations(r))])
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     import argparse
 
     from experiments.expkit.freeze import inputs
@@ -153,7 +153,7 @@ def main() -> None:
     ap.add_argument("--contexts", help="<run>/contexts.jsonl")
     ap.add_argument("--qa", required=True, help="qa.jsonl（金标题集）")
     ap.add_argument("--out", required=True, help="输出根（如 experiments/data/output/scores/<v>/e3/rule）")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     answers_path = Path(args.answers)
     run_meta = json.loads(

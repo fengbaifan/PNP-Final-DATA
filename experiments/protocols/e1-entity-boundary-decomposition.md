@@ -79,7 +79,7 @@
 | 位置 | 原文 | 性质 |
 |---|---|---|
 | `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md` §3.3 末条（L152） | "双口径并报：主表同时报告 **Strict Entity F1** 与 **Relaxed Entity F1**（……并将合并 `merged` / 分裂 `split` 错误单列量化）" | 唯一的设计意图表述，一句话，无定义、无分母、无判定程序 |
-| `experiments/ANALYSIS-PLAN.md` L9（图结构评分·实体） | "边界错误分类（合并/分裂/错型/虚构）" | 指标族登记，落成栏名 |
+| `docs/experiments/ANALYSIS-PLAN.md` L9（图结构评分·实体） | "边界错误分类（合并/分裂/错型/虚构）" | 指标族登记，落成栏名 |
 | `experiments/expkit/analysis/metrics.py` `classify_entity_errors`（原 L38，**该函数现已删除**） | 按 `Counter` 重数数 `merged` / `split` | 实现，且依赖裁决后的一对一表 |
 
 即：这不是"设计被实现错了"，而是**从未被设计过**——只有一个指标名占位。这解释了为什么它同时踩了候选生成、提示词、统计顺序三处，而三处各自看起来都合理。

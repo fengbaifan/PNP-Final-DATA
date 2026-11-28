@@ -197,24 +197,20 @@ def _discover_sibling_runs(
                         roots.add(rp.parent.parent.resolve())
 
     discovered: list[tuple[str, str, dict]] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str]] = set()
     for root in sorted(roots):
-        for sdir in sorted(root.iterdir()):
-            if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in ("E4", "qa"):
+        refs, _ = run_bundle.iter_e1_runs(root, strict_rounds=False)
+        for ref in refs:
+            key = (ref.track, ref.system, ref.run_id)
+            if key in seen:
                 continue
-            for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
-                if not run_bundle.is_run_dir(rdir):
-                    continue
-                key = (sdir.name, rdir.name)
-                if key in seen:
-                    continue
-                seen.add(key)
-                proj = (
-                    window_scope.project_run_to_window(rdir, windows_dir, write_membership=False)
-                    if windows_dir is not None
-                    else window_scope.filter_book_run(rdir)
-                )
-                discovered.append((sdir.name, rdir.name, proj))
+            seen.add(key)
+            proj = (
+                window_scope.project_run_to_window(ref.run_dir, windows_dir, write_membership=False)
+                if windows_dir is not None
+                else window_scope.filter_book_run(ref.run_dir)
+            )
+            discovered.append((ref.system, ref.run_id, proj))
     return discovered
 
 
@@ -428,14 +424,14 @@ def main(argv: list[str] | None = None) -> None:
 
     args = ap.parse_args(argv)
     if args.cmd == "build":
+        from experiments.expkit import run_bundle
         runs_root = Path(args.runs)
+        refs, multi_track = run_bundle.iter_e1_runs(runs_root, strict_rounds=False)
         runs_dirs: dict[str, Path] = {}
-        for sdir in sorted(runs_root.iterdir()):
-            if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in ("E4", "qa"):
-                continue
-            rdirs = sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_"))
-            if rdirs:
-                runs_dirs[sdir.name] = rdirs[0]
+        for ref in refs:
+            key = ref.system_key(multi_track)
+            if key not in runs_dirs:
+                runs_dirs[key] = ref.run_dir
         res = build_blind_pool(
             runs_dirs, args.gold, args.windows, args.out,
             max_per_system=args.max_per_system, seed=args.seed,

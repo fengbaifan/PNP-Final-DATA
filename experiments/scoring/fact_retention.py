@@ -318,10 +318,11 @@ def score_fact_retention(
 
     judg_rows: list[dict] = []
     trunc_stats_by_sys: dict[str, dict] = {}
-    cache_reused_calls = 0
+    cache_reused_by_sys: dict[str, int] = {}
     for sys_name, sg in sorted(systems_subgraphs.items()):
         truncated_stmts = 0
         cap_unchanged_8_24 = 0
+        sys_reused = 0
         for idx, stmt in enumerate(eval_stmts):
             sid = str(stmt.get("statement_id") or stmt.get("id") or f"stmt_{idx}")
             st_meta: dict = {}
@@ -358,7 +359,7 @@ def score_fact_retention(
                 ckey = (jname, sid, ctx)
                 if _verdict_cache is not None and ckey in _verdict_cache:
                     res = _verdict_cache[ckey]
-                    cache_reused_calls += 1
+                    sys_reused += 1
                 else:
                     res = metric.measure(stmt, ctx)
                     if _verdict_cache is not None:
@@ -374,6 +375,7 @@ def score_fact_retention(
                     "auto_zero": res["auto_zero"],
                     "reason": res["reason"],
                 })
+        cache_reused_by_sys[sys_name] = sys_reused
         trunc_stats_by_sys[sys_name] = {
             "max_edges_per_node": max_edges_per_node,
             "include_descriptions": include_descriptions,
@@ -500,7 +502,7 @@ def score_fact_retention(
             "auto_zero_statements": auto_zeros,
             "disputes": sum(1 for d in disputes if d["system"] == sys_name),
             "unresolved_disputes": unresolved_n,
-            "cache_reused_calls": cache_reused_calls,
+            "cache_reused_calls": cache_reused_by_sys.get(sys_name, 0),
             "by_judge": by_judge_blk,
             "neighborhood_truncation": trunc_stats_by_sys.get(sys_name, {}),
         }
@@ -608,6 +610,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--models", default="experiments/configs/models.json")
     ap.add_argument("--config", default="experiments/configs/judges.json")
     ap.add_argument("--systems", default=None, help="可选：逗号分隔参评系统过滤")
+    ap.add_argument("--tracks", default=None, help="可选：逗号分隔模型轨过滤（如 deepseek,glm）")
+    ap.add_argument("--limit", type=int, default=None, help="Debug 开关：仅评测前 N 条断言，快速调优排查")
+    ap.add_argument("--no-cache", action="store_true", help="禁用裁判调用的 SQLite 断点续跑缓存")
     ap.add_argument("--max-edges-per-node", type=int, default=12, help="每目标节点单端关联边上限（默认 12，直连边不截断）")
     ap.add_argument("--context-mode", choices=["full", "structure-only", "both"], default="full",
                     help="M3 子图上下文模式：structure-only（仅结构版主表 a）、full（含描述完整版 b）、both（双版同出且无描述条目零成本复用判分）")
@@ -616,6 +621,8 @@ def main(argv: list[str] | None = None) -> None:
 
     gold_dir = Path(args.gold)
     stmts = [_normalize_gold_statement(r) for r in inputs.read_csv_rows(gold_dir / "statements.csv")]
+    if args.limit is not None and args.limit > 0:
+        stmts = stmts[: args.limit]
     matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv")
 
     resolved_map: dict[tuple[str, str], dict] = {}
@@ -631,36 +638,50 @@ def main(argv: list[str] | None = None) -> None:
                 }
 
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
+    trk_filter = {x.strip() for x in args.tracks.split(",") if x.strip()} if args.tracks else None
     runs_root = Path(args.runs)
+    run_refs, multi_track = run_bundle.iter_e1_runs(
+        runs_root, systems=sys_filter, tracks=trk_filter, strict_rounds=False
+    )
+    if not run_refs:
+        raise ValueError(
+            f"在 {runs_root} 下未找到任何有效运行轮次（entities.csv）；请检查目录层级或 --systems/--tracks 过滤条件"
+        )
     subgraphs: dict[str, dict] = {}
-    for sdir in sorted(runs_root.iterdir()):
-        if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in ("E4", "qa"):
-            continue
-        if sys_filter and sdir.name not in sys_filter:
-            continue
-        for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
-            if not run_bundle.is_run_dir(rdir):
-                continue
-            b = run_bundle.load_run_bundle(rdir)   # 限定表重复键、文件读不动，在打开运行产物时报错
-            proj = (
-                window_scope.project_run_to_window(rdir, args.windows, write_membership=False)
-                if args.windows else window_scope.filter_book_run(rdir)
-            )
-            # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次
-            pairs = match_table.confirmed_pairs_for_run(matches, sdir.name, rdir.name, proj["entities"])
-            g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
-            subgraphs[f"{sdir.name}/{rdir.name}"] = {
-                "g2s": g2s,
-                "entities": proj["entities"],
-                "relations": proj["relations"],
-                "entity_meta": proj["entity_meta"],
-                "relation_meta": proj["relation_meta"],
-                "qualifiers": b.qualifiers,
-            }
+    for ref in run_refs:
+        rdir = ref.run_dir
+        b = run_bundle.load_run_bundle(rdir)   # 限定表重复键、文件读不动，在打开运行产物时报错
+        proj = (
+            window_scope.project_run_to_window(rdir, args.windows, write_membership=False)
+            if args.windows else window_scope.filter_book_run(rdir)
+        )
+        # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次
+        pairs = match_table.confirmed_pairs_for_run(
+            matches, ref.system, ref.run_id, proj["entities"], track=ref.track
+        )
+        g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
+        subgraphs[ref.round_key(multi_track)] = {
+            "g2s": g2s,
+            "entities": proj["entities"],
+            "relations": proj["relations"],
+            "entity_meta": proj["entity_meta"],
+            "relation_meta": proj["relation_meta"],
+            "qualifiers": b.qualifiers,
+        }
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    judges = [judge_layer.JudgeRuntime.build(name=n.strip(), models_path=args.models)
-              for n in args.judges.split(",") if n.strip()]
+    judges = []
+    for n in args.judges.split(","):
+        jname = n.strip()
+        if not jname:
+            continue
+        rt = judge_layer.JudgeRuntime.build(name=jname, models_path=args.models)
+        if not args.no_cache and getattr(rt, "judge_llm", None) is not None:
+            from experiments.expkit.runtime import cache as cache_mod
+            rt.judge_llm.client = cache_mod.wrap_client(
+                rt.judge_llm.client, namespace=f"judge:fact_retention:{jname}"
+            )
+        judges.append(rt)
     if args.context_mode == "both":
         score_fact_retention_dual(
             stmts, subgraphs, judges, args.out,

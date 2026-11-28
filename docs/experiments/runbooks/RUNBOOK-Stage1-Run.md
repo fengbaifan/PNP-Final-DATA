@@ -5,12 +5,11 @@
 实验分两阶段四步走：
 - **Stage1-Run（本手册）**：运行全部参评系统、收集输出冻结至 `experiments/data/runs/`，同时跑双模型草稿审定链；
 - **Stage1-Dryrun**：用合成草稿 `synth-draft` 空跑整条评分链验证装置（见 [RUNBOOK-Stage1-Dryrun.md](RUNBOOK-Stage1-Dryrun.md)）；
-- **Stage2-Gold**：人工审定抽取金标，冻结为审定金标 `experiments/data/gold/adjudicated/`；
-- **Stage2-Eval**：重跑评分层并经单盲池化产 `experiments/data/gold/pooled/` 出论文最终数字。
+- **Stage2-Gold & Stage2-Eval**：人工审定抽取金标、核验问答金标、合表 E2 审计并经单盲池化产 `experiments/data/gold/pooled/` 出论文最终数字（完整填表与终评规范见 [RUNBOOK-Stage2-Gold-and-Eval.md](RUNBOOK-Stage2-Gold-and-Eval.md)）。
 
 两条贯穿始终的红线：
 1. **系统输出只冻结一次**：本步全部产物落 `experiments/data/runs/` 后不再重跑；此后任何重跑都换新 `run_id`，旧目录不动——评分可以反复跑，系统运行不可以。
-2. **先确认模型矩阵再启动**：`experiments/configs/models.json` 的 `roles` 是全装置**唯一的模型切换点**。
+2. **先确认模型矩阵再启动**：`experiments/configs/matrix.yaml` 与 `models.json` 的 `roles` 是全装置**唯一的实验与模型切换点**（随时可跑 `python -m experiments status` 查看当前完备度、用 `python -m experiments run --system <Sys> --track <glm|deepseek> --run-id <rid>` 自动组装底层命令）。
 
 ## 1 前置检查
 
@@ -44,15 +43,15 @@ python -m experiments.expkit.synth.cli_synth extract \
 python -m experiments.expkit.synth.cli_synth preannotate \
     --audit experiments/data/audit --out experiments/data/drafting/drafts
 
-# 3) 比对两份草稿：产出 merged-*、disputes-*、review-windows-* 与 cluster-draft.csv
+# 3) 比对两份草稿：产出 merged-*、disputes-*（含原文上下文与 human_<字段> 裁决列）、review-windows-*、review-windows.md 与 cluster-draft.csv
 python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/data/drafting/drafts --chapters 7,15 \
-    --out experiments/data/drafting/synth
+    --drafts experiments/data/drafting/drafts --windows experiments/data/drafting/windows \
+    --chapters 7,15 --out experiments/data/drafting/synth
 
-# 3b) 关系视图派生（损耗计数写 derive-meta.json）
-python -m experiments.expkit.synth.cli_synth derive \
-    --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
-    --out experiments/data/drafting/synth/derived-rel-a-ch7.csv
+# 3b) 构建空跑草稿答案键四表（供 Stage1-Dryrun 验证评分链；Stage2 人工审定后换 --mode adjudicated --out experiments/data/gold/adjudicated）
+python -m experiments.expkit.synth.cli_synth build-gold \
+    --synth experiments/data/drafting/synth --chapters 7,15 \
+    --mode synth-draft --out experiments/data/drafting/adapted-synth-draft
 
 # 4) 校准题集：从一致项挑 50 道校准题（交用户前置裁决填 human_verdict.score 0/1）
 python -m experiments.expkit.synth.cli_synth calibration \
@@ -83,7 +82,7 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 ## 5 问答作答（E3：独立窗口金标题集、六种检索条件统一第 7+15 章）
 
-- 题集从独立于被测 `04-knowledge/tables` 的窗口金标生成（`seed=7`，50/35/15/20 共 120 题；`Stage1-Dryrun` 传 `--gold-dir experiments/data/drafting/adapted-synth-draft`，`Stage2-Gold` 审定冻结后传 `--gold-dir experiments/data/gold/adjudicated` 并对 20 道无据题做原书核验）：
+- 题集从独立于被测 `04-knowledge/tables` 的窗口金标生成（`seed=7`，50/35/15/20 共 120 题；`Stage1-Dryrun` 传 `--gold-dir experiments/data/drafting/adapted-synth-draft`，`Stage2-Gold` 审定冻结后传 `--gold-dir experiments/data/gold/adjudicated` 并对 20 道无据题做原书核验；生成后运行 `python -m experiments lint-qa` 核查无硬换行或别名遗漏）：
   `python -m experiments.expkit.qa.qa_gen --gold-dir <窗口金标目录> --windows-dir experiments/data/drafting/windows --chapters 7,15 --seed 7 --out experiments/data/gold/qa/qa.jsonl`；
 - 六条件逐一执行 `qa_answer`：
 
@@ -99,17 +98,19 @@ python -m experiments.expkit.synth.cli_synth calibration \
 ## 6 稳定性轮次（E4：全局减负整合版）
 
 交付物重复稳定性直接复用 E1 冻结的 `Ours-Full` ×3（不再重跑 S2+S3 中间表），跨模型协议验证并入 E1 双模型主表（6.D1）；E4 仅组装并执行 **6 个第 7 章闭卷排版扰动沙箱**（`perturb`: 3 变换 × 2 变体 `p1`/`p2`），先执行 `python -m experiments.runners.prepare_e4` 组装沙箱并按 `protocols/e4-runs.md` 跑完拷入 `experiments/data/runs/E4/perturb/`。
-评分分两步。先以 `Ours-Full/r1`（自动切出第 7 章书内实体）为基线生成扰动配对表，再一次产出交付物三轮稳定性与扰动不变性：
+评分可一键执行 `python -m experiments e4-eval --version <synth-draft|pooled> --track glm`（底层自动兼容双轨 `runs/<track>/Ours-Full` 与单层 `runs/Ours-Full`，先以 `Ours-Full/r1` 自动切出第 7 章书内实体生成扰动配对表，再产出三轮交付物稳定性与扰动不变性）：
 
 ```bash
+python -m experiments e4-eval --version synth-draft --track glm
+# 等价底层原子命令（双轨下将 runs/Ours-Full 替换为 runs/<track>/Ours-Full）：
 python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 \
-    --baseline experiments/data/runs/Ours-Full/r1-<日期> \
+    --baseline experiments/data/runs/glm/Ours-Full/r1-<日期> \
     --out experiments/data/output/scores/synth-draft/e4/perturb-matches
 python -m experiments.scoring.stability \
-    --deliverable-runs experiments/data/runs/Ours-Full \
+    --deliverable-runs experiments/data/runs/glm/Ours-Full \
     --runs experiments/data/runs/E4 \
     --out experiments/data/output/scores/synth-draft/e4 \
-    --perturb-baseline experiments/data/runs/Ours-Full/r1-<日期> \
+    --perturb-baseline experiments/data/runs/glm/Ours-Full/r1-<日期> \
     --perturb-matches-dir experiments/data/output/scores/synth-draft/e4/perturb-matches
 ```
 
@@ -119,6 +120,6 @@ python -m experiments.scoring.stability \
 
 ## 7 收口
 
-1. `python -m experiments.expkit.gate.stage1 --stage Stage1-Run` 全绿（退出码 0）。各系统的 run 目录在这一步经 `runpack` 校验，`Ours-*` 目录自动按严格口径校验（旁路表、带原文的段表、书内对象的段落锚点、外部快照），不必再单独跑一遍 `runpack --strict-ours`；沙箱拷回前的那次强校验照旧。
+1. 开发迭代期执行 `python -m experiments.expkit.gate.stage1 --stage Stage1-Run` 全绿（退出码 0）；Stage2 正式双模型分层跑批收口执行 `python -m experiments.expkit.gate.stage1 --stage Stage2-Run` 全绿（自动核验 `deepseek`/`glm` 两轨轮次齐备、`_meta.json` 存在且同系统各轮快照一致）。各系统的 run 目录在这一步经 `runpack` 校验，`Ours-*` 目录自动按严格口径校验（旁路表、带原文的段表、书内对象的段落锚点、外部快照），不必再单独跑一遍 `runpack --strict-ours`；沙箱拷回前的那次强校验照旧。
 2. `experiments/data/runs/` 冻结：此后任何重跑用新 `run_id`、旧目录不改。
 3. 成本台账汇总：作答/检索（`runs` 下 `cost.jsonl`）、裁判（`scores` 下 `judge-cost.jsonl`）、构建（`data/drafting/drafts` 下 `cost.jsonl` + 框架 `usage.json` 单列）三口径分列，计价货币 CNY。

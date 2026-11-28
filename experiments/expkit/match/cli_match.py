@@ -35,10 +35,10 @@ from experiments.expkit.freeze import inputs
 from experiments.expkit.match import match_table, matching
 
 SCOPED_MAIN_HEADER = [
-    "system", "run_id", "gold_id", "sys_id", "match_type", "tier", "confirmed", "reason",
+    "track", "system", "run_id", "gold_id", "sys_id", "match_type", "tier", "confirmed", "reason",
 ]
 SCOPED_AMB_HEADER = [
-    "system", "run_id", "gold_id", "sys_id", "match_type", "tier",
+    "track", "system", "run_id", "gold_id", "sys_id", "match_type", "tier",
     "confidence", "reason", "reason_code",
 ]
 
@@ -71,8 +71,10 @@ def match_all_runs(
     top_k: int = 5,
     batch_size: int = 20,
     systems: set[str] | None = None,
+    tracks: set[str] | None = None,
+    replace_all: bool = False,
 ) -> dict:
-    """对 runs_root 下全部参评系统的各轮次执行独立三级漏斗匹配并写出匹配表。"""
+    """对 runs_root 下参评系统的各轮次执行独立三级漏斗匹配并写出匹配表（支持双轨隔离与增量 upsert）。"""
     runs_path = Path(runs_root)
     gold_path = Path(gold_dir)
     if not runs_path.is_dir():
@@ -92,140 +94,176 @@ def match_all_runs(
     all_amb: list[dict] = []
     cost_rows: list[dict] = []
     runs_summary: dict[str, dict[str, dict]] = {}
+    touched_scopes: set[tuple[str, str, str]] = set()
     win_groups = match_table.partition_gold_by_window(gold_entities, windows_dir, gold_relations)
 
-    for system_dir in sorted(runs_path.iterdir()):
-        if not system_dir.is_dir() or system_dir.name.startswith("_"):
-            continue
-        if system_dir.name in _NON_E1_SYSTEM_DIRS:
-            continue
-        if systems is not None and system_dir.name not in systems:
-            continue
+    run_refs, multi_track = run_bundle.iter_e1_runs(
+        runs_path, systems=systems, tracks=tracks, strict_rounds=False
+    )
 
-        for run_dir in sorted(system_dir.iterdir()):
-            if not run_dir.is_dir() or run_dir.name.startswith("_"):
-                continue
-            if not run_bundle.is_run_dir(run_dir):
-                continue
+    for ref in run_refs:
+        sys_name = ref.system
+        run_id = ref.run_id
+        trk = ref.track
+        run_dir = ref.run_dir
+        sys_key = ref.system_key(multi_track)
+        touched_scopes.add((trk, sys_name, run_id))
 
-            sys_name = system_dir.name
-            run_id = run_dir.name
-            from experiments.expkit.eval import window_scope
-            if windows_dir is not None:
-                proj = window_scope.project_run_to_window(run_dir, windows_dir)
-            else:
-                proj = window_scope.filter_book_run(run_dir)   # 全章口径：与 rule_layer 同口径，只留书内对象
+        from experiments.expkit.eval import window_scope
+        if windows_dir is not None:
+            proj = window_scope.project_run_to_window(run_dir, windows_dir, write_membership=False)
+        else:
+            proj = window_scope.filter_book_run(run_dir)   # 全章口径：与 rule_layer 同口径，只留书内对象
 
-            if win_groups is not None:
-                # 6.D5 / M2 方案 B：评测按章窗口分组执行三级漏斗与一对一竞争裁决，
-                # 使全书归并后的跨章同名实体（如 rome/venice/paris）可在第 7 章与第 15 章各自一对一锁定。
-                rows: list[dict] = []
-                queue: list[dict] = []
-                raw_cand_n = 0
-                dropped: list[int] = []
-                by_win_meta: dict[str, dict] = {}
-                for ch, ch_gold_ents in win_groups:
-                    proj_ch = window_scope.project_run_to_window(
-                        run_dir, windows_dir, chapters=(ch,), write_membership=False
-                    )
-                    ch_gold_rels = [
-                        r for r in gold_relations
-                        if r.get("subj") in ch_gold_ents and r.get("obj") in ch_gold_ents
-                    ]
-                    ch_gold_mentions = [
-                        m for m in gold_mentions if m.get("gold_id") in ch_gold_ents
-                    ]
-                    pairs_ch = matching.match_entities_funnel(
-                        ch_gold_ents,
-                        proj_ch["entities"],
-                        client=client,
-                        run_id=f"{sys_name}/{run_id}@ch{ch}",
-                        gold_mentions=ch_gold_mentions,
-                        sys_mentions=proj_ch["mentions"],
-                        entity_meta=proj_ch["entity_meta"],
-                        gold_relations=ch_gold_rels,
-                        sys_relations=proj_ch["relations"],
-                        embed_fn=embed_fn,
-                        top_k=top_k,
-                        batch_size=batch_size,
-                        cost_rows_out=cost_rows,
-                        dropped_out=dropped,
-                    )
-                    raw_cand_n += len(pairs_ch)
-                    rows_ch, queue_ch = matching.adjudicate_match_pairs(
-                        pairs_ch,
-                        threshold=threshold,
-                        auto_confirm=auto_confirm,
-                        system=sys_name,
-                        run_id=run_id,
-                    )
-                    for r in rows_ch:
-                        r["reason"] = f"[ch{ch}] {r['reason']}".strip() if r.get("reason") else f"[ch{ch}]"
-                    for q in queue_ch:
-                        q["reason"] = f"[ch{ch}] {q['reason']}".strip() if q.get("reason") else f"[ch{ch}]"
-                    rows.extend(rows_ch)
-                    queue.extend(queue_ch)
-                    by_win_meta[f"ch{ch}"] = {
-                        "gold_entities": len(ch_gold_ents),
-                        "sys_entities_in_scope": len(proj_ch["entities"]),
-                        "retained_1to1": len(rows_ch),
-                        "confirmed": sum(1 for r in rows_ch if r["confirmed"] == "true"),
-                        "ambiguous_queue": len(queue_ch),
-                    }
-                sys_entities = proj["entities"]
-            else:
-                sys_entities = proj["entities"]
-                sys_relations = proj["relations"]
-                entity_meta = proj["entity_meta"]
-                sys_mentions = proj["mentions"]
-
-                dropped = []
-                pairs = matching.match_entities_funnel(
-                    gold_entities,
-                    sys_entities,
+        if win_groups is not None:
+            # 6.D5 / M2 方案 B：评测按章窗口分组执行三级漏斗与一对一竞争裁决，
+            # 使全书归并后的跨章同名实体（如 rome/venice/paris）可在第 7 章与第 15 章各自一对一锁定。
+            rows: list[dict] = []
+            queue: list[dict] = []
+            raw_cand_n = 0
+            dropped: list[int] = []
+            by_win_meta: dict[str, dict] = {}
+            for ch, ch_gold_ents in win_groups:
+                proj_ch = window_scope.project_run_to_window(
+                    run_dir, windows_dir, chapters=(ch,), write_membership=False
+                )
+                ch_gold_rels = [
+                    r for r in gold_relations
+                    if r.get("subj") in ch_gold_ents and r.get("obj") in ch_gold_ents
+                ]
+                ch_gold_mentions = [
+                    m for m in gold_mentions if m.get("gold_id") in ch_gold_ents
+                ]
+                pairs_ch = matching.match_entities_funnel(
+                    ch_gold_ents,
+                    proj_ch["entities"],
                     client=client,
-                    run_id=f"{sys_name}/{run_id}",
-                    gold_mentions=gold_mentions,
-                    sys_mentions=sys_mentions,
-                    entity_meta=entity_meta,
-                    gold_relations=gold_relations,
-                    sys_relations=sys_relations,
+                    run_id=f"{sys_key}/{run_id}@ch{ch}",
+                    gold_mentions=ch_gold_mentions,
+                    sys_mentions=proj_ch["mentions"],
+                    entity_meta=proj_ch["entity_meta"],
+                    gold_relations=ch_gold_rels,
+                    sys_relations=proj_ch["relations"],
                     embed_fn=embed_fn,
                     top_k=top_k,
                     batch_size=batch_size,
                     cost_rows_out=cost_rows,
                     dropped_out=dropped,
                 )
-                raw_cand_n = len(pairs)
-                rows, queue = matching.adjudicate_match_pairs(
-                    pairs,
+                raw_cand_n += len(pairs_ch)
+                rows_ch, queue_ch = matching.adjudicate_match_pairs(
+                    pairs_ch,
                     threshold=threshold,
                     auto_confirm=auto_confirm,
                     system=sys_name,
                     run_id=run_id,
                 )
-                by_win_meta = {}
+                for r in rows_ch:
+                    r["track"] = trk
+                    r["reason"] = f"[ch{ch}] {r['reason']}".strip() if r.get("reason") else f"[ch{ch}]"
+                for q in queue_ch:
+                    q["track"] = trk
+                    q["reason"] = f"[ch{ch}] {q['reason']}".strip() if q.get("reason") else f"[ch{ch}]"
+                rows.extend(rows_ch)
+                queue.extend(queue_ch)
+                by_win_meta[f"ch{ch}"] = {
+                    "gold_entities": len(ch_gold_ents),
+                    "sys_entities_in_scope": len(proj_ch["entities"]),
+                    "retained_1to1": len(rows_ch),
+                    "confirmed": sum(1 for r in rows_ch if r["confirmed"] == "true"),
+                    "ambiguous_queue": len(queue_ch),
+                }
+            sys_entities = proj["entities"]
+        else:
+            sys_entities = proj["entities"]
+            sys_relations = proj["relations"]
+            entity_meta = proj["entity_meta"]
+            sys_mentions = proj["mentions"]
 
-            all_rows.extend(rows)
-            all_amb.extend(queue)
+            dropped = []
+            pairs = matching.match_entities_funnel(
+                gold_entities,
+                sys_entities,
+                client=client,
+                run_id=f"{sys_key}/{run_id}",
+                gold_mentions=gold_mentions,
+                sys_mentions=sys_mentions,
+                entity_meta=entity_meta,
+                gold_relations=gold_relations,
+                sys_relations=sys_relations,
+                embed_fn=embed_fn,
+                top_k=top_k,
+                batch_size=batch_size,
+                cost_rows_out=cost_rows,
+                dropped_out=dropped,
+            )
+            raw_cand_n = len(pairs)
+            rows, queue = matching.adjudicate_match_pairs(
+                pairs,
+                threshold=threshold,
+                auto_confirm=auto_confirm,
+                system=sys_name,
+                run_id=run_id,
+            )
+            for r in rows:
+                r["track"] = trk
+            for q in queue:
+                q["track"] = trk
+            by_win_meta = {}
 
-            tier_counts = Counter(r.get("tier") or "unknown" for r in rows)
-            confirmed_rows = [r for r in rows if r["confirmed"] == "true"]
-            confirmed_tiers = Counter(r.get("tier") or "unknown" for r in confirmed_rows)
-            run_entry = {
-                "gold_entities": len(gold_entities),
-                "sys_entities_in_scope": len(sys_entities),
-                "raw_candidates": raw_cand_n,
-                "retained_1to1": len(rows),
-                "confirmed": len(confirmed_rows),
-                "ambiguous_queue": len(queue),
-                "llm_dropped": sum(dropped),
-                "retained_by_tier": dict(sorted(tier_counts.items())),
-                "confirmed_by_tier": dict(sorted(confirmed_tiers.items())),
-            }
-            if by_win_meta:
-                run_entry["by_window"] = by_win_meta
-            runs_summary.setdefault(sys_name, {})[run_id] = run_entry
+        all_rows.extend(rows)
+        all_amb.extend(queue)
+
+        tier_counts = Counter(r.get("tier") or "unknown" for r in rows)
+        confirmed_rows = [r for r in rows if r["confirmed"] == "true"]
+        confirmed_tiers = Counter(r.get("tier") or "unknown" for r in confirmed_rows)
+        run_entry = {
+            "track": trk,
+            "gold_entities": len(gold_entities),
+            "sys_entities_in_scope": len(sys_entities),
+            "raw_candidates": raw_cand_n,
+            "retained_1to1": len(rows),
+            "confirmed": len(confirmed_rows),
+            "ambiguous_queue": len(queue),
+            "llm_dropped": sum(dropped),
+            "retained_by_tier": dict(sorted(tier_counts.items())),
+            "confirmed_by_tier": dict(sorted(confirmed_tiers.items())),
+        }
+        if by_win_meta:
+            run_entry["by_window"] = by_win_meta
+        runs_summary.setdefault(sys_key, {})[run_id] = run_entry
+
+    # 增量 upsert：当指定了 --systems / --tracks（或单轨指向共享金标目录且未要求 --replace-all）时，
+    # 保留既有表内不属于本次扫描 (track, system) 的其他系统/模型轨配对，彻底根除局部重跑清空全表的问题。
+    is_partial = (systems is not None) or (tracks is not None) or any(ref.track for ref in run_refs)
+    if is_partial and not replace_all and out_path.exists():
+        touched_sys_tracks = {(trk, sname) for trk, sname, _ in touched_scopes}
+
+        def _keep_old(row: dict) -> bool:
+            r_trk = str(row.get("track") or "").strip()
+            r_sys = str(row.get("system") or "").strip()
+            if not r_sys:
+                return False
+            return (r_trk, r_sys) not in touched_sys_tracks
+
+        kept_main = [
+            {col: str(r.get(col) or "") for col in SCOPED_MAIN_HEADER}
+            for r in _read_optional_csv(out_path) if _keep_old(r)
+        ]
+        kept_amb = [
+            {col: str(r.get(col) or "") for col in SCOPED_AMB_HEADER}
+            for r in _read_optional_csv(amb_path) if _keep_old(r)
+        ]
+        all_rows = kept_main + all_rows
+        all_amb = kept_amb + all_amb
+        if meta_path.exists():
+            try:
+                old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                merged_runs = dict(old_meta.get("runs") or {})
+                merged_runs.update(runs_summary)
+                runs_summary = merged_runs
+            except Exception:
+                pass
 
     for path, header, data_rows in (
         (out_path, SCOPED_MAIN_HEADER, all_rows),
@@ -280,7 +318,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--threshold", type=float, default=0.8, help="非歧义确认置信度阈值（默认 0.8）")
     ap.add_argument("--top-k", type=int, default=5, help="Tier 2 每金标簇召回候选上限（默认 5）")
     ap.add_argument("--batch-size", type=int, default=20, help="Tier 3 单次 LLM 消歧金标批大小（默认 20）")
-    ap.add_argument("--systems", default=None, help="可选：仅匹配逗号分隔的指定系统目录名")
+    ap.add_argument("--systems", default=None, help="可选：仅匹配逗号分隔的指定系统目录名（默认增量合并更新，不清空其他系统）")
+    ap.add_argument("--tracks", default=None, help="可选：仅匹配逗号分隔的模型轨（如 deepseek,glm）")
+    ap.add_argument("--replace-all", action="store_true", help="强制整表覆盖而非增量合并")
+    ap.add_argument("--no-cache", action="store_true", help="禁用 Tier 3 LLM 消歧的本地 SQLite 断点缓存")
     args = ap.parse_args(argv)
 
     if args.windows and not Path(args.windows).is_dir():
@@ -292,13 +333,18 @@ def main(argv: list[str] | None = None) -> None:
         from experiments.expkit.runtime import llm
         models = llm.load_models(args.models)
         if not args.no_llm:
-            client = llm.client_for_role(models, args.role)
+            client = llm.client_for_role(
+                models,
+                args.role,
+                cache_namespace=None if args.no_cache else f"match_assist:{args.role}",
+            )
         if args.embed:
             from experiments.expkit.runtime import embed as embed_mod
             ec = embed_mod.embedder_for_role(models, "embed_unified")
             embed_fn = ec.embed
 
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
+    trk_filter = {x.strip() for x in args.tracks.split(",") if x.strip()} if args.tracks else None
     meta = match_all_runs(
         args.runs,
         args.gold,
@@ -312,6 +358,8 @@ def main(argv: list[str] | None = None) -> None:
         top_k=args.top_k,
         batch_size=args.batch_size,
         systems=sys_filter,
+        tracks=trk_filter,
+        replace_all=args.replace_all,
     )
     n_runs = sum(len(v) for v in meta["runs"].values())
     out_disp = args.out or str(Path(args.gold) / "entity_matches.csv")

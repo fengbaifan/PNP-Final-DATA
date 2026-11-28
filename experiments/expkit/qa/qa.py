@@ -23,9 +23,29 @@ _STRIP = (" \t\r\n.,;:!?()[]{}\"'‘’“”·—–-…"
 
 
 def normalize_answer(s: str) -> str:
-    """lower + 全角→半角（NFKC）+ 去首尾句读。内部标点保留（供词边界判断）。"""
+    """lower + 全角→半角（NFKC）+ 折叠内部换行/多空白为单空格 + 去首尾句读。内部标点保留（供词边界判断）。"""
     s = unicodedata.normalize("NFKC", str(s)).lower()
+    s = " ".join(s.split())
     return s.strip(_STRIP)
+
+
+def _expand_article_variants(aliases: list[str]) -> list[str]:
+    """对带英文前导定冠词（如 'the Bentivoglio'）且主体词长 >= 4 的别名自动补齐无冠词变体，消除冠词误判。"""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in aliases:
+        norm = normalize_answer(raw)
+        if not norm:
+            continue
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+        if norm.startswith("the "):
+            stripped = norm[4:].strip(_STRIP)
+            if len(stripped) >= 4 and stripped not in seen:
+                seen.add(stripped)
+                out.append(stripped)
+    return out
 
 
 def _is_wordish(ch: str) -> bool:
@@ -34,15 +54,13 @@ def _is_wordish(ch: str) -> bool:
 
 
 def score_single(answer: str, aliases: list[str]) -> int:
-    """归一相等，或 alias 以词边界出现于答案 → 1；否则 0。"""
+    """归一相等，或 alias（含前导定冠词剥离变体）以词边界出现于答案 → 1；否则 0。"""
     a = normalize_answer(answer)
     if not a:
         return 0
-    for alias in aliases:
-        al = normalize_answer(alias)
-        if not al:
-            continue
-        if a == al:
+    a_no_the = a[4:].strip(_STRIP) if a.startswith("the ") else a
+    for al in _expand_article_variants(aliases):
+        if a == al or (len(al) >= 4 and a_no_the == al):
             return 1
         start = 0
         while True:

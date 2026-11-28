@@ -69,8 +69,30 @@ KEY_COLUMNS: dict[str, tuple[str, ...]] = {
 JSONL_FILES = (SOURCE_UNITS_FILE, PROVENANCE_FILE, COST_FILE)
 CONTRACT_FILES = (*COLUMNS, *JSONL_FILES)
 
-#: 本项目流水线四个条件的目录名前缀（Ours-Full / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext）
+#: 本项目流水线五个条件的目录名前缀（Ours-Full / Ours-2Stage / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext）
 OURS_PREFIX = "Ours-"
+
+#: runs 根目录下非 E1 参评系统的保留子目录名
+NON_E1_DIRS = frozenset({"E4", "qa"})
+
+#: 默认已知的模型轨子目录名（同时可由 matrix.yaml 动态扩展）
+DEFAULT_TRACKS = ("deepseek", "glm")
+
+
+@dataclass(frozen=True)
+class RunRef:
+    """统一运行目录定位引用：兼容平铺 runs/<System>/<run_id> 与双轨分层 runs/<track>/<System>/<run_id>。"""
+
+    track: str
+    system: str
+    run_id: str
+    run_dir: Path
+
+    def system_key(self, multi_track: bool = False) -> str:
+        return f"{self.track}/{self.system}" if (multi_track and self.track) else self.system
+
+    def round_key(self, multi_track: bool = False) -> str:
+        return f"{self.system_key(multi_track)}/{self.run_id}"
 
 #: 契约文件 → 运行产物上存放其原始行的字段（rows_of 用）
 _ROWS_FIELD = {
@@ -166,8 +188,85 @@ def is_run_dir(path) -> bool:
 
 
 def is_ours_run(run_dir) -> bool:
-    """按上一级目录名（参评系统名）判断这一轮是不是本项目流水线的四个条件之一。"""
+    """按上一级目录名（参评系统名）判断这一轮是不是本项目流水线条件（Ours-*）。"""
     return Path(run_dir).parent.name.startswith(OURS_PREFIX)
+
+
+def iter_e1_runs(
+    runs_root: Path | str,
+    *,
+    systems: set[str] | None = None,
+    tracks: set[str] | None = None,
+    strict_rounds: bool = False,
+    known_tracks: tuple[str, ...] | None = None,
+) -> tuple[list[RunRef], bool]:
+    """统一扫描 E1 运行轮次，返回 (RunRef 列表, 是否含模型轨子目录层级)。
+
+    支持三种目录传入形态：
+    1. 双轨总根 `--runs experiments/data/runs`（下含 `deepseek/<Sys>/<rid>`、`glm/<Sys>/<rid>`）：
+       返回 `has_track_subdirs=True`，自动带 `track` 隔离，不再将 `deepseek` 误判为系统名报错或静默跳过；
+    2. 单轨子根 `--runs experiments/data/runs/glm`（目录名本身即已知 track）：
+       返回 `has_track_subdirs=False`，每条 `RunRef.track='glm'`；
+    3. 平铺目录 `--runs tmp/runs`（下含 `<Sys>/<rid>`，兼容 Stage1 与全部既有单测）：
+       返回 `has_track_subdirs=False`，每条 `RunRef.track=''`。
+
+    `strict_rounds=True`（供 `rule_layer` 使用）：系统目录下的任何非 `_` 子目录均视为一轮返回，
+    缺 `entities.csv` 时交由下游抛 `RunBundleError`；`False` 时仅收集 `is_run_dir` 为真的目录。
+    """
+    root = Path(runs_root)
+    if not root.is_dir():
+        raise FileNotFoundError(f"--runs 目录不存在：{root}")
+
+    if known_tracks is None:
+        try:
+            from experiments.expkit import matrix
+            known_tracks = matrix.known_tracks() or DEFAULT_TRACKS
+        except Exception:
+            known_tracks = DEFAULT_TRACKS
+    track_set = set(known_tracks)
+
+    def _sys_matches(sys_name: str, trk: str) -> bool:
+        if systems is None:
+            return True
+        return sys_name in systems or (bool(trk) and f"{trk}/{sys_name}" in systems)
+
+    def _collect_under_system(sdir: Path, trk: str, out: list[RunRef]) -> None:
+        if not _sys_matches(sdir.name, trk):
+            return
+        for rdir in sorted(sdir.iterdir()):
+            if not rdir.is_dir() or rdir.name.startswith("_"):
+                continue
+            if strict_rounds or is_run_dir(rdir):
+                out.append(RunRef(track=trk, system=sdir.name, run_id=rdir.name, run_dir=rdir))
+
+    top_dirs = [
+        d for d in sorted(root.iterdir())
+        if d.is_dir() and not d.name.startswith("_") and d.name not in NON_E1_DIRS
+    ]
+    has_child_tracks = any(d.name in track_set and not is_run_dir(d) for d in top_dirs)
+
+    refs: list[RunRef] = []
+    if root.name in track_set and not has_child_tracks:
+        inferred_trk = root.name
+        if tracks is None or inferred_trk in tracks:
+            for sdir in top_dirs:
+                _collect_under_system(sdir, inferred_trk, refs)
+        return refs, False
+
+    for d in top_dirs:
+        if d.name in track_set and not is_run_dir(d):
+            if tracks is not None and d.name not in tracks:
+                continue
+            for sdir in sorted(d.iterdir()):
+                if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in NON_E1_DIRS:
+                    continue
+                _collect_under_system(sdir, d.name, refs)
+        else:
+            if tracks is not None and "" not in tracks:
+                continue
+            _collect_under_system(d, "", refs)
+
+    return refs, has_child_tracks
 
 
 def is_external(val) -> bool:

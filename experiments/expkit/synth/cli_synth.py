@@ -195,6 +195,25 @@ def cmd_calibration(args) -> None:
           "scoring.judge_calibration --set")
 
 
+def cmd_apply_audit(args) -> None:
+    """将 E2 审计侧 merged-* 一致项与人工填妥的 disputes-* 分歧项合并回审计表目录。"""
+    summary = diff.apply_audit_adjudication(
+        args.audit,
+        args.synth,
+        args.out,
+        layers_cfg_path=args.layers_config,
+        strict=not args.allow_partial,
+    )
+    for layer, st in summary.items():
+        print(
+            f"apply-audit[{layer}]: total={st['total']} "
+            f"agreed_auto={st['agreed_auto']} "
+            f"disputes_adjudicated={st['disputes_adjudicated']} "
+            f"disputes_pending={st['disputes_pending']}"
+        )
+    print(f"OK E2 审定表已写至 {args.out}（可直接传给 scoring.audit_score --audit）")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(
         prog="python -m experiments.expkit.synth.cli_synth",
@@ -281,6 +300,17 @@ def main(argv=None) -> None:
     p.add_argument("--sources", default=None, help="原书解析根目录（默认仓库根，用于填充证据跨度原文）")
     p.add_argument("--answers", default=None, help="可选：真实 QA answers.csv 路径（填充多跳题待评答案）")
     p.set_defaults(fn=cmd_calibration)
+
+    p = sub.add_parser(
+        "apply-audit",
+        help="将 E2 审计侧 merged-* 一致项与人工填妥的 disputes-* 分歧项合并回审计表目录（离线）",
+    )
+    p.add_argument("--audit", required=True, help="原审计抽样表目录（如 experiments/data/audit）")
+    p.add_argument("--synth", required=True, help="diff 输出目录（含 merged-<layer>.csv 与 disputes-<layer>.csv）")
+    p.add_argument("--out", required=True, help="审定后审计表输出目录（如 experiments/data/audit 或独立目录）")
+    p.add_argument("--layers-config", default=DEFAULT_LAYERS)
+    p.add_argument("--allow-partial", action="store_true", help="允许存在未裁决分歧行（仅预览，正式评分前严禁开启）")
+    p.set_defaults(fn=cmd_apply_audit)
 
     args = ap.parse_args(argv)
     args.fn(args)

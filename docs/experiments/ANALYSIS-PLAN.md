@@ -1,12 +1,12 @@
 # 实验分析计划（真实运行前冻结）
 
-状态：DRAFT——本文件须在全矩阵正式评分前冻结为 FROZEN。历史修订与旧代号对照见 [log.md](log.md)。
+状态：DRAFT——本文件须在全矩阵正式评分前冻结为 FROZEN。历史修订与旧代号对照见 [log.md](../../experiments/log.md)。
 
 ## 指标族与主检验
 
 E1 参评矩阵与主指标（按 2026-11-27 审查决策 6.D1–D3 更新：`Stage1-Dryrun` 开发迭代期沿用默认单轨配置验通全链路，产物不进论文；`Stage2` 正式论文主表采用 **`2 模型轨（DeepSeek-V4.1-Flash-1017 / glm-5.3 固定快照）× 5 系统`（`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` 四基线 + `Ours-Full`）** 按模型分层独立评分与汇报；`glm-5.3` 轨另设同契约单发基线 **`SingleShot-Contract`**（闭合多轮代理交互与词表/边界契约缺口）及四个消融条件（`Ours-2Stage` 流程粒度消融 + `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext` 阶段模块消融），采用窗口子图投影 + 双轨评分（图结构评分、事实保留评分），详见 `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`）：
 - **模型分层与归因纪律（6.D1）**：因裁判 `judge_a`（`glm-5.4`）与 `glm-5.3` 同族，双模型主表严格按模型轨分层独立汇报（`runs/deepseek/` vs `runs/glm/`），只检验层内系统排序一致性，不跨模型直接比较绝对分数或增益幅度；正式跑批前两模型均须通过 `--require-pinned-snapshot`——该门禁只核验 `snapshot_id` 已声明确切版本代号（空值或占位标记即拒绝），**不要求 id 带日期后缀**：`glm-5.3` 就是该提供方的唯一版本代号，`DeepSeek-V4.1-Flash-1017` 是 DeepSeek 侧的版本代号（其 API `model` 字段仍填端点接受的 `deepseek-flash`）。`Ours-Full` 对 `Ours-2Stage` 隔离细粒度分阶段效应，`Ours-2Stage` / `Twostage` 对 `SingleShot-Contract` 隔离多轮代理交互与两步拆解效应。
-- **评测地盘（窗口子图投影 + 路线 2 双视图分源裁剪）**：全部系统在冻结的第 7+15 两整章上运行，`Ours-*`（不含纯书内两步消融 `Ours-2Stage`）保留完整 S0–S7（含受控外部对齐 S3 与外部补足 S5，外部采纳项须在 run 内落盘自包含快照 `external_provenance.jsonl`）。评分前由 `window_scope` 依据块/段溯源与 `origin` 分源切出**纯书内 37 段窗口子图 $G_{\text{win}}^{\text{book}} = (E_{\text{win}}^{\text{book}}, R_{\text{win}}^{\text{book}})$**（自动剔除 `origin="external"` 的纯外部扩展实体与外部正式边；`Ours-*` 书内关系须在 `relation_meta.csv` 登记支持它的段，且只有该段原文落在窗口文本里才计入——与分块基线同一逻辑，因为 `Ours-*` 段 ID 取自整章文件，与抽取金标窗口取自分节文件的段 ID 不重合），消除“窗口外正确产出”与“外部补充真事实”被误计为书内假阳性（FP）的双重失真；同时在 `window_membership.json` 与 `rule_layer.json` 单列 **`external_expansion` 有界扩展视图**（外部新增实体数、外部正式边数、连接窗口核心实体的外部边数、`external_provenance_rate`、`external_ungrounded_endpoint_rate`），同一次运行同时支撑公平方法对比（贡献一/二）与有界扩展自洽验证（贡献三）。基准文本对齐与跨界规则（M13/M21）：`window_scope` 统一清除整章 OCR 的 `\u00ad` 软连字符断词、`[Page N]` 页标及版次拼写异文（`Prà`/`Prato della Valle`），确保金标引文在整章输入中 100% 可达，并按句子/段落补集精确提取非空窗口外文本；跨界单元默认采用 `straddle_policy="grounded"`（实体名见于窗口文本），同步输出 `strict_in` 与 `inclusive` 敏感性差值。
+- **评测地盘（窗口子图投影 + 路线 2 双视图分源裁剪）**：全部系统在冻结的第 7+15 两整章上运行，`Ours-*`（不含纯书内两步消融 `Ours-2Stage`）保留完整 S0–S7（含受控外部对齐 S3 与外部补足 S5，外部采纳项须在 run 内落盘自包含快照 `external_provenance.jsonl`）。评分前由 `window_scope` 依据块/段溯源与 `origin` 分源切出**纯书内 37 段窗口子图 $G_{\text{win}}^{\text{book}} = (E_{\text{win}}^{\text{book}}, R_{\text{win}}^{\text{book}})$**（自动剔除 `origin="external"` 的纯外部扩展实体与外部正式边；`Ours-*` 书内关系须在 `relation_meta.csv` 登记支持它的段，且只有该段原文落在窗口文本里才计入——与分块基线同一逻辑，因为 `Ours-*` 段 ID 取自整章文件，与抽取金标窗口取自分节文件的段 ID 不重合），消除“窗口外正确产出”与“外部补充真事实”被误计为书内假阳性（FP）的双重失真；同时在 `scores/<version>/e1/window_membership/` 与 `rule_layer.json` 单列 **`external_expansion` 有界扩展视图**（评分全程保持 `data/runs/` 只读不反向写文件；统计外部新增实体数、外部正式边数、连接窗口核心实体的外部边数、`external_provenance_rate`、`external_ungrounded_endpoint_rate`），同一次运行同时支撑公平方法对比（贡献一/二）与有界扩展自洽验证（贡献三）。基准文本对齐与跨界规则（M13/M21）：`window_scope` 统一清除整章 OCR 的 `\u00ad` 软连字符断词、`[Page N]` 页标及版次拼写异文（`Prà`/`Prato della Valle`），确保金标引文在整章输入中 100% 可达，并按句子/段落补集精确提取非空窗口外文本；跨界单元默认采用 `straddle_policy="grounded"`（实体名见于窗口文本），同步输出 `strict_in` 与 `inclusive` 敏感性差值。
 - **图结构评分·实体（6.D3 + 6.D5）**：严格簇 P/R/F1（一对一 `gold_id` 共指簇匹配 + 九类类型一致）、宽松簇 P/R/F1（免类型）、类型准确率。实体匹配采用三级漏斗（偏移/唯一别名确定性直配 → 3-gram + `bge-m3` Top-5 Blocking → 带语境 LLM 判别 + 歧义人工确认）。**配对粒度与交付粒度分离（6.D5 / M2 方案 B）**：系统交付保持全书同一性归并，评测配对与实体计分按章窗口分组独立执行（`ch7` 与 `ch15` 各自一对一竞争裁决后微平均聚合 `tp/fp/fn/type_errors`），使跨窗高频枢纽实体（如 `Rome`、`Venice`、`Paris`）在两章窗口各自一对一锁定，消除全局互斥造成的系统性压制。**边界（合并/拆分）不作 E1 比较指标**（2026-11-27 决定，理由见 `protocols/e1-entity-boundary-decomposition.md` 决策记录）：改由 `protocols/e1-boundary-case-study.md` 的可验伪案例台账（经 `expkit/audit/boundary_cases.py` 抽取与门禁校验）承载，E2 五层审计的 `entities.boundary_verdict` 单独给出建成库的 `ok / merge / split` 描述性占比（附 Wilson CI 与分层加权率）；装置中该统计已**整体移除**，论文不作“边界错误率优于基线”表述。
 - **图结构评分·关系（6.D2 + M1：两个指标 + 一栏结构属性 + 前置端点匹配率，不做全量自由谓词映射）**：
   1. **前置独立指标（`endpoint_alignment`）**：单列金标关系及去重金标端点对的两端匹配率，将实体匹配损耗从关系准确率中显式剥离；
@@ -32,7 +32,7 @@ E2 全书建成库五层抽样审计指标族（`scoring/audit_score.py`）：
 
 E3 六主条件 + 扩展验证条件主指标（M8/M9/M10/M11 方案 A：语料、检索索引与题集三者 100% 统一收敛至**第 7+15 章**；六主条件 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG`；可选扩展对照 `KB-Enriched`；`ClosedBook` 采用独立闭卷提示词 `qa_answer_closed.md`；`BookRAG` 与 `KB` 检索索引均加 `--chapters 7,15` 构建并去重分节副本）：
 - **独立题源与自然题面（M8/M9）**：120 道题由 `qa_gen --gold-dir` 从独立于被测 `04-knowledge/tables` 的窗口金标（`Stage1-Dryrun` 用 `adapted-synth-draft`、`Stage2` 用人工审定的 `gold/adjudicated`）及第 7、15 章原文确定性生成，题面使用原书自然实体名（彻底消除 `KB` 特有的 `中文名（English name）` 词汇匹配特权）；多跳题优先选取双边来自不同段落的**跨段关系整合题**（`provenance.cross_segment=true`）作正面能力测试；无据题在排除全部金标边/断言后进一步扫描第 7、15 章全文验证零同段/相邻段共现，并在 `Stage2-Gold` 经人工对照两章原文终审确认。
-- **单跳正确率（规则判分）**：归一化等值或词边界包含（`_is_wordish`，汉字经 `isalnum` 覆盖）；同时单列有据题上的拒答率（`refusal_rate`）与实质答错率（`wrong_answer_rate`），Wilson 95% 区间随报。
+- **单跳正确率（规则判分）**：归一化等值（折叠内部换行与多空白，支持前导定冠词 `the ` 剥离等价匹配，配合 `qa_lint.py` 题集检查）或词边界包含（`_is_wordish`，汉字经 `isalnum` 覆盖）；同时单列有据题上的拒答率（`refusal_rate`）与实质答错率（`wrong_answer_rate`），Wilson 95% 区间随报。
 - **多跳正确率**（GEval `multi_hop_correctness`，rubric=语义等价/部分正确 0.5/错误 0）：双裁判独立评，$|Δ|>0.5$ 或 0/1 翻转入 `disputes.csv`（`Stage1-Dryrun` 只记录，`Stage2-Eval` 统一处理）。
 - **限定保留率**（裁判逐项判语义保留，省略或改确定语气=未保留）。
 - **无据断言忠实度**（DeepEval `FaithfulnessMetric` 对**条件检索上下文**）：**空上下文一律跳过（`ClosedBook` 为其特例）**——闭卷无 grounding 语义可判，`summary` 记 `skipped` 与理由；该指标只在有上下文条件间比较。
@@ -53,6 +53,7 @@ E3 六主条件 + 扩展验证条件主指标（M8/M9/M10/M11 方案 A：语料�
 
 ## 当前冻结配置摘要
 
+- **主投刊物与声明式实验矩阵真源**：主投 *Expert Systems with Applications*（ESWA）；参评系统、模型轨、轮次与词表/证据契约唯一真源见 `configs/matrix.yaml`，消融裁剪规格见 `configs/ablations.yaml`（由 `expkit/matrix.py` 自动校验与 `models.json`、`stage1-manifest.json` 一致）；论文汇总表与成对统计检验（段级成对 Bootstrap CI、McNemar、指标族内 Holm 校正、M14 消融极差门槛）由 `scoring/report_tables.py`（或 `python -m experiments report`）统一生成。
 - **输入 manifest**：`configs/inputs-manifest.json`
 - **模型配置与双模型矩阵（`configs/models.json` `d1_matrix` + `roles`）**：
   - `deepseek` 模型轨（版本代号 `DeepSeek-V4.1-Flash-1017` 记 `snapshot_id`；端点 API id 为 `deepseek-flash`，`model` 字段填此 id）：`onestep_main` / `singleshot_contract_deepseek` / `twostage_main` / `graphrag_index` / `lightrag_index` / `ours_deepseek`（¥2/8 per 1M tokens）；
