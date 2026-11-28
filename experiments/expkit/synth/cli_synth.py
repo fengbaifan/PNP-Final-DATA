@@ -1,39 +1,28 @@
-"""草稿审定链命令行入口（RUNBOOK-Stage1-Run 第 2 步逐条可复制执行）：
+"""草稿审定链命令行入口（零依赖 04-knowledge 金标切窗 + 双模型预标注 + 合表）：
 
-    # 1) 生成原文窗口（离线，不调模型）
+    # 1) 生成原文窗口（离线，仅读 02-sources/02-Markdown 标准整章原文，不碰 04-knowledge）
     python -m experiments.expkit.synth.cli_synth windows \
-        --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
-        --chapters 7,15 --out experiments/data/drafting/windows
-    # 2a) 窗口穷尽抽取（调模型；每段一次调用；金标推进，先跑）
+        --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
+        --out experiments/data/drafting/windows
+    # 2a) 窗口穷尽抽取（调模型；每段一次调用；金标推进）
     python -m experiments.expkit.synth.cli_synth extract \
         --windows experiments/data/drafting/windows --chapters 7,15 \
         --out experiments/data/drafting/drafts
-    # 2b) 审计抽样表预裁决（调模型；每行一次调用；对已建 KB 抽取结果的
-    #     直接审计，E2 轨道，可后补）
+    # 2b) 审计抽样表预裁决（调模型；对已建 KB 抽取结果的直接审计，E2 轨道）
     python -m experiments.expkit.synth.cli_synth preannotate \
         --audit experiments/data/audit --out experiments/data/drafting/drafts
-    #    两命令并发默认 5；全量运行传探针值（初判 8）
-    # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*)（离线；
-    #    金标推进先行时 --only windows 只比窗口，审计侧后补后重跑全量）
+    # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*) + 窗口审定表(review-windows-*)
     python -m experiments.expkit.synth.cli_synth diff \
-        --drafts experiments/data/drafting/drafts --chapters 7,15 --out experiments/data/drafting/synth
-    # 3b) 关系视图派生（离线；schema v2 起关系金标由此派生，不再独立标注）
-    python -m experiments.expkit.synth.cli_synth derive \
-        --dir experiments/data/drafting/drafts/draft_a/windows-ch7 \
-        --out experiments/data/drafting/synth/derived-relations-a-ch7.csv
-    # 4) 生成裁判校准题集 ~50 条（离线；消费审计侧 merged-*，须 2b/3 审计
-    #    轨道跑完才可执行）
+        --drafts experiments/data/drafting/drafts --windows experiments/data/drafting/windows \
+        --chapters 7,15 --out experiments/data/drafting/synth
+    # 3b) 构建四表答案键（空跑 synth-draft 或人工审定后 adjudicated）
+    python -m experiments.expkit.synth.cli_synth build-gold \
+        --synth experiments/data/drafting/synth --chapters 7,15 \
+        --mode adjudicated --out experiments/data/gold/adjudicated
+    # 4) 生成裁判校准题集 ~50 条
     python -m experiments.expkit.synth.cli_synth calibration \
         --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
         --out experiments/data/drafting/synth/calibration-set.jsonl
-
-2026-11-21 用户裁决拆分：原 preannotate 单命令捆绑的窗口穷尽抽取与审计表
-预裁决是两条轨道（输入/输出/时机/下游消费方均不同——前者喂金标链
-diff→derive，后者喂 E2 审计与校准题集），拆为 extract 与 preannotate
-两个子命令，diff 增 --only 联动。
-角色（draft_a/draft_b）读 configs/models.json，为唯一模型切换点。
-审计抽样表（--audit 目录）由 expkit.audit.sheets.build_sheets 预先生成
-（experiments/data/audit/ 已入库，Stage1-Run 直接用）。
 """
 from __future__ import annotations
 
@@ -53,20 +42,23 @@ def _chapters(s: str) -> list[str]:
 
 
 def cmd_windows(args) -> None:
-    # --n-segments 单值或与 --chapters 等长的逗号列表（某章整章段数不足时显式逐章指定）
-    n_raw = str(args.n_segments)
-    n_segments: int | list[int]
-    n_segments = ([int(x) for x in n_raw.split(",")]
-                  if "," in n_raw else int(n_raw))
-    if isinstance(n_segments, list) and len(n_segments) != len(_chapters(args.chapters)):
-        raise SystemExit("--n-segments 逗号列表须与 --chapters 一一对应")
-    out = text_windows.build_text_windows(
-        args.tables, args.coverage, _chapters(args.chapters), args.out,
-        n_segments=n_segments)
+    try:
+        out = text_windows.build_text_windows(
+            sources_dir=args.markdown_dir,
+            chapters=_chapters(args.chapters),
+            out_dir=args.out,
+            n_segments=args.n_segments,
+            min_prose_chars=args.min_prose_chars,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     meta = json.loads((Path(out) / "_meta.json").read_text(encoding="utf-8"))
     for ch, m in meta["windows"].items():
-        print(f"OK windows-ch{ch}.csv：{m['segments']} 段")
-    print(f"自查：cat {out}/_meta.json（texts_sha256 冻结窗口内容）")
+        print(
+            f"OK windows-ch{ch}.csv：{m['segments']}/{m['total_prose_blocks_in_chapter']} 个连续正文页块 "
+            f"({m['source_file']} {m['line_range']})"
+        )
+    print(f"自查：{out}/_meta.json（texts_sha256={meta['texts_sha256'][:16]}… 零依赖 04-knowledge）")
 
 
 def cmd_extract(args) -> None:
@@ -221,13 +213,15 @@ def main(argv=None) -> None:
                     "preannotate 审计表预裁决 → diff 比对 → calibration 校准题集")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("windows", help="生成各章原文窗口 CSV（离线）")
-    p.add_argument("--tables", required=True, help="04-knowledge/tables 目录")
-    p.add_argument("--coverage", required=True, help="s2-coverage.csv 路径")
-    p.add_argument("--chapters", required=True, help="章号逗号分隔，如 7,15")
+    p = sub.add_parser("windows", help="直接从 02-sources/02-Markdown 切出各章连续正文窗口 CSV（离线，零依赖 04-knowledge）")
+    p.add_argument("--markdown-dir", "--sources", dest="markdown_dir", default=text_windows.DEFAULT_SOURCES_DIR,
+                   help="原书 Markdown 目录（默认 02-sources/02-Markdown）")
+    p.add_argument("--chapters", default="7,15", help="章号逗号分隔，如 7,15")
     p.add_argument("--out", required=True, help="输出目录（如 experiments/data/drafting/windows）")
-    p.add_argument("--n-segments", default="20",
-                   help="每章段数：单值或与 --chapters 等长的逗号列表（默认 20）")
+    p.add_argument("--n-segments", default="20,all",
+                   help="每章连续正文页块数：单值或与 --chapters 等长的逗号列表，支持 'all' 取整章（默认 20,all）")
+    p.add_argument("--min-prose-chars", type=int, default=300,
+                   help="过滤半标题隔页与短图版插页的最小非空白字符数（默认 300）")
     p.set_defaults(fn=cmd_windows)
 
     p = sub.add_parser("extract",

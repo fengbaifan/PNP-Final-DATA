@@ -2,79 +2,64 @@ import csv
 import json
 from pathlib import Path
 
+import pytest
+
 from experiments.expkit.synth import text_windows as tw
 
 
-def test_select_window_prefers_contiguous_reviewed(tmp_path):
-    f = tmp_path / "cov.csv"
-    rows = [{"segment_id": f"chp-7:s{i}", "disposition": "reviewed" if i != 3 else "excluded"}
-            for i in range(10)]
-    rows += [{"segment_id": f"chp-15:s{i}", "disposition": "reviewed"} for i in range(10)]
-    with open(f, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=["segment_id", "disposition"])
-        w.writeheader(); w.writerows(rows)
-    picked = tw.select_window(f, n_segments=4)
-    ids = [p["segment_id"] for p in picked]
-    assert ids == ["chp-7:s0", "chp-7:s1", "chp-7:s2", "chp-7:s4"]  # 排除 excluded、保序
-    ch = tw.select_window(f, n_segments=3, chapter="15")
-    assert all(p["segment_id"].startswith("chp-15:") for p in ch)
-    try:
-        tw.select_window(f, n_segments=100)
-        raised = False
-    except ValueError as e:
-        raised = "100" in str(e)
-    assert raised                       # reviewed 不足时 raise 且消息含 n
+def test_parse_chapter_prose_blocks_skips_part_dividers_and_plates_and_preserves_order(tmp_path: Path):
+    src = tmp_path / "02-sources" / "02-Markdown"
+    src.mkdir(parents=True)
+    p1_prose = "First real prose page of chapter seven. " * 12
+    p2_prose = "Second real prose page immediately following page one. " * 12
+    p3_prose = "Third real prose page right after plate insert. " * 12
+    md = src / "07_CHP-7.md"
+    md.write_text(
+        "# CHP-7\n\n"
+        "--- [Page 1] ---\n\nPart II\nDISPERSAL\n\n"
+        f"--- [Page 3] ---\n\nChapter 7\n{p1_prose}\n\n"
+        f"--- [Page 4] ---\n\n170 PATRONS\n{p2_prose}\n\n"
+        "--- [Page 5] ---\n\nPlate 25\nSROTPLUCS NAILATI\n\n"
+        f"--- [Page 6] ---\n\n171 PATRONS\n{p3_prose}\n",
+        encoding="utf-8",
+    )
+    blocks = tw.parse_chapter_prose_blocks(md, 7, repo_root=tmp_path)
+    assert len(blocks) == 3
+    # 严格按源文件物理行号递增，彻底杜绝旧版字典序跳页，且自动跳过 Part 隔页与 Plate 乱码页
+    starts = [b["line_start"] for b in blocks]
+    assert starts == sorted(starts)
+    raw_lines = md.read_text(encoding="utf-8").splitlines()
+    for b in blocks:
+        assert "\n".join(raw_lines[b["line_start"] - 1 : b["line_end"]]) == b["text"]
+        assert "SROTPLUCS" not in b["text"]
+        assert b["source_file"] == "02-sources/02-Markdown/07_CHP-7.md"
+
+
+def test_build_text_windows_per_chapter_and_all_spec(tmp_path: Path):
+    src = tmp_path / "md"
+    src.mkdir()
+    for ch, n_pages in ((7, 4), (15, 3)):
+        chunks = [f"--- [Page {i}] ---\n\n" + (f"Chapter {ch} page {i} historical text. " * 12) for i in range(1, n_pages + 1)]
+        (src / f"{ch:02d}_CHP-{ch}.md").write_text("\n\n".join(chunks) + "\n", encoding="utf-8")
+
+    out = tw.build_text_windows(src, ["7", "15"], tmp_path / "windows", n_segments="2,all", repo_root=tmp_path)
+    r7 = list(csv.DictReader(open(out / "windows-ch7.csv", encoding="utf-8-sig")))
+    r15 = list(csv.DictReader(open(out / "windows-ch15.csv", encoding="utf-8-sig")))
+    assert len(r7) == 2 and len(r15) == 3
+    meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
+    assert meta["source_mode"] == "canonical_markdown_pages_only"
+    assert meta["windows"]["7"]["segments"] == 2
+    assert meta["windows"]["15"]["segments"] == 3
+
+    with pytest.raises(ValueError, match="一致"):
+        tw.build_text_windows(src, ["7", "15"], tmp_path / "w2", n_segments=[2])
+
+    with pytest.raises(ValueError, match="不足 99"):
+        tw.build_text_windows(src, ["7"], tmp_path / "w3", n_segments=99)
+
+
+def test_window_is_contiguous():
     assert tw.window_is_contiguous([0, 1, 2, 4]) is False
     assert tw.window_is_contiguous([5, 6, 7, 8]) is True
-    assert tw.window_is_contiguous([]) is True    # 空序列视为连续
-    assert tw.window_is_contiguous([5]) is True   # 单元素视为连续
-
-
-def test_build_text_windows(tmp_path):
-    # 夹具：segments.jsonl 2 段（同章相邻）+ 源 md + s2-coverage 全 reviewed
-    tables = tmp_path / "tables"; tables.mkdir()
-    md = tmp_path / "ch.md"
-    md.write_text("l1\nl2\nl3\nl4\nl5\nl6\n", encoding="utf-8")
-    (tables / "segments.jsonl").write_text("".join(json.dumps(r) + "\n" for r in [
-        {"segment_id": "chp-7:a:l1-3", "source_file": str(md), "line_start": 1, "line_end": 3},
-        {"segment_id": "chp-7:a:l4-6", "source_file": str(md), "line_start": 4, "line_end": 6},
-    ]), encoding="utf-8")
-    cov = tmp_path / "cov.csv"
-    cov.write_text("chapter,segment_id,disposition\nchp-7,chp-7:a:l1-3,reviewed\n"
-                   "chp-7,chp-7:a:l4-6,reviewed\n", encoding="utf-8")
-    out = tw.build_text_windows(tables_dir=tables, coverage_csv=cov,
-                                chapters=["7"], n_segments=2, out_dir=tmp_path / "gold")
-    rows = list(csv.DictReader(
-        open(out / "windows-ch7.csv", encoding="utf-8-sig")))
-    assert [r["segment_id"] for r in rows] == ["chp-7:a:l1-3", "chp-7:a:l4-6"]
-    assert rows[0]["text"] == "l1\nl2\nl3"
-    meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
-    assert meta["windows"]["7"]["segments"] == 2 and meta["guide"]
-
-
-def test_build_text_windows_per_chapter_n(tmp_path):
-    tables = tmp_path / "tables"; tables.mkdir()
-    md = tmp_path / "ch.md"
-    md.write_text("l1\nl2\nl3\n", encoding="utf-8")
-    segs = "".join(json.dumps({
-        "segment_id": f"chp-{ch}:s{i}", "source_file": str(md),
-        "line_start": i + 1, "line_end": i + 1}) + "\n"
-        for ch in (7, 15) for i in range(3))
-    (tables / "segments.jsonl").write_text(segs, encoding="utf-8")
-    cov = tmp_path / "cov.csv"
-    cov.write_text("".join(
-        f"segment_id,disposition\nchp-{ch}:s{i},reviewed\n"
-        for ch in (7, 15) for i in range(3)), encoding="utf-8")
-    # 逐章指定 [3, 2]：ch7 取 3 段、ch15 取 2 段
-    out = tw.build_text_windows(tables, cov, ["7", "15"], tmp_path / "gold",
-                                n_segments=[3, 2])
-    meta = json.loads((out / "_meta.json").read_text(encoding="utf-8"))
-    assert meta["windows"] == {"7": {"segments": 3}, "15": {"segments": 2}}
-    # 列表长度与章数不符 → 显式报错，不静默截断
-    try:
-        tw.build_text_windows(tables, cov, ["7", "15"], tmp_path / "g2",
-                              n_segments=[3])
-        raised = False
-    except ValueError as e:
-        raised = "一致" in str(e)
-    assert raised
+    assert tw.window_is_contiguous([]) is True
+    assert tw.window_is_contiguous([5]) is True

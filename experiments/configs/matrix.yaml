@@ -4,10 +4,11 @@
 paper_target: "Expert Systems with Applications (ESWA)"
 evaluation_scope:
   chapters: [7, 15]
-  window_segments_total: 37
+  window_source_mode: "canonical_markdown_pages_only"
+  window_segments_total: 32
   window_segments_by_chapter:
     7: 20
-    15: 17
+    15: 12
 
 tracks:
   deepseek:

@@ -29,10 +29,10 @@
 目的：人工审定之前，让异构两侧各自独立预标注一份答案草稿（`draft_a` 走单发 API，`draft_b` 走本机 `claude -p` 零工具无头 agent `glm-5.3`）。两侧一致项临时充当 `Stage1-Dryrun` 空跑的评分分母（合成草稿 `synth-draft`，非金标），并集与分歧项排成审定表留给 `Stage2-Gold` 人工细审。
 
 ```bash
-# 1) 原文窗口：抄第 7/15 章开头连续已复核段原文（20 + 17 = 37 段）
+# 1) 原文窗口：直接从 02-sources/02-Markdown 标准整章原文切出连续正文页块（20 + 12 = 32 页块，零依赖 04-knowledge）
 python -m experiments.expkit.synth.cli_synth windows \
-    --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
-    --chapters 7,15 --n-segments 20,17 --out experiments/data/drafting/windows
+    --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
+    --out experiments/data/drafting/windows
 
 # 2a) 窗口穷尽抽取（Schema v3 + v12 受控 59 单向谓词表∪unmapped，断点续跑恒开）
 python -m experiments.expkit.synth.cli_synth extract \

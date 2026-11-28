@@ -2,6 +2,10 @@
 
 ## 2026-11-28
 
+### 解除抽取金标窗口对 `04-knowledge` 的依赖并按原书连续页块重建预标注
+
+按用户审查要求（制作抽取金标仅读取 `02-sources/02-Markdown` 原始文本），重写 `experiments/expkit/synth/text_windows.py` 与 `cli_synth windows`，彻底移除 `--tables` 与 `--coverage` 参数，直接从标准整章原文 `07_CHP-7.md`（前 20 个连续正文页块）与 `15_CHP-15.md`（全章 12 个连续正文页块）按物理页顺序切出 32 个连续评测页块，修复此前因 `s2-coverage.csv` 字符串字典序造成的跳页漏段、乱序、分节稿错位与插图乱码混入问题，并基于新窗口完整重跑双模型预抽取、审定底表、120 道问答题集与空跑统计报表。
+
 ### 选定 ESWA 为论文主投目标并重构实验装置编排架构
 
 用户原话：“1 主投我选定ESWA ；2 可以从这里开始，但是要做完整的修复和重构。”围绕 *Expert Systems with Applications* 的工程可复现与统计检验要求，对 `experiments/` 测评实验装置完成无损口径重构：新增 `experiments/configs/matrix.yaml` 与 `ablations.yaml` 作为实验矩阵与消融规则单一真源（由 `expkit/matrix.py` 与 `models.json`、`stage1-manifest.json` 对账）；在 `expkit/run_bundle.py` 建立支持双模型轨（`deepseek` / `glm`）与平铺目录的 `iter_e1_runs` 路径协议，将 `cli_match` 改为按轨增量 upsert 更新，并将窗口成员清单迁出只读 `data/runs/` 目录；新增 `expkit/runtime/cache.py` SQLite 请求级断点缓存、`expkit/qa/qa_lint.py` 题集审计及无据题人工核验表导出/回写、`cli_synth apply-audit` E2 五层审计分歧合表与 `scoring/report_tables.py`（接通成对块 Bootstrap、McNemar、Holm 校正、M14 消融噪声门槛与错误诊断单）；将 `runners/` 拆分为 `baselines/`、`frameworks/`、`ours/`、`qa/`、`e4/` 子包（保留顶层模块别名兼容），将人工阅读文档 `ANALYSIS-PLAN.md`、`runbooks/`（含新增 `RUNBOOK-Stage2-Gold-and-Eval.md`）与 `reviews/` 统一迁入 `docs/experiments/`，运行时代理规程保留于 `experiments/protocols/`，统一收敛至覆盖六大阶段的 `python -m experiments` 总控入口并重组 `experiments/README.md`。同步更新 `07-paper/journal-targets.md`。

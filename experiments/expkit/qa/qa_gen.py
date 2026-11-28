@@ -172,9 +172,22 @@ def generate_from_window_gold(
     extra_aliases: dict[str, list[str]] = {}
     specific_ids: set[str] = set()
     ent_segs: dict[str, set[str]] = {}
+    def _is_all_caps_heading(s: str) -> bool:
+        return len(s) >= 5 and s.isupper() and any(c.isalpha() for c in s)
+
     for e in ent_rows:
         gid = e["gold_id"]
         cname = " ".join(str(e.get("canonical_name") or e.get("name") or gid).split()).strip()
+        raw_als = [
+            " ".join(x.split()).strip()
+            for x in str(e.get("aliases_in_window") or "").split(";")
+            if " ".join(x.split()).strip()
+        ]
+        # 若默认规范名是全大写章节小标题（如 ANGELO QUERINI），优先提升窗口内正常大小写形式为主名
+        if _is_all_caps_heading(cname):
+            mixed = [a for a in raw_als if not _is_all_caps_heading(a)]
+            if mixed:
+                cname = max(mixed, key=lambda x: (len(x.split()), len(x)))
         names[gid] = (cname, "")
         ent_types[gid] = str(e.get("type") or "").strip().lower()
         als: list[str] = []
@@ -182,14 +195,20 @@ def generate_from_window_gold(
             bare_c = cname[4:].strip()
             if bare_c and bare_c not in als and bare_c != cname:
                 als.append(bare_c)
-        for raw_a in str(e.get("aliases_in_window") or "").split(";"):
-            a = " ".join(raw_a.split()).strip()
+        for a in raw_als:
+            if _is_all_caps_heading(a) and a.casefold() == cname.casefold():
+                continue
+            if _is_all_caps_heading(a) and any(
+                not _is_all_caps_heading(other) and other.casefold() in a.casefold()
+                for other in [cname, *raw_als]
+            ):
+                continue
             # 过滤纯所有格词尾变体作主答案别名干扰，但保留真实异名
             if a and a not in als and a != cname:
                 als.append(a)
                 if a.endswith(("’s", "'s")) and len(a) > 4:
                     stem = a[:-2].strip()
-                    if stem and stem not in als and stem != cname:
+                    if stem and stem not in als and stem != cname and not _is_all_caps_heading(stem):
                         als.append(stem)
                 if a.lower().startswith("the ") and len(a) > 7:
                     bare_a = a[4:].strip()
@@ -285,11 +304,15 @@ def generate_from_window_gold(
                         return True
             return False
 
+        agent_types = {"person", "family", "institution", ""}
         cross_ch_pairs: list[tuple[str, str]] = []
         same_ch_distant_pairs: list[tuple[str, str]] = []
         for i in range(len(cand_ids)):
             for j in range(i + 1, len(cand_ids)):
                 a, b = cand_ids[i], cand_ids[j]
+                ta, tb = ent_types.get(a, ""), ent_types.get(b, "")
+                if ta not in agent_types and tb not in agent_types:
+                    continue
                 if (a, b) in all_linked_pairs:
                     continue
                 if ent_segs.get(a, set()) & ent_segs.get(b, set()):
@@ -308,7 +331,10 @@ def generate_from_window_gold(
         rng.shuffle(same_ch_distant_pairs)
         chosen_unsup = (cross_ch_pairs + same_ch_distant_pairs)[:n_unsup]
         for idx, (a, b) in enumerate(chosen_unsup):
-            q_txt = f"书中记载 {names[a][0]} 与 {names[b][0]} 之间有何交往或直接关系？"
+            ta, tb = ent_types.get(a, ""), ent_types.get(b, "")
+            both_agents = (ta in ("person", "family", "institution")) and (tb in ("person", "family", "institution"))
+            rel_phrase = "有何交往或直接关系" if both_agents else "有何直接关联或史实联系"
+            q_txt = f"书中记载 {names[a][0]} 与 {names[b][0]} 之间{rel_phrase}？"
             prov = {
                 "generator": "unsupported",
                 "seed": seed,

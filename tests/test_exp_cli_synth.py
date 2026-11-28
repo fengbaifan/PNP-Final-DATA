@@ -44,32 +44,27 @@ class FakeClient:
 
 
 def _windows_fixture(tmp_path):
-    tables = tmp_path / "tables"; tables.mkdir()
-    md = tmp_path / "ch.md"
-    md.write_text("X did.\nl2\n", encoding="utf-8")
-    (tables / "segments.jsonl").write_text(json.dumps(
-        {"segment_id": "chp-7:a:l1-2", "source_file": str(md),
-         "line_start": 1, "line_end": 2}) + "\n", encoding="utf-8")
-    cov = tmp_path / "cov.csv"
-    cov.write_text("segment_id,disposition\nchp-7:a:l1-2,reviewed\n", encoding="utf-8")
-    return tables, cov
+    src = tmp_path / "sources"
+    src.mkdir()
+    (src / "07_CHP-7.md").write_text("X did.\nl2\n", encoding="utf-8")
+    return src
 
 
 def test_cmd_windows(tmp_path):
-    tables, cov = _windows_fixture(tmp_path)
+    src = _windows_fixture(tmp_path)
     out = tmp_path / "gold" / "windows"
-    cli_synth.main(["windows", "--tables", str(tables), "--coverage", str(cov),
-                    "--chapters", "7", "--out", str(out), "--n-segments", "1"])
+    cli_synth.main(["windows", "--markdown-dir", str(src),
+                    "--chapters", "7", "--out", str(out), "--n-segments", "1", "--min-prose-chars", "0"])
     assert (out / "windows-ch7.csv").exists()
     assert json.loads((out / "_meta.json").read_text(encoding="utf-8"))["windows"]["7"]
 
 
 def test_cmd_extract(tmp_path, monkeypatch):
     """extract 子命令：只做窗口穷尽抽取（金标推进），不碰审计表。"""
-    tables, cov = _windows_fixture(tmp_path)
+    src = _windows_fixture(tmp_path)
     windows = tmp_path / "windows"
-    cli_synth.main(["windows", "--tables", str(tables), "--coverage", str(cov),
-                    "--chapters", "7", "--out", str(windows), "--n-segments", "1"])
+    cli_synth.main(["windows", "--markdown-dir", str(src),
+                    "--chapters", "7", "--out", str(windows), "--n-segments", "1", "--min-prose-chars", "0"])
     models = tmp_path / "models.json"
     models.write_text(json.dumps({"roles": {}}), encoding="utf-8")
     fake = FakeClient()

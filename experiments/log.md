@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-11-28：根治抽取金标窗口对 `04-knowledge` 的越界依赖与字典序跳页缺陷（方案 A）
+
+- **问题发现**：旧版 `cli_synth windows`（`text_windows.py`）通过读取 `04-knowledge/tables/{segments.jsonl,s2-coverage.csv}` 选取评测窗口，不仅在命令行接口上暴露被测知识库路径招致数据泄漏嫌疑，更因 `s2-coverage.csv` 按字符串字典序排列 `segment_id`（`l102` 排在 `l11` 与 `l21` 前面）导致第 7 章漏掉中间 `Page 172–177` 整整 6 页正文、两章段落阅读顺序颠倒、指向早期分节碎文件而非参评系统读取的整章主文件，且混入 1 段竖排插图倒印 OCR 乱码（`SROTPLUCS`）。
+- **彻底修复**：
+  1. **纯 `02-sources` 自然页切窗**：重写 `expkit/synth/text_windows.py` 与 `cli_synth windows`，移除 `--tables` 与 `--coverage`，直接从参评系统同源的标准整章文件 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md` 按 `--- [Page N] ---` 自然阅读顺序切出第 7 章前 20 个连续正文页块（`L12–L472`，`p.169–188`）与第 15 章全部 12 个连续正文页块（`L7–L246`，`p.361–372`），客观滤除半标题隔页与图版乱码页，实现与 `04-knowledge` 100% 物理隔离；
+  2. **重跑双模型预标注与下游草稿链**：在 32 个连续页块上完整重跑 `draft_a` 与 `draft_b` 穷尽抽取、`diff` 并集审定表与顺读工作台 `review-windows.md`、草稿答案键 `adapted-synth-draft`（776 实体 / 359 关系 / 435 断言）、120 道问答题集 `qa.jsonl`（在 `qa_gen.py` 源头剔除全大写标题冗余别名并确保无据题至少含一方行动主体，实现 `lint-qa` 零告警）及空跑统计报表。
+
+---
+
 ## 2026-11-28：面向 ESWA 主投完成实验装置全栈重构与工程止血
 
 - **用户决策**：主投目标选定 **Expert Systems with Applications (ESWA)**；对测评实验部分执行完整的修复与代码架构重构，解决基线/消融配置分散、双轨路径断裂、局部重跑丢数据、缺断点续跑与统计报表断路问题。

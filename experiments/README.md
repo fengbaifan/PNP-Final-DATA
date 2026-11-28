@@ -16,7 +16,7 @@ flowchart TD
     F["前置冻结：cli_freeze 校验哈希 + matrix.yaml 核验"] --> S1["① 抽取金标链：windows -> extract(draft_a/b) -> diff"]
     F --> E1R["③ E1 系统运行（10 条件 × deepseek/glm 双轨冻结至 data/runs/）"]
     S1 --> DRAFT["草稿适配 adapted-synth-draft（仅用于 Stage1-Dryrun 空跑验装置）"]
-    S1 --> ADJ["人工审定分歧（1,930 行 keep/drop + 共指簇）-> gold/adjudicated"]
+    S1 --> ADJ["人工审定分歧（keep/drop + 跨段共指簇）-> gold/adjudicated"]
     ADJ --> QAG["② 问答金标：qa_gen 确定性派生 120 题 + 20 道无据题全书人工核验"]
     ADJ --> E1A["E1 初次正式评分（cli_match + eval --version adjudicated）"]
     E1R --> E1A
@@ -32,7 +32,7 @@ flowchart TD
 
 | 阶段 / 实验 | 核心评测目标与设计口径 | 人工介入点 | 关键产物路径 |
 |---|---|---|---|
-| **① 抽取金标** | 第 7、15 章连续已复核窗口（20+17=37 段）双异构模型穷尽抽取 → 人工审定 → 赛后单盲池化 | 审定 `review-windows-*.csv` 分歧行与 `cluster-draft.csv`；赛后盲审 `blind_pool_sheet.csv` | `data/gold/adjudicated/`、`data/gold/pooled/` |
+| **① 抽取金标** | 第 7、15 章标准整章原文连续正文页块（20+12=32 页块，纯读 `02-sources/02-Markdown`）双异构模型穷尽抽取 → 人工审定 → 赛后单盲池化 | 审定 `review-windows-*.csv` 分歧行与 `cluster-draft.csv`；赛后盲审 `blind_pool_sheet.csv` | `data/gold/adjudicated/`、`data/gold/pooled/` |
 | **② 问答金标** | 从审定窗口金标确定性生成 120 题（单跳 50 / 跨段多跳 35 / 限定 15 / 无据 20，无 LLM 预标注偏差） | 核验 `unsupported_review.csv` 确认 20 道无据题在全书其余章节亦无据 | `data/gold/qa/qa.jsonl` |
 | **③ E1 构建对照与消融** | **双模型轨（`deepseek` / `glm`）× 5 主系统**（`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` / `Ours-Full`）分层比较；`glm` 轨另含同契约单发 `SingleShot-Contract`、`Ours-2Stage`（×3）及三模块消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`，各 ×1） | 裁判校准集 50 题打分（门槛 ≥ 0.85）；确认 `entity_matches_ambiguity.csv` | `data/runs/<track>/`、`output/reports/<ver>/e1_*.md` |
 | **④ E2 全书五层审计** | 建成知识库五层（`entities` 200 / `statements` 300 / `relations` 300 / `decisions` 200 / `fields` 250 = 1,250 行）母体加权 CI 与 `book`/`external` 跨源零污染率 | 仅裁决双模型分歧表 `disputes-<layer>.csv` 的空白 `human_<字段>` | `data/audit/`、`output/scores/<ver>/e2/` |
@@ -70,13 +70,13 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ## 3. 当前在盘进度与核心评测架构
 
 ### 当前在盘真实状态（随时可跑 `python -m experiments status` 实时核查）
-- **① 抽取金标**：第 7、15 章窗口（37 段）的 `draft_a` 与 `draft_b` 双通道抽取、`diff` 对齐、顺读工作台 `review-windows.md` 及空跑草稿 `adapted-synth-draft` **均已就绪**；待人工在 `review-windows-{mentions,statements}.csv` 裁决 **1,930 行**分歧并生成 `gold/adjudicated`。
+- **① 抽取金标**：直接从 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md` 按自然页顺序切出的 **32 个连续正文页块**（第 7 章前 20 页 `p.169–188` + 第 15 章全章 12 页 `p.361–372`，零依赖 `04-knowledge`）的 `draft_a` 与 `draft_b` 双通道抽取、`diff` 对齐、顺读工作台 `review-windows.md` 及空跑草稿 `adapted-synth-draft` **均已就绪**；待人工在 `review-windows-{mentions,statements}.csv` 裁决分歧行并生成 `gold/adjudicated`。
 - **② 问答金标**：120 题在盘，但当前绑定草稿源 `adapted-synth-draft`，待 `gold/adjudicated` 建成后重生成并核验 20 道无据题。
 - **③ E1 / ④ E2 / ⑤ E3 / ⑥ E4**：开发期单层四基线（`Onestep` ×3、`Twostage` ×3、`GraphRAG` ×1、`LightRAG` ×1）已在盘，空跑统计表已生成于 `data/output/reports/synth-draft/`；待 Stage2 双轨跑齐 `SingleShot-Contract` 与 `Ours-*`、E2 执行 `preannotate` 与合表、E3 执行六条件作答、E4 执行 6 个第 7 章扰动沙箱。
 
 ### 核心方法学与公平性护栏
 - **v12 单向规范关系词表 + 窗口 Schema v3**：存储态采用 **59 个单向规范谓词**（39 个展示反向名归入 `inverse_display_only`）；窗口预标注仅让 LLM 输出逐字原文子串与同段 `occurrence`，由 `grounding.py` 确定性反算 `[start_char, end_char)`，从根源杜绝行号幻觉。
-- **窗口子图裁剪与三级漏斗匹配**：冻结运行覆盖第 7+15 两整章，评分时经 `window_scope.py` 按溯源旁路表切出 37 段窗口子图（窗口归属缓存写至 `output/scores/<ver>/e1/window_membership/`，绝不污染只读 `data/runs/`）；实体配对经 `match_entities_funnel`（Tier 1 精确锁定 → Tier 2 字符/词项召回 → Tier 3 邻接语境消歧）按 `(track, system, run_id)` 增量 upsert 写入 `<gold>/entity_matches.csv`。
+- **窗口子图裁剪与三级漏斗匹配**：冻结运行覆盖第 7+15 两整章，评分时经 `window_scope.py` 按溯源旁路表切出 32 个连续正文页块窗口子图（窗口归属缓存写至 `output/scores/<ver>/e1/window_membership/`，绝不污染只读 `data/runs/`）；实体配对经 `match_entities_funnel`（Tier 1 精确锁定 → Tier 2 字符/词项召回 → Tier 3 邻接语境消歧）按 `(track, system, run_id)` 增量 upsert 写入 `<gold>/entity_matches.csv`。
 - **双轨评分（图结构 + 事实保留）**：图结构层（`rule_layer.py`）同报实体严格/宽松 F1，关系按 6.D2 输出前置端点对匹配率、无向端点对 P/R/F1（全系统可比主指标）、同契约三元组 P/R/F1（非受控词表系统标 `n/a`）与结构有效性属性栏；事实保留层（`fact_retention.py`）评测原子事实保留率与否定/情态/归因保真率。
 - **通道级采样与思考设定（论文如实声明）**：走本机 CLI 的参评系统（`Ours-*`、`SingleShot-Contract`、`Onestep`/`Twostage` 的 `glm` 角色）不设 `temperature`、`thinking` 保持通道默认；走 API 的角色（全部 `deepseek` 角色及第三方框架 `graphrag_glm`/`lightrag_glm`）统一 `temperature=0`、`thinking=disabled`，由 `_meta.json` 如实记录。
 
@@ -98,10 +98,10 @@ python -m experiments diagnose --system Twostage --run-id r1      # 秒级输出
 详细填表规范见 [RUNBOOK-Stage2-Gold-and-Eval.md §1 & §5](../docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md)。
 
 ```bash
-# [已完成] 1) 切出第 7/15 章窗口（37 段）并执行 draft_a / draft_b 双模型穷尽抽取与 diff 对齐
+# [已完成并冻结哈希] 1) 直接从 02-sources/02-Markdown 切出第 7/15 章连续正文窗口（20+12=32 页块，零依赖 04-knowledge）并执行双模型抽取
 python -m experiments.expkit.synth.cli_synth windows \
-    --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \
-    --chapters 7,15 --n-segments 20,17 --out experiments/data/drafting/windows
+    --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
+    --out experiments/data/drafting/windows
 python -m experiments.expkit.synth.cli_synth extract \
     --windows experiments/data/drafting/windows --chapters 7,15 --out experiments/data/drafting/drafts
 python -m experiments.expkit.synth.cli_synth diff --only windows \

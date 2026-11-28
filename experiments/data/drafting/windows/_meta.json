@@ -1,12 +1,19 @@
 {
- "windows": {
-  "7": {
-   "segments": 20
+  "source_mode": "canonical_markdown_pages_only",
+  "windows": {
+    "7": {
+      "segments": 20,
+      "total_prose_blocks_in_chapter": 34,
+      "source_file": "02-sources/02-Markdown/07_CHP-7.md",
+      "line_range": "L12-L472"
+    },
+    "15": {
+      "segments": 12,
+      "total_prose_blocks_in_chapter": 12,
+      "source_file": "02-sources/02-Markdown/15_CHP-15.md",
+      "line_range": "L7-L246"
+    }
   },
-  "15": {
-   "segments": 17
-  }
- },
- "texts_sha256": "69d5202b36801d767be7b7dd8ee8185fae4c8d20bdc7560a5646533b86edbd00",
- "guide": "01-domain/taxonomy-registry.md"
+  "texts_sha256": "651366728259187e7fc7c26193d130f52d821cb00ab09436a37ae6af76be6406",
+  "guide": "01-domain/taxonomy-registry.md"
 }

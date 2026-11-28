@@ -1,78 +1,27 @@
-"""原文窗口（spec §3，穷尽标注的地盘）：每章取 n 个连续
-已复核段的**原文** + 标注指南引用，写成 windows-ch<章>.csv。
+"""原文窗口生成器（spec §3，穷尽标注评测地盘）：
 
-只放原文与指南、不放任何系统产出（盲裁边界：审计抽样表 sheets.py 裁的
-是 KB 事实行本身，这里只给原文）；逐条标注由 preannotate.extract_windows
-产出。段文本按 segments.jsonl 的 line_start/line_end 从 source_file 读
-（1-based 闭区间）。
-
-为什么需要原文窗口：抽查只能发现"系统写出的东西对不对"，发现不了
-"系统漏了什么"；只有在一小块把该有的东西全部列出的地盘上，才能对照
-出系统漏了几条（召回率）。
+严格仅读取 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md` 标准整章原书文本，
+**零依赖 `04-knowledge/` 任何知识表或覆盖台账**：
+1. 按原书物理页分隔符 `--- [Page N] ---` 顺序切分自然页块，自动滤除半标题隔页与纯图版插页（Plate）；
+2. 每章按阅读顺序连续取前 `n` 个正文页块（或 `"all"` 取整章全部正文页块），保证 `text` 与源文件
+   `[line_start, line_end]`（1-based 闭区间）逐字节严格一致；
+3. 写出 `windows-ch<章>.csv` 与 `_meta.json`（含 `texts_sha256` 内容哈希冻结）。
 """
 from __future__ import annotations
 
 import csv
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from experiments.expkit.freeze import inputs
 
 GUIDE = "01-domain/taxonomy-registry.md"   # mentions 层类型边界指南（spec §4.1 裁决依据）
+DEFAULT_SOURCES_DIR = "02-sources/02-Markdown"
 
-
-def _load_segments(tables_dir: Path) -> dict[str, dict]:
-    segs: dict[str, dict] = {}
-    path = Path(tables_dir) / "segments.jsonl"
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if line:
-                row = json.loads(line)
-                segs[row["segment_id"]] = row
-    return segs
-
-
-def _resolve_source(source_file: str) -> Path:
-    p = Path(source_file)
-    return p if p.is_absolute() else inputs.REPO_ROOT / p
-
-
-def _segment_text(seg: dict) -> str:
-    src = _resolve_source(seg["source_file"])
-    lines = src.read_text(encoding="utf-8").splitlines()
-    return "\n".join(lines[seg["line_start"] - 1: seg["line_end"]])
-
-
-def select_window(coverage_csv: Path, n_segments: int = 20,
-                  chapter: str | None = None) -> list[dict]:
-    """取（可限章）出现顺序最早、长度为 n 的连续已复核段窗口。
-
-    连续 = reviewed 子序列中文件顺序相邻；excluded 段被跳过，
-    不保证原文档行号连续。正式使用时应传 chapter，不限章可能跨章拼接。
-    """
-    rows = [r for r in load_coverage(coverage_csv) if r[COL_STATUS] == STATUS_OK]
-    if chapter is not None:
-        prefix = f"chp-{chapter}:"
-        rows = [r for r in rows if r[COL_SEG].startswith(prefix)]
-    window: list[dict] = []
-    for r in rows:
-        window.append(r)
-        if len(window) == n_segments:
-            return window
-    raise ValueError(
-        f"已复核段不足 {n_segments} 个（可用 {len(rows)}；chapter={chapter}）")
-
-
-def load_coverage(path: Path) -> list[dict]:
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        return list(csv.DictReader(fh))
-
-
-COL_SEG = "segment_id"
-COL_STATUS = "disposition"
-STATUS_OK = "reviewed"
+_PAGE_DIVIDER_RE = re.compile(r"^---\s*\[Page\s+(\d+)\]\s*---\s*$", re.IGNORECASE)
+_PLATE_HEADER_RE = re.compile(r"^(?:plate\s+\d+|part\s+[ivxlcdm]+\b)", re.IGNORECASE)
 
 
 def window_is_contiguous(positions: list[int]) -> bool:
@@ -80,51 +29,209 @@ def window_is_contiguous(positions: list[int]) -> bool:
     return all(b - a == 1 for a, b in zip(positions, positions[1:]))
 
 
-def build_text_windows(tables_dir, coverage_csv, chapters, out_dir,
-                       n_segments=20) -> Path:
-    """每章一个 windows-ch<章>.csv（segment_id/章/源文件/行号/原文）。
+def _trim_blank_bounds(lines: list[str], start_idx: int, end_idx_excl: int) -> tuple[int, int] | None:
+    """在 0-based `[start_idx, end_idx_excl)` 内剥去首尾空行，返回 1-based 闭区间 `(line_start, line_end)`。"""
+    s = start_idx
+    e = end_idx_excl - 1
+    while s <= e and not lines[s].strip():
+        s += 1
+    while e >= s and not lines[e].strip():
+        e -= 1
+    if s > e:
+        return None
+    return (s + 1, e + 1)
 
-    n_segments 为 int 时各章同值；也可传与 chapters 等长的 list 逐章指定
-    （如某章整章已复核段不足缺省值时，显式取该章全部段，仍不允许静默缩样）。
-    全部窗口文本拼接后取 sha256 写 _meta.json（冻结窗口内容，重跑可比对）。
-    段不在 segments.jsonl 时 raise，不静默跳段。
-    """
-    tables_dir = Path(tables_dir)
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    segs = _load_segments(tables_dir)
-    if not isinstance(n_segments, (list, tuple)):
-        n_segments = [n_segments] * len(chapters)
-    if len(n_segments) != len(chapters):
-        raise ValueError(f"n_segments 数（{len(n_segments)}）须与章数"
-                         f"（{len(chapters)}）一致或为单个整数")
+
+def _is_non_prose_insert(non_empty_lines: list[str], min_prose_chars: int) -> bool:
+    """客观识别半标题隔页（Part II DISPERSAL）与纯图版插页（Plate 25..32），不依赖任何外部台账。"""
+    char_count = sum(len(ln) for ln in non_empty_lines)
+    if char_count < min_prose_chars:
+        return True
+    first = non_empty_lines[0] if non_empty_lines else ""
+    if char_count < 600 and _PLATE_HEADER_RE.match(first):
+        return True
+    return False
+
+
+def _resolve_chapter_markdown(sources_dir: Path, chapter: str | int) -> Path:
+    ch_int = int(str(chapter).strip())
+    cands = [
+        sources_dir / f"{ch_int:02d}_CHP-{ch_int}.md",
+        sources_dir / f"ch{ch_int}.md",
+        sources_dir / f"CHP-{ch_int}.md",
+    ]
+    for p in cands:
+        if p.is_file():
+            return p
+    raise FileNotFoundError(
+        f"在 {sources_dir} 下找不到第 {ch_int} 章原书 Markdown（已查找 {[c.name for c in cands]}）"
+    )
+
+
+def parse_chapter_prose_blocks(
+    md_path: Path | str,
+    chapter: str | int,
+    *,
+    repo_root: Path | str | None = None,
+    min_prose_chars: int = 300,
+) -> list[dict]:
+    """将单章原书 Markdown 按自然页顺序切分为连续正文块列表。"""
+    mp = Path(md_path)
+    rroot = Path(repo_root) if repo_root is not None else inputs.REPO_ROOT
+    try:
+        rel_src = mp.resolve().relative_to(rroot.resolve()).as_posix()
+    except ValueError:
+        rel_src = mp.as_posix()
+
+    raw_lines = mp.read_text(encoding="utf-8-sig").splitlines()
+    marker_indices = [i for i, ln in enumerate(raw_lines) if _PAGE_DIVIDER_RE.match(ln.strip())]
+
+    blocks: list[dict] = []
+    ch_str = str(int(str(chapter).strip()))
+
+    if marker_indices:
+        for idx, m_idx in enumerate(marker_indices):
+            end_excl = marker_indices[idx + 1] if (idx + 1 < len(marker_indices)) else len(raw_lines)
+            bounds = _trim_blank_bounds(raw_lines, m_idx + 1, end_excl)
+            if bounds is None:
+                continue
+            l_start, l_end = bounds
+            slice_lines = raw_lines[l_start - 1 : l_end]
+            non_empty = [ln.strip() for ln in slice_lines if ln.strip()]
+            if _is_non_prose_insert(non_empty, min_prose_chars=min_prose_chars):
+                continue
+            text = "\n".join(slice_lines)
+            blocks.append({
+                "segment_id": f"chp-{ch_str}:{mp.stem}:l{l_start}-{l_end}",
+                "chapter": ch_str,
+                "source_file": rel_src,
+                "line_start": l_start,
+                "line_end": l_end,
+                "text": text,
+            })
+        return blocks
+
+    # 无 --- [Page N] --- 标记的测试夹具回退：按空行分隔的自然段切分（若无空行则逐行成段供小夹具单测）
+    para_ranges: list[tuple[int, int]] = []
+    cur_start: int | None = None
+    for i, ln in enumerate(raw_lines):
+        if ln.strip():
+            if cur_start is None:
+                cur_start = i
+        elif cur_start is not None:
+            para_ranges.append((cur_start + 1, i))
+            cur_start = None
+    if cur_start is not None:
+        para_ranges.append((cur_start + 1, len(raw_lines)))
+
+    if len(para_ranges) == 1 and para_ranges[0][1] > para_ranges[0][0]:
+        # 单连续块小测试文件：允许按非空行切分
+        para_ranges = [(i + 1, i + 1) for i, ln in enumerate(raw_lines) if ln.strip()]
+
+    for l_start, l_end in para_ranges:
+        text = "\n".join(raw_lines[l_start - 1 : l_end])
+        blocks.append({
+            "segment_id": f"chp-{ch_str}:{mp.stem}:l{l_start}-{l_end}",
+            "chapter": ch_str,
+            "source_file": rel_src,
+            "line_start": l_start,
+            "line_end": l_end,
+            "text": text,
+        })
+    return blocks
+
+
+def _normalize_n_spec(n_segments, n_chapters: int) -> list[int | None]:
+    """将单值、列表或逗号字符串解析为每章目标段数（`None` 表示取该章全部正文块）。"""
+    if isinstance(n_segments, str) and "," in n_segments:
+        raw_items = [x.strip() for x in n_segments.split(",") if x.strip()]
+    elif isinstance(n_segments, (list, tuple)):
+        raw_items = list(n_segments)
+    else:
+        raw_items = [n_segments] * n_chapters
+
+    if len(raw_items) != n_chapters:
+        raise ValueError(
+            f"n_segments 数（{len(raw_items)}）须与章数（{n_chapters}）一致或为单个值"
+        )
+
+    parsed: list[int | None] = []
+    for item in raw_items:
+        s = str(item).strip().lower()
+        if s in ("all", "0", "*"):
+            parsed.append(None)
+        else:
+            val = int(s)
+            if val < 1:
+                raise ValueError(f"n_segments 须为正整数或 'all'，收到 {item!r}")
+            parsed.append(val)
+    return parsed
+
+
+def build_text_windows(
+    sources_dir: Path | str = DEFAULT_SOURCES_DIR,
+    chapters: list[str | int] | tuple[str | int, ...] = ("7", "15"),
+    out_dir: Path | str = "experiments/data/drafting/windows",
+    n_segments: int | str | list[int | str] = "20,all",
+    *,
+    min_prose_chars: int = 300,
+    repo_root: Path | str | None = None,
+) -> Path:
+    """从 `02-sources/02-Markdown` 直接按自然阅读顺序构建各章窗口 `windows-ch<章>.csv` 与 `_meta.json`。"""
+    sdir = Path(sources_dir)
+    odir = Path(out_dir)
+    odir.mkdir(parents=True, exist_ok=True)
+    ch_list = [str(int(str(c).strip())) for c in chapters]
+    n_specs = _normalize_n_spec(n_segments, len(ch_list))
 
     meta_windows: dict[str, dict] = {}
     texts_all: list[str] = []
     header = ["segment_id", "chapter", "source_file", "line_start", "line_end", "text"]
-    for ch, n_seg in zip(chapters, n_segments):
-        window = select_window(Path(coverage_csv), n_segments=n_seg, chapter=ch)
-        rows = []
-        for cov in window:
-            seg_id = cov["segment_id"]
-            if seg_id not in segs:
-                raise ValueError(f"段 {seg_id} 不在 segments.jsonl（不静默跳段）")
-            seg = segs[seg_id]
-            text = _segment_text(seg)
-            rows.append({"segment_id": seg_id, "chapter": ch,
-                         "source_file": seg["source_file"],
-                         "line_start": seg["line_start"], "line_end": seg["line_end"],
-                         "text": text})
-            texts_all.append(text)
-        out_csv = out_dir / f"windows-ch{ch}.csv"
+
+    for ch, target_n in zip(ch_list, n_specs):
+        md_path = _resolve_chapter_markdown(sdir, ch)
+        all_blocks = parse_chapter_prose_blocks(
+            md_path, ch, repo_root=repo_root, min_prose_chars=min_prose_chars
+        )
+        if target_n is None:
+            chosen = all_blocks
+        else:
+            if len(all_blocks) < target_n:
+                raise ValueError(
+                    f"第 {ch} 章正文页块不足 {target_n} 个（可用 {len(all_blocks)}；file={md_path.name}）"
+                )
+            chosen = all_blocks[:target_n]
+
+        out_csv = odir / f"windows-ch{ch}.csv"
         with open(out_csv, "w", encoding="utf-8-sig", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=header)
             w.writeheader()
-            w.writerows(rows)
-        meta_windows[str(ch)] = {"segments": len(rows)}
+            w.writerows(chosen)
+
+        for r in chosen:
+            texts_all.append(r["text"])
+        meta_windows[str(ch)] = {
+            "segments": len(chosen),
+            "total_prose_blocks_in_chapter": len(all_blocks),
+            "source_file": chosen[0]["source_file"] if chosen else md_path.as_posix(),
+            "line_range": (
+                f"L{chosen[0]['line_start']}-L{chosen[-1]['line_end']}" if chosen else ""
+            ),
+        }
 
     digest = hashlib.sha256("\n".join(texts_all).encode("utf-8")).hexdigest()
-    (out_dir / "_meta.json").write_text(json.dumps(
-        {"windows": meta_windows, "texts_sha256": digest, "guide": GUIDE},
-        ensure_ascii=False, indent=1), encoding="utf-8")
-    return out_dir
+    (odir / "_meta.json").write_text(
+        json.dumps(
+            {
+                "source_mode": "canonical_markdown_pages_only",
+                "windows": meta_windows,
+                "texts_sha256": digest,
+                "guide": GUIDE,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return odir

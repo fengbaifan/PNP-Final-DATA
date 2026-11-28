@@ -28,13 +28,13 @@
     "unsupported": 0
   },
   "skips": {
-    "non_specific_or_unmapped_relations_skipped": 71,
-    "generic_entities_filtered": 107
+    "non_specific_or_unmapped_relations_skipped": 118,
+    "generic_entities_filtered": 164
   },
   "gold_sha256": {
-    "entities.csv": "bdc9af978a9d068ecb943b45b9211727f06ba27860dc42f38986025c13d86b64",
-    "relations.csv": "639be5ab702cc5832333d9906faa3c5f1d7e2ae540d4eb333d49762f94bf75eb",
-    "statements.csv": "d85febc528383bc249da507d79360e258e59395e03a7411e501c860da76a51a0",
-    "mentions.csv": "78138317692774c013f0ef8f170ecd1f3ab41d9f4b8b56e18fd3869201e15be7"
+    "entities.csv": "e06393c7051708b769a93da01e3409acf793f846a1ddfe63c7bf8bc963b43511",
+    "relations.csv": "4d9b08ba8849dd17b7f93e0d8e3eea44de57d908080a5003ff230b4cdd368dd7",
+    "statements.csv": "32439a135079956bcf3e992c023c9488d4818fb71bd25d54c15e59c2114cd8c2",
+    "mentions.csv": "53052c4e0a23a34c883105c05dd2a8ae566b58acbe360d4062d6f51f0f3fab24"
   }
 }
