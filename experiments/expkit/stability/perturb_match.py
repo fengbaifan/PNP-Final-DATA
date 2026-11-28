@@ -39,19 +39,27 @@ def _variants(e4_root: Path) -> list[str]:
     return names
 
 
-def _write_gold_entities(b: run_bundle.RunBundle, gold_dir: Path) -> int:
-    """把基线轮的实体表改写成匹配器的金标侧（entity_id 改列名 gold_id）；别名取自 entity_meta.csv（如有）。"""
+def _write_gold_entities(b: run_bundle.RunBundle, gold_dir: Path, *, chapter: int | None = 7) -> int:
+    """把基线轮的书内实体表改写成匹配器的金标侧（当基线为两章合一的 Ours-Full/r1 时自动切出第 7 章书内实体）。"""
+    from experiments.scoring import stability as st_mod
+
+    kept_eids, _ = st_mod.chapter_book_subgraph(b, chapter=chapter)
     gold_dir.mkdir(parents=True, exist_ok=True)
+    n_written = 0
     with open(gold_dir / "entities.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["gold_id", "name", "type", "name_zh", "aliases"])
         w.writeheader()
         for r in b.entity_rows:
-            m = b.entity_meta.get(r["entity_id"], {})
+            eid = str(r.get("entity_id") or "").strip()
+            if kept_eids and eid not in kept_eids:
+                continue
+            m = b.entity_meta.get(eid, {})
             aliases = ";".join(x for x in (str(r.get("aliases") or "").strip(),
                                            str(m.get("aliases") or "").strip()) if x)
-            w.writerow({"gold_id": r["entity_id"], "name": r.get("name") or "", "type": r.get("type") or "",
+            w.writerow({"gold_id": eid, "name": r.get("name") or "", "type": r.get("type") or "",
                         "name_zh": m.get("name_zh") or "", "aliases": aliases})
-    return len(b.entity_rows)
+            n_written += 1
+    return n_written
 
 
 def _split_by_variant(src: Path, out_dir: Path, variants: list[str], header: list[str], suffix: str) -> None:
@@ -71,7 +79,7 @@ def _split_by_variant(src: Path, out_dir: Path, variants: list[str], header: lis
 
 
 def build_perturb_matches(e4_root, baseline_dir, out_dir, *, threshold: float = 0.8, top_k: int = 5,
-                          overwrite: bool = False) -> dict:
+                          overwrite: bool = False, baseline_chapter: int | None = 7) -> dict:
     """为每个扰动变体生成匹配表，返回写入 perturb_matches_meta.json 的汇总。"""
     e4_root, baseline_dir, out_dir = Path(e4_root), Path(baseline_dir), Path(out_dir)
     if not run_bundle.is_run_dir(baseline_dir):
@@ -86,7 +94,7 @@ def build_perturb_matches(e4_root, baseline_dir, out_dir, *, threshold: float = 
 
     with tempfile.TemporaryDirectory(prefix="perturb-match-") as tmp:
         tmp = Path(tmp)
-        n_gold = _write_gold_entities(baseline, tmp / "gold")
+        n_gold = _write_gold_entities(baseline, tmp / "gold", chapter=baseline_chapter)
         meta = cli_match.match_all_runs(
             str(e4_root), str(tmp / "gold"), windows_dir=None,
             out_csv=tmp / "main.csv", ambiguity_csv=tmp / "ambiguity.csv", meta_json=tmp / "match_meta.json",

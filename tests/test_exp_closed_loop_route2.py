@@ -325,12 +325,12 @@ def test_e4_prepare_sandboxes_and_perturb_invariance_cli(tmp_path: Path, monkeyp
     monkeypatch.setattr(prepare_e4, "E4_WORK", e4_work)
     monkeypatch.setattr(prepare_e4, "BASE", e4_work / "_base")
     boxes = prepare_e4.assemble_all(date_tag="20261126", from_worktree=True)
-    assert len(boxes) == 10  # repeat*3 + perturb*6 + crossmodel*1
+    assert len(boxes) == 6  # 全局减负整合版默认仅生成 6 个排版中性扰动沙箱
     raw_ch7 = (prepare_e4.REPO / "02-sources/02-Markdown/07_CHP-7.md").read_text(encoding="utf-8")
     pert_ch7 = (e4_work / "perturb/headers-p1/02-sources/02-Markdown/07_CHP-7.md").read_text(encoding="utf-8")
     assert pert_ch7 != raw_ch7 and "〔page-header〕" in pert_ch7
 
-    # 验证 stability CLI 一次跑通四集 Jaccard + perturb_invariance
+    # 验证 stability CLI 一次跑通四集 Jaccard（显式列名）+ perturb_invariance
     e4_runs = tmp_path / "runs_e4"
     bdir = e4_runs / "repeat" / "r1"
     pdir = e4_runs / "perturb" / "reflow-p1"
@@ -341,8 +341,8 @@ def test_e4_prepare_sandboxes_and_perturb_invariance_cli(tmp_path: Path, monkeyp
             "relation_id,subject_id,object_id,predicate,direction,origin\nr1,e1,e1,friend_of,<->,book\n",
             encoding="utf-8",
         )
-    for fn in ("mentions.csv", "statements.csv", "identity-groups.csv", "relation-candidates.csv"):
-        (bdir / fn).write_text("k\nx1\n", encoding="utf-8")
+    for fn, col in stability.ARTIFACT_KEYS.items():
+        (bdir / fn).write_text(f"{col}\nx1\n", encoding="utf-8")
     (bdir / "cost.jsonl").write_text('{"system":"E4-repeat","usd":0.1}\n', encoding="utf-8")
     mdir = tmp_path / "pmatches"
     mdir.mkdir()

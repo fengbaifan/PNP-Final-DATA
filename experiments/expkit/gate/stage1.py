@@ -59,6 +59,8 @@ def _check_run(cfg: dict, runs_root: Path, indexes_root: Path,
 
     e4 = cfg["e4"]
     for grp in ("repeat", "crossmodel"):
+        if grp not in e4:
+            continue
         spec = e4[grp]
         # 目录名与 E1 各系统同口径：按 r<N> 前缀认领（prepare_e4 生成的是 r<N>-<日期>）
         by_round = _round_dirs(runs_root / "E4" / grp)

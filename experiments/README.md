@@ -14,10 +14,10 @@
 
 | 实验 | 内容 | 载体 |
 |---|---|---|
-| E1 | 构建方法对照+消融（6.D1–D3）：正式主表为 **2 模型轨（`DeepSeek-V4.1-Flash-1017` / `glm-5.3`）× 5 系统**（`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` + `Ours-Full`）按模型分层比较；`glm-5.3` 轨含同契约单发基线 `SingleShot-Contract` 与四消融（`Ours-2Stage` / `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）；实体边界主张由案例台账承载 | `runners/` + `protocols/agent-runs.md` + `protocols/e1-boundary-case-study.md` |
+| E1 | 构建方法对照+消融（6.D1–D3, D5）：正式主表为 **2 模型轨（`DeepSeek-V4.1-Flash-1017` / `glm-5.3`）× 5 系统**（`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` + `Ours-Full`）按模型分层比较，评测按章窗口分组配对后微平均聚合；`glm-5.3` 轨含同契约单发基线 `SingleShot-Contract`、核心流程粒度消融 `Ours-2Stage`（×3）与三模块消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`，各 ×1）；实体边界主张由案例台账承载 | `runners/` + `protocols/agent-runs.md` + `protocols/e1-boundary-case-study.md` |
 | E2 | 建成知识库的审计五层样本（`entities` / `statements` / `relations` / `decisions` / `fields`）分层抽样人工审计（含建成库 `boundary_verdict` 描述性占比） | `expkit/audit` + `experiments/data/audit/` |
-| E3 | 下游 QA：同一题集（单跳50/多跳35/限定15/无据20）在 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 六条件下配对比较 | `expkit/qa` + `runners/qa_answer.py` |
-| E4 | 稳定性：重复重跑 ×3、中性扰动（`p1`/`p2`）、跨模型复制；**稳定≠正确** | `expkit/stability` + `scoring/stability.py` + `protocols/e4-runs.md` |
+| E3 | 下游 QA（第 7+15 章统一地盘）：独立窗口金标生成的 120 题（单跳50/跨段多跳35/限定15/无据20）在 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 六条件下配对比较 | `expkit/qa` + `runners/qa_answer.py` |
+| E4 | 稳定性：最终交付物重复稳定性（复用 E1 `Ours-Full` ×3）+ 第 7 章排版中性扰动（`p1`/`p2` ×3 变换）；**稳定≠正确** | `expkit/stability` + `scoring/stability.py` + `protocols/e4-runs.md` |
 
 **人工裁决支柱 → 测评结果**：人工只动手三处（评价依据），论文数字全部由评分层对系统产出算出（测评结果）——
 
@@ -145,20 +145,22 @@ python -m experiments.runners.lightrag_runner     --chapters 7,15 --run-id r1 [-
   python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours  # 沙箱拷回前强检双源分界与外部快照闭合
   ```
 
-  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`、`source_units.jsonl`——每段带逐字原文；`Ours-*` 的段 ID 取自整章文件，与抽取金标窗口取自分节文件的段 ID 不重合，评分层因此按段原文判定窗口归属，与分块基线同一逻辑）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、三消融各 ×1。
+  随后由代理会话（Claude Code 执行 `glm-5.3`，对应 `models.json` 的 `ours_main`；cwd = 沙箱运行目录，本地读写仅限该目录，外部权威源采纳项落盘 `external_provenance.jsonl`）按 `protocols/agent-runs.md` 执行 → 产物写沙箱运行目录根（布局同 `experiments/data/runs/<Ours-名>/<run_id>/`，含必供 `entity_meta.csv`、`relation_meta.csv`、`mentions.csv`、`source_units.jsonl`——每段带逐字原文；`Ours-*` 的段 ID 取自整章文件，与抽取金标窗口取自分节文件的段 ID 不重合，评分层因此按段原文判定窗口归属，与分块基线同一逻辑）→ 主仓库侧 `runpack --strict-ours` 校验零错误后拷入正式 `experiments/data/runs/` 冻结。轮次按 `RUNBOOK-Stage1-Run.md`：`Ours-Full` ×3、`Ours-2Stage` ×3、其余三模块消融各 ×1。
 
-E3 问答题集与检索条件作答（100 道有据题严格限定 `origin=book` 且原书行号可解析 + 20 道全库无据题）：
+E3 问答题集与检索条件作答（语料、检索索引与题集统一收敛至第 7+15 章；从独立窗口金标生成 100 道自然名称有据题 + 20 道全章零共现无据题）：
 
 ```bash
-python -m experiments.expkit.qa.qa_gen --tables 04-knowledge/tables \
+python -m experiments.expkit.qa.qa_gen \
+    --gold-dir experiments/data/gold/adjudicated \
+    --windows-dir experiments/data/drafting/windows --chapters 7,15 \
     --out experiments/data/gold/qa/qa.jsonl --seed 7 \
-    [--n-single 50 --n-multi 35 --n-qualifier 15 --n-unsupported 20]
-python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Markdown \
-    --out experiments/.work/index/book.npz        # BookRAG / BookPlusKB 书索引（全书）
-python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --inputs 04-knowledge/tables \
-    --out experiments/.work/index/kb.npz          # KB / BookPlusKB 纯书内同源公平索引（默认）
-python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --inputs 04-knowledge/tables \
-    --out experiments/.work/index/kb_enriched.npz # 可选扩展对照 KB-Enriched（含外部补足）
+    [--n-single 50 --n-multi 35 --n-qualifier 15 --n-unsupported 20]   # Stage1-Dryrun 传 adapted-synth-draft
+python -m experiments.expkit.qa.retrieval --mode book --chapters 7,15 --inputs 02-sources/02-Markdown \
+    --out experiments/.work/index/book.npz        # BookRAG / BookPlusKB 第 7+15 章书索引（自动跳过分节副本）
+python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --chapters 7,15 --inputs 04-knowledge/tables \
+    --out experiments/.work/index/kb.npz          # KB / BookPlusKB 第 7+15 章纯书内同源公平索引（默认）
+python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --chapters 7,15 --inputs 04-knowledge/tables \
+    --out experiments/.work/index/kb_enriched.npz # 可选扩展对照 KB-Enriched（第 7+15 章 + 关联外部补足）
 python -m experiments.runners.qa_answer \
     --qa experiments/data/gold/qa/qa.jsonl --condition KB \
     --answer-role answer_open --kb-index experiments/.work/index/kb.npz \
@@ -173,12 +175,12 @@ python -m experiments.runners.qa_answer \
 
 ```bash
 python -m experiments.scoring.judge_layer --mode e1 --runs experiments/data/runs \
-    --windows experiments/data/drafting/windows --judges judge_a \
-    --out experiments/data/output/scores/<version>/e1          # E1 书内窗口证据支持率
+    --windows experiments/data/drafting/windows --judges judge_a,judge_b \
+    --out experiments/data/output/scores/<version>/e1          # E1 书内窗口双裁判证据支持率（因果比较限于 Ours-Full vs Ours-2Stage）
 python -m experiments.scoring.fact_retention --runs experiments/data/runs \
     --gold experiments/data/gold/<adjudicated|pooled> \
-    --windows experiments/data/drafting/windows \
-    --out experiments/data/output/scores/<version>/e1          # E1 事实保留评分（原子事实保留率与认识论保真率）
+    --windows experiments/data/drafting/windows --context-mode both \
+    --out experiments/data/output/scores/<version>/e1          # E1 事实保留双版评分（纯结构版主表 + 含描述完整版参照）
 python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs \
     --gold experiments/data/gold/adjudicated \
     --windows experiments/data/drafting/windows \
@@ -204,13 +206,14 @@ E4 稳定性 + 草稿审定链 + Stage1 门禁：
 
 ```bash
 python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 \
-    --baseline experiments/data/runs/E4/repeat/r1-<日期> \
-    --out experiments/data/output/scores/synth-draft/e4/perturb-matches   # 扰动前后的实体配对表（离线，不调模型）
-python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
+    --baseline experiments/data/runs/Ours-Full/r1-<日期> \
+    --out experiments/data/output/scores/synth-draft/e4/perturb-matches   # 扰动前后的实体配对表（自动切出第 7 章基线，离线不调模型）
+python -m experiments.scoring.stability \
+    --deliverable-runs experiments/data/runs/Ours-Full \
+    --runs experiments/data/runs/E4 \
     --out experiments/data/output/scores/synth-draft/e4 \
-    [--groups "repeat/*,crossmodel/*"] \
-    [--perturb-baseline experiments/data/runs/E4/repeat/r1-<日期> \
-     --perturb-matches-dir experiments/data/output/scores/synth-draft/e4/perturb-matches]   # 后两项同给才算扰动不变性
+    --perturb-baseline experiments/data/runs/Ours-Full/r1-<日期> \
+    --perturb-matches-dir experiments/data/output/scores/synth-draft/e4/perturb-matches   # 最终交付物三轮稳定性 + 第 7 章扰动不变性
 # 草稿审定链（RUNBOOK-Stage1-Run 第 2 步逐条执行）：
 python -m experiments.expkit.synth.cli_synth windows \
     --tables 04-knowledge/tables --coverage 04-knowledge/tables/s2-coverage.csv \

@@ -241,6 +241,7 @@ def apply_blind_pool(
     g_rels = inputs.read_csv_rows(out_dir / "relations.csv") if (out_dir / "relations.csv").exists() else []
     g_matches = inputs.read_csv_rows(out_dir / "entity_matches.csv") if (out_dir / "entity_matches.csv").exists() else []
 
+    g_ent_by_id = {r["gold_id"]: r for r in g_ents if r.get("gold_id")}
     name_to_gid = {
         _norm(r.get("name") or r.get("canonical_name") or ""): r["gold_id"]
         for r in g_ents
@@ -249,24 +250,30 @@ def apply_blind_pool(
     scoped_matches = bool(g_matches and ("system" in g_matches[0] or "run_id" in g_matches[0]))
     existing_match_pairs: set[tuple[str, str, str, str]] = set()
     used_gold_per_run: dict[tuple[str, str], set[str]] = {}
-    used_sys_per_run: dict[tuple[str, str], set[str]] = {}
+    # 6.D5 / M2 方案 B：按 (system, run_id, window_chapter) 维护系统侧一对一锁，允许全书同一实体跨章分别匹配
+    used_sys_per_run_win: dict[tuple[str, str, int | None], set[str]] = {}
+
+    def _gid_win(gid: str) -> int | None:
+        return match_table.infer_gold_chapter(gid, g_ent_by_id.get(gid))
+
     for m in g_matches:
         scope = (str(m.get("system") or ""), str(m.get("run_id") or "")) if scoped_matches else ("", "")
         existing_match_pairs.add((*scope, m["gold_id"], m["sys_id"]))
         if str(m.get("confirmed") or "").strip().lower() == "true":
             used_gold_per_run.setdefault(scope, set()).add(m["gold_id"])
-            used_sys_per_run.setdefault(scope, set()).add(m["sys_id"])
+            used_sys_per_run_win.setdefault((*scope, _gid_win(m["gold_id"])), set()).add(m["sys_id"])
 
     def _add_match_if_free(sys_name: str, run_id: str, gid: str, sid: str, reason: str) -> bool:
         scope = (sys_name, run_id) if scoped_matches else ("", "")
         mkey = (*scope, gid, sid)
         if mkey in existing_match_pairs:
             return True
-        if gid in used_gold_per_run.get(scope, set()) or sid in used_sys_per_run.get(scope, set()):
+        w_key = (*scope, _gid_win(gid))
+        if gid in used_gold_per_run.get(scope, set()) or sid in used_sys_per_run_win.get(w_key, set()):
             return False
         existing_match_pairs.add(mkey)
         used_gold_per_run.setdefault(scope, set()).add(gid)
-        used_sys_per_run.setdefault(scope, set()).add(sid)
+        used_sys_per_run_win.setdefault(w_key, set()).add(sid)
         new_m = {
             "gold_id": gid,
             "sys_id": sid,
@@ -349,9 +356,10 @@ def apply_blind_pool(
                 for gid, target_nm in ((s_gid, s_norm), (o_gid, o_norm)):
                     if not target_nm or gid in used_gold_per_run.get(scope, set()):
                         continue
+                    w_key = (*scope, _gid_win(gid))
                     cands = [
                         eid for eid in sib_ents
-                        if eid not in used_sys_per_run.get(scope, set())
+                        if eid not in used_sys_per_run_win.get(w_key, set())
                         and target_nm in _entity_norm_names(eid, sib_ents, sib_meta)
                     ]
                     if len(cands) == 1:

@@ -48,25 +48,18 @@ def _mk_ours_run(d, system):
         source_units=[{"unit_id": "chp-7:l1-l2", "text": "Guercino was born in Cento."}])
 
 
-def _full_stage1_tree(root, e4_suffix=""):
+def _full_stage1_tree(root, run_suffix=""):
     """按 stage1-manifest.json 枚举造满 Stage1-Run 全目录与 Stage1-Dryrun scores 清单。
 
-    e4_suffix：E4 各轮目录名的后缀。prepare_e4 按协议生成 r<N>-<日期>，故可传 "-20261126" 复现真实命名。
+    run_suffix：各轮目录名的日期后缀（如 "-20261126"）。
     """
     root = Path(root)
-    for sys_, rounds in {"Onestep": 3, "Twostage": 3, "Ours-Full": 3,
+    for sys_, rounds in {"Onestep": 3, "Twostage": 3, "Ours-Full": 3, "Ours-2Stage": 3,
                          "GraphRAG": 1, "LightRAG": 1,
                          "Ours-NoAlign": 1, "Ours-NoEvidence": 1, "Ours-NoContext": 1}.items():
         for i in range(1, rounds + 1):
             make = _mk_ours_run if sys_.startswith("Ours-") else _mk_run
-            make(root / "runs" / sys_ / f"r{i}", sys_)
-    for grp, rounds in (("repeat", 3), ("crossmodel", 1)):
-        for i in range(1, rounds + 1):
-            d = root / "runs" / "E4" / grp / f"r{i}{e4_suffix}"
-            d.mkdir(parents=True)
-            for name in ("mentions", "statements", "identity-groups",
-                         "relation-candidates"):
-                (d / f"{name}.csv").write_text("id\n", encoding="utf-8")
+            make(root / "runs" / sys_ / f"r{i}{run_suffix}", sys_)
     for tv in ("reflow-p1", "reflow-p2", "headers-p1", "headers-p2",
                "footnotes-p1", "footnotes-p2"):
         _mk_run(root / "runs" / "E4" / "perturb" / tv, "E4-perturb")
@@ -117,9 +110,9 @@ def test_check_stage1_dryrun_and_all_present(tmp_path):
     assert res2["ok"] is True and not res2["missing"]
 
 
-def test_check_stage1_run_accepts_the_dated_e4_run_ids(tmp_path):
-    """prepare_e4 按协议把 E4 各轮命名为 r<N>-<日期>；收口门禁须按 r<N> 前缀认领，否则 E4 跑完也收不了口。"""
-    runs = _full_stage1_tree(tmp_path, e4_suffix="-20261126")
+def test_check_stage1_run_accepts_the_dated_run_ids(tmp_path):
+    """prepare_ours 与基线按协议把各轮命名为 r<N>-<日期>；收口门禁须按 r<N> 前缀认领。"""
+    runs = _full_stage1_tree(tmp_path, run_suffix="-20261126")
     res = stage1.check("Stage1-Run", runs_root=runs / "runs", scores_root=runs / "scores",
                        indexes_root=runs / "idx", audit_root=runs / "audit",
                        drafting_root=runs / "drafting")

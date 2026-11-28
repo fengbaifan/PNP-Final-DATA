@@ -11,9 +11,92 @@
 """
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
+_GOLD_WIN_PREFIX_RE = re.compile(r"^windows-ch(\d+):", flags=re.IGNORECASE)
+_SEG_CHP_RE = re.compile(r"\bchp-(\d+):", flags=re.IGNORECASE)
+_WIN_TAG_RE = re.compile(r"^(?:ch)?(\d+)$", flags=re.IGNORECASE)
+_WIN_FILE_RE = re.compile(r"^windows-ch(\d+)\.csv$", flags=re.IGNORECASE)
+
 
 def _text(value) -> str:
     return str(value or "").strip()
+
+
+def infer_gold_chapter(gold_id: str, row: dict | None = None) -> int | None:
+    """推断金标实体所属章节窗口编号（如 windows-ch7:G0040 -> 7，单窗测试夹具返回 None）。"""
+    gid = _text(gold_id)
+    m = _GOLD_WIN_PREFIX_RE.match(gid)
+    if m:
+        return int(m.group(1))
+    if row:
+        w = _text(row.get("window"))
+        mw = _WIN_TAG_RE.match(w)
+        if mw:
+            return int(mw.group(1))
+        segs = _text(row.get("segment_ids"))
+        chs = {int(x) for x in _SEG_CHP_RE.findall(segs)}
+        if len(chs) == 1:
+            return next(iter(chs))
+    return None
+
+
+def partition_gold_by_window(
+    gold_entities: dict[str, dict],
+    windows_dir: Path | str | None,
+    gold_relations: list[dict] | None = None,
+) -> list[tuple[int, dict[str, dict]]] | None:
+    """6.D5 / M2 方案 B：当窗口目录含 ≥2 章且金标实体跨越 ≥2 章时，按章窗口切分金标实体。
+
+    单章夹具或未启用窗口目录时返回 None，自动回退单组全局配对，保持全部既有测试兼容。
+    """
+    if windows_dir is None:
+        return None
+    wpath = Path(windows_dir)
+    if not wpath.is_dir():
+        return None
+    avail: list[int] = []
+    for p in wpath.iterdir():
+        if p.is_file():
+            m = _WIN_FILE_RE.match(p.name)
+            if m:
+                avail.append(int(m.group(1)))
+    avail.sort()
+    if len(avail) < 2 or not gold_entities:
+        return None
+
+    avail_set = set(avail)
+    ch_of: dict[str, int] = {}
+    unchaptered: list[str] = []
+    for gid, row in gold_entities.items():
+        ch = infer_gold_chapter(gid, row)
+        if ch in avail_set:
+            ch_of[gid] = ch
+        else:
+            unchaptered.append(gid)
+
+    if unchaptered and gold_relations:
+        for gr in gold_relations:
+            s, o = _text(gr.get("subj")), _text(gr.get("obj"))
+            if s in unchaptered and o in ch_of:
+                ch_of[s] = ch_of[o]
+            elif o in unchaptered and s in ch_of:
+                ch_of[o] = ch_of[s]
+        unchaptered = [g for g in unchaptered if g not in ch_of]
+
+    active_chs = [ch for ch in avail if any(c == ch for c in ch_of.values())]
+    if len(active_chs) < 2:
+        return None
+
+    fallback_ch = active_chs[0]
+    for gid in unchaptered:
+        ch_of[gid] = fallback_ch
+
+    return [
+        (ch, {gid: row for gid, row in gold_entities.items() if ch_of.get(gid) == ch})
+        for ch in active_chs
+    ]
 
 
 def _refusal(rows: list[dict], confirmed: list[dict], system: str, run_id: str, sys_entities) -> str:
@@ -29,13 +112,22 @@ def _refusal(rows: list[dict], confirmed: list[dict], system: str, run_id: str, 
             "请核对匹配表、金标与评分是否针对同一轮目录、同一窗口口径")
 
 
-def confirmed_pairs_for_run(matches, system, run_id, sys_entities, *, gold_entities=None) -> list[dict]:
+def confirmed_pairs_for_run(
+    matches,
+    system,
+    run_id,
+    sys_entities,
+    *,
+    gold_entities=None,
+    allow_empty_landed: bool = False,
+) -> list[dict]:
     """某一轮已确认、且落进这一轮评测范围的配对，保持表内顺序；取不到即抛 ValueError。
 
-    matches         entity_matches.csv 的行
-    system, run_id  轮次
-    sys_entities    这一轮评测范围内的系统实体，{entity_id: row}
-    gold_entities   金标实体 {gold_id: row}；给了就只留金标里有的配对
+    matches             entity_matches.csv 的行
+    system, run_id      轮次
+    sys_entities        这一轮评测范围内的系统实体，{entity_id: row}
+    gold_entities       金标实体 {gold_id: row}；给了就只留金标里有的配对
+    allow_empty_landed  多窗口分组逐窗取配对时置 True（单窗无落点不抛错，由外层汇总核验总落点非空）
     """
     scoped = any(_text(m.get("system")) or _text(m.get("run_id")) for m in matches)
     rows = (
@@ -50,4 +142,6 @@ def confirmed_pairs_for_run(matches, system, run_id, sys_entities, *, gold_entit
     ]
     if landed or not sys_entities:
         return landed
+    if allow_empty_landed and confirmed:
+        return []
     raise ValueError(_refusal(rows, confirmed, system, run_id, sys_entities))

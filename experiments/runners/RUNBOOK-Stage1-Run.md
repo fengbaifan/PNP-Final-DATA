@@ -62,15 +62,15 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 断点续跑：`extract` / `preannotate` 中断后重跑同一条命令即按 `progress.jsonl` 续跑未完成项，不换 `run_id`。
 
-## 3 索引（问答实验的检索底座）
+## 3 索引（问答实验的检索底座：统一对齐至第 7+15 章）
 
-- **书索引**（供 `BookRAG` / `BookPlusKB` 检索）：
-  `python -m experiments.expkit.qa.retrieval --mode book --inputs 02-sources/02-Markdown --out experiments/.work/index/book.npz`
-- **KB 纯书内事实索引**（供主条件 `KB` / `BookPlusKB` 同源公平检索，默认 `--kb-scope book`）：
-  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --inputs <快照 tables> --out experiments/.work/index/kb.npz`
-- **KB 含外部补足扩展索引**（可选，供扩展对照 `KB-Enriched` 验证外部补足不损伤书内问答与拒答率）：
-  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --inputs <快照 tables> --out experiments/.work/index/kb_enriched.npz`
-- **`GraphRAG` / `LightRAG` 全章索引**：两章合一一次索引，同时充当 E1 基线产物与 E3 检索条件（`GraphRAG` / `LightRAG`），两处复用。
+- **书索引**（供 `BookRAG` / `BookPlusKB` 检索，严格限定第 7+15 章并自动去重分节文件）：
+  `python -m experiments.expkit.qa.retrieval --mode book --chapters 7,15 --inputs 02-sources/02-Markdown --out experiments/.work/index/book.npz`
+- **KB 纯书内事实索引**（供主条件 `KB` / `BookPlusKB` 同源公平检索，限定第 7+15 章且默认 `--kb-scope book`）：
+  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --chapters 7,15 --inputs <快照 tables> --out experiments/.work/index/kb.npz`
+- **KB 含外部补足扩展索引**（可选，供扩展对照 `KB-Enriched` 验证第 7+15 章合入外部补足不损伤书内问答与拒答率）：
+  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --chapters 7,15 --inputs <快照 tables> --out experiments/.work/index/kb_enriched.npz`
+- **`GraphRAG` / `LightRAG` 全章索引**：第 7+15 两章合一一次索引，同时充当 E1 基线产物与 E3 检索条件（`GraphRAG` / `LightRAG`），使六种问答条件的底层原书语料范围 100% 对齐。
 
 ## 4 系统构建运行（E1 方法对照与消融：6.D1 两阶段矩阵）
 
@@ -78,12 +78,13 @@ python -m experiments.expkit.synth.cli_synth calibration \
   1. `Stage1` 开发迭代期：沿用 `models.json` 默认角色跑通全链路、配合 `Stage1-Dryrun` 验通评分装置（此阶段产物仅验装置可运行，不进入论文数字）；
   2. `Stage2` 正式双模型矩阵：主表按模型轨分层独立落盘至 `--out-root experiments/data/runs/deepseek`（`DeepSeek-V4.1-Flash-1017`）与 `--out-root experiments/data/runs/glm`（`glm-5.3` 钉死具体版本快照，启动时传 `--require-pinned-snapshot`），覆盖 `Onestep` / `Twostage` / `GraphRAG` / `LightRAG` + `Ours-Full` 五系统（因 `judge_a` 与 `glm-5.3` 同族，严禁跨模型合并目录或直接比绝对分差）；`glm` 轨另跑同契约单发基线 `SingleShot-Contract`（`python -m experiments.runners.singleshot_contract --chapters 7,15 --role singleshot_contract_main --out-root experiments/data/runs/glm --run-id r1-<date>`）及四个消融条件（`Ours-2Stage` / `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）。
 - `Onestep` / `SingleShot-Contract` / `Twostage`（脚本基线）各 3 轮：`r1-<date>` … `r3-<date>`。**两章口径**：每轮两章合一、单目录——CLI 传 `--chapters 7,15`（或 `run()` 传 `load_chapter_text(7) + "\n\n" + load_chapter_text(15)` 拼接文本；单章 `--chapter` 仅用于冒烟/排查），模型轨通过 `--role` 切换并自动写 `_meta.json`；
-- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；`Ours-Full` ×3、四消融（`Ours-2Stage` / `Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入对应 `runs/` 目录冻结；
+- `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.prepare_ours` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；**`Ours-Full` ×3、核心流程粒度消融 `Ours-2Stage` ×3**、其余三模块消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入对应 `runs/` 目录冻结；
 - `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮（通过 `--role graphrag_index|graphrag_glm`、`lightrag_index|lightrag_glm` 切换模型轨）；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
 
-## 5 问答作答（E3：同一题集、六种检索条件）
+## 5 问答作答（E3：独立窗口金标题集、六种检索条件统一第 7+15 章）
 
-- 题集**一次生成、禁止重生成**（`seed=7`，50/35/15/20 共 120 题）：`qa_gen --tables <exp-v1.0 快照>`；
+- 题集从独立于被测 `04-knowledge/tables` 的窗口金标生成（`seed=7`，50/35/15/20 共 120 题；`Stage1-Dryrun` 传 `--gold-dir experiments/data/drafting/adapted-synth-draft`，`Stage2-Gold` 审定冻结后传 `--gold-dir experiments/data/gold/adjudicated` 并对 20 道无据题做原书核验）：
+  `python -m experiments.expkit.qa.qa_gen --gold-dir <窗口金标目录> --windows-dir experiments/data/drafting/windows --chapters 7,15 --seed 7 --out experiments/data/gold/qa/qa.jsonl`；
 - 六条件逐一执行 `qa_answer`：
 
 | 条件 | 检索来源 | 作答角色 |
@@ -95,18 +96,20 @@ python -m experiments.expkit.synth.cli_synth calibration \
 | `GraphRAG` | GraphRAG 图索引（`--graphrag-index-dir <workdir>/output`） | `answer_open` |
 | `LightRAG` | LightRAG 图索引（`--lightrag-workdir <workdir>`） | `answer_open` |
 
-## 6 稳定性轮次（E4）
+## 6 稳定性轮次（E4：全局减负整合版）
 
-先执行 `python -m experiments.runners.prepare_e4` 组装 10 个闭卷隔离沙箱，按 `protocols/e4-runs.md` 执行：`repeat` ×3（第 7 章闭卷 S2+S3，`r1` 同步导出书内 `entities.csv` / `relations.csv` 作扰动基线）、`perturb` 3 变换 × 2 变体 `p1`/`p2`（沙箱内仅含确定性扰动文本）、`crossmodel` ×1（`e4_cross` 角色）。
-评分分两步。先生成扰动前后的实体配对表（评分只认配上的实体，没有配对表就算不出扰动不变性）：
+交付物重复稳定性直接复用 E1 冻结的 `Ours-Full` ×3（不再重跑 S2+S3 中间表），跨模型协议验证并入 E1 双模型主表（6.D1）；E4 仅组装并执行 **6 个第 7 章闭卷排版扰动沙箱**（`perturb`: 3 变换 × 2 变体 `p1`/`p2`），先执行 `python -m experiments.runners.prepare_e4` 组装沙箱并按 `protocols/e4-runs.md` 跑完拷入 `experiments/data/runs/E4/perturb/`。
+评分分两步。先以 `Ours-Full/r1`（自动切出第 7 章书内实体）为基线生成扰动配对表，再一次产出交付物三轮稳定性与扰动不变性：
 
 ```bash
 python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 \
-    --baseline experiments/data/runs/E4/repeat/r1-<日期> \
+    --baseline experiments/data/runs/Ours-Full/r1-<日期> \
     --out experiments/data/output/scores/synth-draft/e4/perturb-matches
-python -m experiments.scoring.stability --runs experiments/data/runs/E4 \
+python -m experiments.scoring.stability \
+    --deliverable-runs experiments/data/runs/Ours-Full \
+    --runs experiments/data/runs/E4 \
     --out experiments/data/output/scores/synth-draft/e4 \
-    --perturb-baseline experiments/data/runs/E4/repeat/r1-<日期> \
+    --perturb-baseline experiments/data/runs/Ours-Full/r1-<日期> \
     --perturb-matches-dir experiments/data/output/scores/synth-draft/e4/perturb-matches
 ```
 

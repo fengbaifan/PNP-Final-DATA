@@ -97,9 +97,23 @@ def _rel_evidence(r: dict) -> list[dict]:
     return [{"source_file": r["source_file"], "source_span": r["source_span"]}]
 
 
-def _aliases(names: dict, ku_id: str) -> list[str]:
+def _aliases(names: dict, ku_id: str, extra_aliases: dict[str, list[str]] | None = None) -> list[str]:
     zh, en = names.get(ku_id, (ku_id, ""))
-    return [zh] + ([en] if en else [])
+    out: list[str] = []
+    for cand in [zh, en] + list((extra_aliases or {}).get(ku_id, ())):
+        c = str(cand or "").strip()
+        if c and c not in out:
+            out.append(c)
+    return out or [ku_id]
+
+
+def _edge_segments(r: dict) -> set[str]:
+    raw = str(r.get("segment_ids") or r.get("source_id") or "").strip()
+    if raw:
+        return {x.strip() for x in raw.split(";") if x.strip()}
+    sf = str(r.get("source_file") or "").strip()
+    ss = str(r.get("source_span") or "").strip()
+    return {f"{sf}:{ss}"} if (sf or ss) else set()
 
 
 def _is_book_locatable(r: dict, resolver=None) -> bool:
@@ -123,7 +137,8 @@ def _is_book_locatable(r: dict, resolver=None) -> bool:
 
 
 def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
-                   templates: dict | None = None, resolver=None) -> list[dict]:
+                   templates: dict | None = None, resolver=None,
+                   extra_aliases: dict[str, list[str]] | None = None) -> list[dict]:
     """formal + origin=='book' + 模板已列 + 原书行号可解析的关系 → 单跳题；按谓词族分组轮转取样。"""
     tpl = (templates or load_templates())["single"]
     rng = random.Random(seed)
@@ -148,9 +163,11 @@ def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
              .replace("{obj}", ku_display(names, r["object_ku_id"])))
         answer_ku = (r["subject_ku_id"] if t["answer"] == "subj"
                      else r["object_ku_id"])
-        aliases = _aliases(names, answer_ku)
+        aliases = _aliases(names, answer_ku, extra_aliases=extra_aliases)
         prov = {"generator": "single", "seed": seed,
                 "kb_refs": [r["relation_id"]]}
+        if r.get("source_origin_tag"):
+            prov["source_pipeline"] = r["source_origin_tag"]
         if len(picked) < n:
             prov["shortfall"] = n - len(picked)
         out.append({"question_id": f"q-single-{i + 1:03d}", "qtype": "single",
@@ -162,8 +179,14 @@ def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
 
 
 def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int,
-                  resolver=None) -> list[dict]:
-    """2-hop 链 A–e1–B–e2–C（双边均须 origin=='book' 且原书行号可定位）→ 多跳题；金标答案 = 中间实体 B。"""
+                  resolver=None, *,
+                  extra_aliases: dict[str, list[str]] | None = None,
+                  cross_segment_first: bool = False) -> list[dict]:
+    """2-hop 链 A–e1–B–e2–C（双边均须 origin=='book' 且原书行号可定位）→ 多跳题；金标答案 = 中间实体 B。
+
+    cross_segment_first=True（M9 独立窗口金标模式）：优先选取双边来自不同原文段落的跨段 2-hop 链，
+    并在 provenance.cross_segment 显式标记，正面评测跨段关系整合能力而非将其误罚为无据题。
+    """
     rng = random.Random(seed)
     edges = [r for r in rels if _is_book_locatable(r, resolver=resolver)]
     adj: dict[str, list[dict]] = {}
@@ -194,17 +217,29 @@ def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int,
                     if key in seen:
                         continue
                     seen.add(key)
-                    cands.append((a, c, b, e1, e2))
-    rng.shuffle(cands)
-    cands = cands[:n]
+                    s1, s2 = _edge_segments(e1), _edge_segments(e2)
+                    is_cross = bool(s1 and s2 and s1.isdisjoint(s2))
+                    cands.append((a, c, b, e1, e2, is_cross))
+    if cross_segment_first:
+        cross_cands = [x for x in cands if x[5]]
+        intra_cands = [x for x in cands if not x[5]]
+        rng.shuffle(cross_cands)
+        rng.shuffle(intra_cands)
+        cands = (cross_cands + intra_cands)[:n]
+    else:
+        rng.shuffle(cands)
+        cands = cands[:n]
     out: list[dict] = []
-    for i, (a, c, b, e1, e2) in enumerate(cands):
+    for i, (a, c, b, e1, e2, is_cross) in enumerate(cands):
         q = (f"在 Haskell 的书中，{ku_display(names, a)} 与 {ku_display(names, c)} "
              f"之间的联系经由谁？（请指出中间对象，并说明两侧各是什么联系。）")
-        aliases = _aliases(names, b)
+        aliases = _aliases(names, b, extra_aliases=extra_aliases)
         prov = {"generator": "multi", "seed": seed,
                 "kb_refs": [e1["relation_id"], e2["relation_id"]],
-                "chain": [a, b, c]}
+                "chain": [a, b, c],
+                "cross_segment": is_cross}
+        if e1.get("source_origin_tag"):
+            prov["source_pipeline"] = e1["source_origin_tag"]
         if len(cands) < n:
             prov["shortfall"] = n - len(cands)
         out.append({"question_id": f"q-multi-{i + 1:03d}", "qtype": "multi",

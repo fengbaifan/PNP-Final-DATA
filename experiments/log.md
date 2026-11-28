@@ -4,6 +4,22 @@
 
 ---
 
+## 2026-11-27：落地实验审查第三部分四项议题决策（议题1方案B / 议题2方案A / 议题3方案① / 议题4全局减负整合；议题5、6暂缓）
+
+- **用户裁决**：
+  - **议题 1（M2 / 6.D5）采用方案 B**：交付口径保持全书同一性归并，评测配对与实体计分按章窗口分组执行；
+  - **议题 2（M8 + M9 + M11）采用方案 A**：E3 下游问答语料、检索索引与题集统一收敛至第 7+15 章，并从独立于被测 `04-knowledge/tables` 的窗口金标生成自然名称题集；
+  - **议题 3（M6 + M3）采用方案 ① 轻量方案**：不改外部基线提示词补行级证据，证据质量因果检验严格限定在共享同一行级契约的 `Ours-Full` vs `Ours-2Stage` 消融上（主表外部基线标 `n/a`）；同时在 `fact_retention` 暴露纯结构版主表与含描述完整版上限参照；
+  - **议题 4（M14 + M17 + M18 + m1）采用全局减负整合方案**：取消无金标锚点的 `E4/crossmodel` 与只停在中间表的 `E4/repeat`，最终交付物重复稳定性直接复用 E1 `Ours-Full` ×3，省出算力补入核心流程粒度消融 `Ours-2Stage` ×3，并以 `Ours-Full` ×3 极差作单轮模块消融噪声门槛；
+  - **议题 5（M12/M19 窗口便利样本与 E2 沙箱加审）、议题 6（M7/M16 人工校准与池化配额规模）**：暂不处理。
+- **装置改动**：
+  1. **按窗口分组实体配对与微平均聚合（6.D5 / M2）**：`expkit/match/match_table.py` 新增 `infer_gold_chapter` 与 `partition_gold_by_window`；`cli_match.py` 在多章窗口下按章独立投影并一对一竞争裁决（使全书单条 `rome` 可同时在 `ch7` 与 `ch15` 锁定 Tier 1 精确匹配）；`metrics.aggregate_entity_scores`、`scoring/rule_layer.py` 与 `synth/blind_pool.py` 同步按窗口一对一计分后微平均聚合 `tp/fp/fn/type_errors`，严格保持对账恒等式与 6.D2 的 255 端点对分母不变。
+  2. **E3 收敛第 7+15 章与独立窗口金标出题（M8 / M9 / M11）**：`expkit/qa/retrieval.py` 为 `--mode book` 与 `--mode kb` 补齐 `--chapters` 过滤；`expkit/qa/qa_gen.py` 新增 `generate_from_window_gold` 主管道（`--gold-dir` + `--windows-dir` + `--chapters 7,15`，保留 `--tables` 兼容）与泛称指代过滤器 `is_specific_named_entity`，使用原书自然实体名消除 `KB` 双语括号词汇特权，将行号精确映射至 `07_CHP-7.md` / `15_CHP-15.md`，在 `gen_multi_hop` 优先选取跨段 2-hop 链（重生 `data/gold/qa/qa.jsonl` 120/120 零缺口，35 道多跳题全数为跨段整合题），并对 20 道无据题执行第 7、15 章全文零同段/相邻段共现核验（附 `human_book_verified: false` 待 `Stage2-Gold` 终审）。
+  3. **事实保留纯结构版 vs 完整版双跑与证据归因边界（M3 / M6）**：`scoring/fact_retention.py` 新增 `score_fact_retention_dual` 与 `--context-mode {full,structure-only,both}` 及 `by_statement_kind` 拆分，通过 `_verdict_cache` 对无描述系统实现 100% 零额外调用复用；`ANALYSIS-PLAN.md` 与 `README.md` 写明证据支持因果归因边界。
+  4. **稳定性与消融全局减负整合（M14 / M17 / M18 / m1）**：`scoring/stability.py` 改为按显式表头列名取键（缺列抛 `ValueError`，m1）、双空集合 `jaccard` 返回 `None`（M18）、新增最终交付物轮间稳定性 `deliverable_stability`（`--deliverable-runs`）与两章基线自动切第 7 章 `chapter_book_subgraph`（同步接入 `perturb_match.py`）；`runners/prepare_e4.py` 默认仅生成 6 个 `perturb` 隔离沙箱（保留 `--include-legacy-groups` 兼容）；`configs/stage1-manifest.json`、`expkit/gate/stage1.py` 与 `tests/test_exp_stage1.py` 增列 `"Ours-2Stage": 3` 并精简 E4 期待项。
+
+---
+
 ## 2026-11-27：解决实验审查第二部分 9 项确定性优化与装置缺陷（M4 / M5 / M7代码层 / M10 / M13+M21 / M15 / M16代码层 / M20 / BookRAG索引去重）
 
 - **背景问题**：在对 `experiments/reviews/2026-11-26-experiment-design-review.md` 的 M1–M21 开展全栈排查后，按用户指示先行落地全部无需研究路线取舍的确定性指标修正与装置硬伤修复：

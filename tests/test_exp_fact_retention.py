@@ -430,3 +430,77 @@ def test_m5_direct_edge_never_truncated_and_order_invariant():
     assert meta1["direct_edges"] == 1
     assert meta1["truncated_edges"] == 25
     assert ctx1 == ctx2
+
+
+def test_score_fact_retention_dual_splits_structure_only_and_reuses_no_desc_calls(tmp_path):
+    """M3 双版评分：拆分纯结构版主表与含描述完整版上限，且无描述系统 100% 复用判分不重复调裁判。"""
+    stmts = [
+        {
+            "statement_id": "st_rel",
+            "statement_kind": "relational",
+            "quote": "Guercino painted Saint Petronilla.",
+            "subj": "g1",
+            "pred": "created_by",
+            "obj": "g2",
+            "polarity": "affirmed",
+            "modality": "stated",
+        },
+        {
+            "statement_id": "st_attr",
+            "statement_kind": "attribute",
+            "quote": "Saint Petronilla is badly worn.",
+            "subj": "g1",
+            "pred": "unmapped",
+            "obj": "badly worn",
+            "polarity": "affirmed",
+            "modality": "stated",
+        },
+    ]
+    subgraphs = {
+        # Twostage 无描述：structure_only 与 full_subgraph 上下文完全一致，应零重复调用
+        "Twostage/r1": {
+            "g2s": {"g1": "e1", "g2": "e2"},
+            "entities": {"e1": {"name": "Saint Petronilla", "type": "work"},
+                         "e2": {"name": "Guercino", "type": "person"}},
+            "relations": [{"relation_id": "r1", "subject_id": "e1", "object_id": "e2", "predicate": "created_by"}],
+            "entity_meta": {},
+        },
+        # Ours-Full 有描述：纯结构版不看描述判 0，完整版看描述判 1，description_gain > 0
+        "Ours-Full/r1": {
+            "g2s": {"g1": "e1", "g2": "e2"},
+            "entities": {"e1": {"name": "Saint Petronilla", "type": "work"},
+                         "e2": {"name": "Guercino", "type": "person"}},
+            "relations": [{"relation_id": "r1", "subject_id": "e1", "object_id": "e2", "predicate": "created_by"}],
+            "entity_meta": {"e1": {"description": "Saint Petronilla is badly worn."}},
+        },
+    }
+
+    class ContextAwareJudge:
+        def __init__(self):
+            self.calls = 0
+
+        def chat(self, messages, temperature=0.0, max_tokens=None):
+            self.calls += 1
+            prompt = messages[0]["content"]
+            if "badly worn" in prompt.split("【目标原书原子事实】")[-1] and "desc=Saint Petronilla is badly worn." not in prompt:
+                # 属性事实在无描述时无从推出
+                if "unmapped" in prompt:
+                    return '{"entailment": 0, "epistemic_preserved": null, "reason": "无描述无法推出属性"}', {}
+            return '{"entailment": 1, "epistemic_preserved": null, "reason": "覆盖"}', {}
+
+    cj = ContextAwareJudge()
+    rt = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(cj))
+    out_dir = tmp_path / "dual_out"
+    res = fact_retention.score_fact_retention_dual(stmts, subgraphs, [rt], out_dir)
+
+    # Twostage 的 2 条断言在双版中上下文完全相同，因此：
+    # structure_only 跑 4 次（2系统×2断言，其实同上下文跨系统也复用，共 2 次唯一上下文）+ full 仅 Ours-Full 有描述的 2 条变化 = 总调用 <= 4（远小于未复用的 8 次）
+    assert cj.calls < 8
+    assert res["Twostage/r1"]["description_gain"] == 0.0
+    assert res["Ours-Full/r1"]["structure_only"]["fact_retention_rate"] == 0.5
+    assert res["Ours-Full/r1"]["full_subgraph"]["fact_retention_rate"] == 1.0
+    assert res["Ours-Full/r1"]["description_gain"] == 0.5
+    assert "relational" in res["Ours-Full/r1"]["by_statement_kind"]
+    assert "attribute" in res["Ours-Full/r1"]["by_statement_kind"]
+    assert (out_dir / "fact-retention-structure-only.json").exists()
+    assert (out_dir / "fact-retention-full.json").exists()

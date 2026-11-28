@@ -253,9 +253,18 @@ def _aggregate_verdict_rows(rows: list[dict]) -> dict:
         sum(float(r["epistemic_val"]) for r in marked_rows) / n_marked
         if n_marked else None
     )
+    by_kind: dict[str, dict] = {}
+    for kname in ("relational", "attribute"):
+        k_rows = [r for r in rows if r.get("statement_kind") == kname]
+        if k_rows:
+            by_kind[kname] = {
+                "n_statements": len(k_rows),
+                "fact_retention_rate": sum(float(r["score"]) for r in k_rows) / len(k_rows),
+            }
     return {
         "n_statements": n_stmt,
         "fact_retention_rate": fact_rate,
+        "by_statement_kind": by_kind,
         "n_epistemic_marked": n_marked,
         "n_epistemic_present": n_marked_present,
         "marked_fact_retention_rate": marked_retention,
@@ -272,10 +281,15 @@ def score_fact_retention(
     dispute_gap: float = 0.5,
     *,
     max_edges_per_node: int = 12,
+    include_descriptions: bool = True,
     resolved_disputes: dict[tuple[str, str], dict] | None = None,
+    summary_filename: str = "fact-retention-summary.json",
+    _verdict_cache: dict[tuple[str, str, str | None], dict] | None = None,
 ) -> dict:
     """对多系统批量运行事实保留评分（原子事实保留率与认识论保真率）的双裁判评分。
 
+    - M3：支持 `include_descriptions=False`（纯结构版主表 a）与 `True`（含描述完整版上限参照 b），
+      双跑时通过 `_verdict_cache` 对上下文无变化的条目零成本复用判分；
     - M4：同时输出带标记事实保留率 `marked_fact_retention_rate`、条件认识论保真率
       `conditional_epistemic_fidelity_rate`（仅在已触达子集上评估未扭曲率，不把沉默当扭曲）
       及端到端 `epistemic_fidelity_rate`；
@@ -290,6 +304,10 @@ def score_fact_retention(
         s for s in statements
         if str(s.get("statement_kind") or "relational") in ("relational", "attribute")
     ]
+    stmt_kind_by_id = {
+        str(s.get("statement_id") or s.get("id") or f"stmt_{idx}"): str(s.get("statement_kind") or "relational")
+        for idx, s in enumerate(eval_stmts)
+    }
 
     metrics_by_judge = []
     for j in judges:
@@ -300,6 +318,7 @@ def score_fact_retention(
 
     judg_rows: list[dict] = []
     trunc_stats_by_sys: dict[str, dict] = {}
+    cache_reused_calls = 0
     for sys_name, sg in sorted(systems_subgraphs.items()):
         truncated_stmts = 0
         cap_unchanged_8_24 = 0
@@ -315,6 +334,7 @@ def score_fact_retention(
                 relation_meta=sg.get("relation_meta"),
                 sys_qualifiers=sg.get("qualifiers"),
                 max_edges_per_node=max_edges_per_node,
+                include_descriptions=include_descriptions,
                 stats_out=st_meta,
             )
             if st_meta.get("truncated_edges", 0) > 0:
@@ -323,23 +343,31 @@ def score_fact_retention(
                 stmt, g2s=sg.get("g2s", {}), sys_entities=sg.get("entities", {}),
                 sys_relations=sg.get("relations", []), entity_meta=sg.get("entity_meta"),
                 relation_meta=sg.get("relation_meta"), sys_qualifiers=sg.get("qualifiers"),
-                max_edges_per_node=8,
+                max_edges_per_node=8, include_descriptions=include_descriptions,
             )
             ctx_24 = build_statement_subgraph_context(
                 stmt, g2s=sg.get("g2s", {}), sys_entities=sg.get("entities", {}),
                 sys_relations=sg.get("relations", []), entity_meta=sg.get("entity_meta"),
                 relation_meta=sg.get("relation_meta"), sys_qualifiers=sg.get("qualifiers"),
-                max_edges_per_node=24,
+                max_edges_per_node=24, include_descriptions=include_descriptions,
             )
             if ctx_8 == ctx == ctx_24:
                 cap_unchanged_8_24 += 1
 
             for jname, metric, _ in metrics_by_judge:
-                res = metric.measure(stmt, ctx)
+                ckey = (jname, sid, ctx)
+                if _verdict_cache is not None and ckey in _verdict_cache:
+                    res = _verdict_cache[ckey]
+                    cache_reused_calls += 1
+                else:
+                    res = metric.measure(stmt, ctx)
+                    if _verdict_cache is not None:
+                        _verdict_cache[ckey] = res
                 judg_rows.append({
                     "judge": jname,
                     "system": sys_name,
                     "statement_id": sid,
+                    "statement_kind": stmt_kind_by_id.get(sid, "relational"),
                     "score": res["score"],
                     "fact_present": res.get("fact_present", float(res["score"]) > 0.0),
                     "epistemic_preserved": res["epistemic_preserved"],
@@ -348,6 +376,7 @@ def score_fact_retention(
                 })
         trunc_stats_by_sys[sys_name] = {
             "max_edges_per_node": max_edges_per_node,
+            "include_descriptions": include_descriptions,
             "truncated_statements": truncated_stmts,
             "cap_8_12_24_identical_context_rate": (
                 cap_unchanged_8_24 / len(eval_stmts) if eval_stmts else 1.0
@@ -440,6 +469,7 @@ def score_fact_retention(
                 )
             merged_stmt_rows.append({
                 "statement_id": sid,
+                "statement_kind": stmt_kind_by_id.get(sid, "relational"),
                 "score": sc,
                 "fact_present": fp,
                 "epistemic_preserved": ep_val,
@@ -452,6 +482,7 @@ def score_fact_retention(
             j_rows = [
                 {
                     "statement_id": r["statement_id"],
+                    "statement_kind": r.get("statement_kind", "relational"),
                     "score": float(r["score"]),
                     "fact_present": bool(r.get("fact_present")) or float(r["score"]) > 0.0,
                     "epistemic_preserved": r["epistemic_preserved"],
@@ -465,18 +496,87 @@ def score_fact_retention(
         auto_zeros = sum(1 for rs in by_stmt.values() if all(x["auto_zero"] for x in rs))
         summary[sys_name] = {
             **agg_blk,
+            "include_descriptions": include_descriptions,
             "auto_zero_statements": auto_zeros,
             "disputes": sum(1 for d in disputes if d["system"] == sys_name),
             "unresolved_disputes": unresolved_n,
+            "cache_reused_calls": cache_reused_calls,
             "by_judge": by_judge_blk,
             "neighborhood_truncation": trunc_stats_by_sys.get(sys_name, {}),
         }
 
-    (out / "fact-retention-summary.json").write_text(
+    (out / summary_filename).write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     return summary
+
+
+def score_fact_retention_dual(
+    statements: list[dict],
+    systems_subgraphs: dict[str, dict],
+    judges: list,
+    out_dir: Path | str,
+    dispute_gap: float = 0.5,
+    *,
+    max_edges_per_node: int = 12,
+    resolved_disputes: dict[tuple[str, str], dict] | None = None,
+) -> dict:
+    """M3 双版对照评分：同时产出 (a) 纯结构版（禁用节点/边描述，主表）与 (b) 完整版（上限参照）。
+
+    对无描述字段的系统（Onestep / Twostage / SingleShot-Contract）及无描述节点，`_verdict_cache`
+    自动实现 100% 判分复用，零额外裁判 API 调用开销。
+    """
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    cache: dict[tuple[str, str, str | None], dict] = {}
+    struct_dir = out / "structure_only"
+    struct_summary = score_fact_retention(
+        statements,
+        systems_subgraphs,
+        judges,
+        struct_dir,
+        dispute_gap=dispute_gap,
+        max_edges_per_node=max_edges_per_node,
+        include_descriptions=False,
+        resolved_disputes=resolved_disputes,
+        summary_filename="fact-retention-structure-only.json",
+        _verdict_cache=cache,
+    )
+    (out / "fact-retention-structure-only.json").write_text(
+        (struct_dir / "fact-retention-structure-only.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    full_summary = score_fact_retention(
+        statements,
+        systems_subgraphs,
+        judges,
+        out,
+        dispute_gap=dispute_gap,
+        max_edges_per_node=max_edges_per_node,
+        include_descriptions=True,
+        resolved_disputes=resolved_disputes,
+        summary_filename="fact-retention-full.json",
+        _verdict_cache=cache,
+    )
+    combined: dict[str, dict] = {}
+    for sys_name in sorted(systems_subgraphs):
+        st_blk = struct_summary[sys_name]
+        fl_blk = full_summary[sys_name]
+        combined[sys_name] = {
+            **st_blk,
+            "primary_mode": "structure_only",
+            "structure_only": st_blk,
+            "full_subgraph": fl_blk,
+            "description_gain": round(
+                float(fl_blk["fact_retention_rate"]) - float(st_blk["fact_retention_rate"]), 6
+            ),
+        }
+    (out / "fact-retention-summary.json").write_text(
+        json.dumps(combined, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return combined
 
 
 def _normalize_gold_statement(row: dict) -> dict:
@@ -509,6 +609,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--config", default="experiments/configs/judges.json")
     ap.add_argument("--systems", default=None, help="可选：逗号分隔参评系统过滤")
     ap.add_argument("--max-edges-per-node", type=int, default=12, help="每目标节点单端关联边上限（默认 12，直连边不截断）")
+    ap.add_argument("--context-mode", choices=["full", "structure-only", "both"], default="full",
+                    help="M3 子图上下文模式：structure-only（仅结构版主表 a）、full（含描述完整版 b）、both（双版同出且无描述条目零成本复用判分）")
     ap.add_argument("--resolved-disputes", default=None, help="可选：已人工填妥 human_score 的 fact-disputes.csv")
     args = ap.parse_args(argv)
 
@@ -559,12 +661,21 @@ def main(argv: list[str] | None = None) -> None:
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     judges = [judge_layer.JudgeRuntime.build(name=n.strip(), models_path=args.models)
               for n in args.judges.split(",") if n.strip()]
-    score_fact_retention(
-        stmts, subgraphs, judges, args.out,
-        dispute_gap=cfg.get("dispute_score_gap", 0.5),
-        max_edges_per_node=args.max_edges_per_node,
-        resolved_disputes=resolved_map,
-    )
+    if args.context_mode == "both":
+        score_fact_retention_dual(
+            stmts, subgraphs, judges, args.out,
+            dispute_gap=cfg.get("dispute_score_gap", 0.5),
+            max_edges_per_node=args.max_edges_per_node,
+            resolved_disputes=resolved_map,
+        )
+    else:
+        score_fact_retention(
+            stmts, subgraphs, judges, args.out,
+            dispute_gap=cfg.get("dispute_score_gap", 0.5),
+            max_edges_per_node=args.max_edges_per_node,
+            include_descriptions=(args.context_mode == "full"),
+            resolved_disputes=resolved_map,
+        )
     print(f"fact-retention summary written: {Path(args.out) / 'fact-retention-summary.json'}")
 
 

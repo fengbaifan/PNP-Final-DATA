@@ -36,6 +36,36 @@ def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
     }
 
 
+def aggregate_entity_scores(per_window_scores: list[dict]) -> dict:
+    """6.D5 / M2 方案 B：按窗口一对一评测后微平均聚合实体计数与 P/R/F1。
+
+    每个窗口内部满足 tp_w + fp_w + type_errors_w = |sys_w| 与 tp_w + fn_w + type_errors_w = |gold_w|，
+    跨窗口求和后对账恒等式严格保持，同时允许全书归并后的单个 sys_id 在不同章窗口分别一对一命中。
+    """
+    tp = sum(int(s["tp"]) for s in per_window_scores)
+    fp = sum(int(s["fp"]) for s in per_window_scores)
+    fn = sum(int(s["fn"]) for s in per_window_scores)
+    te = sum(int(s["type_errors"]) for s in per_window_scores)
+    p = tp / (tp + fp) if (tp + fp) else 0.0
+    r = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = 2 * p * r / (p + r) if (p + r) else 0.0
+
+    r_tp = sum(int(s["relaxed"]["tp"]) for s in per_window_scores)
+    r_fp = sum(int(s["relaxed"]["fp"]) for s in per_window_scores)
+    r_fn = sum(int(s["relaxed"]["fn"]) for s in per_window_scores)
+    r_p = r_tp / (r_tp + r_fp) if (r_tp + r_fp) else 0.0
+    r_r = r_tp / (r_tp + r_fn) if (r_tp + r_fn) else 0.0
+    r_f1 = 2 * r_p * r_r / (r_p + r_r) if (r_p + r_r) else 0.0
+    return {
+        "tp": tp, "fp": fp, "fn": fn, "type_errors": te,
+        "precision": p, "recall": r, "f1": f1,
+        "relaxed": {
+            "tp": r_tp, "fp": r_fp, "fn": r_fn,
+            "precision": r_p, "recall": r_r, "f1": r_f1,
+        },
+    }
+
+
 # 边界错误（合并/拆分）统计已移除（2026-11-27）。原因：管线在候选生成（每金标只取
 # top-1）与一对一裁决（adjudicate_match_pairs）两处均不允许一对多，任何真实输入上
 # merged/split 恒为 0，读到的 0 会被误认为"系统没有边界错误"。边界主张改由案例台账

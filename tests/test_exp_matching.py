@@ -336,3 +336,98 @@ def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
     assert sorted((r["gold_id"], r["sys_id"]) for r in rows) == [("g1", "e1")]
     meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
     assert meta["runs"]["Ours-Full"]["r1"]["sys_entities_in_scope"] == 1
+
+
+def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(tmp_path):
+    """6.D5 / M2 方案 B：全书归并后的单条 sys_id='rome' 在 ch7 与 ch15 窗口各自一对一锁定，实体与关系 F1 均为 1.0。"""
+    from experiments.expkit.match import cli_match
+    from experiments.runners import common
+    from experiments.scoring import rule_layer
+
+    wdir = tmp_path / "windows"
+    wdir.mkdir()
+    (wdir / "windows-ch7.csv").write_text(
+        "segment_id,chapter,source_file,line_start,line_end,text\n"
+        'chp-7:s1,7,07.md,1,2,"Guercino worked in Rome."\n',
+        encoding="utf-8",
+    )
+    (wdir / "windows-ch15.csv").write_text(
+        "segment_id,chapter,source_file,line_start,line_end,text\n"
+        'chp-15:s1,15,15.md,1,2,"Filippo Farsetti studied in Rome."\n',
+        encoding="utf-8",
+    )
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "entities.csv").write_text(
+        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
+        "windows-ch7:G0001,Guercino,person,Guercino,chp-7:s1\n"
+        "windows-ch7:G0040,Rome,place,Rome,chp-7:s1\n"
+        "windows-ch15:G0007,Filippo Farsetti,person,Filippo Farsetti,chp-15:s1\n"
+        "windows-ch15:G0016,Rome,place,Rome,chp-15:s1\n",
+        encoding="utf-8-sig",
+    )
+    (gold / "relations.csv").write_text(
+        "id,subj,obj,pred,dir\n"
+        "gr1,windows-ch7:G0001,windows-ch7:G0040,active_at,->\n"
+        "gr2,windows-ch15:G0007,windows-ch15:G0016,active_at,->\n",
+        encoding="utf-8-sig",
+    )
+
+    rdir = tmp_path / "runs" / "Ours-Full" / "r1"
+    common.write_run_dir(
+        rdir,
+        entities=[
+            {"entity_id": "guercino", "name": "Guercino", "type": "person"},
+            {"entity_id": "farsetti", "name": "Filippo Farsetti", "type": "person"},
+            {"entity_id": "rome", "name": "Rome", "type": "place"},
+        ],
+        relations=[
+            {"relation_id": "r1", "subject_id": "guercino", "object_id": "rome",
+             "predicate": "active_at", "direction": "->", "origin": "book"},
+            {"relation_id": "r2", "subject_id": "farsetti", "object_id": "rome",
+             "predicate": "active_at", "direction": "->", "origin": "book"},
+        ],
+        qualifiers=[],
+        evidence=[],
+        cost_rows=[{"system": "Ours-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1,
+                    "calls": 1, "usd": 0.01, "seconds": 1}],
+        entity_meta=[
+            {"entity_id": "guercino", "name_en": "Guercino", "source_units": "chp-7:s1", "origin": "book"},
+            {"entity_id": "farsetti", "name_en": "Filippo Farsetti", "source_units": "chp-15:s1", "origin": "book"},
+            {"entity_id": "rome", "name_en": "Rome", "source_units": "chp-7:s1;chp-15:s1", "origin": "book"},
+        ],
+        relation_meta=[
+            {"relation_id": "r1", "undirected": "false", "source_units": "chp-7:s1", "origin": "book"},
+            {"relation_id": "r2", "undirected": "false", "source_units": "chp-15:s1", "origin": "book"},
+        ],
+        mentions=[
+            {"mention_id": "m1", "entity_id": "guercino", "segment_id": "chp-7:s1", "surface_form": "Guercino", "start_char": 0, "end_char": 8},
+            {"mention_id": "m2", "entity_id": "rome", "segment_id": "chp-7:s1", "surface_form": "Rome", "start_char": 19, "end_char": 23},
+            {"mention_id": "m3", "entity_id": "farsetti", "segment_id": "chp-15:s1", "surface_form": "Filippo Farsetti", "start_char": 0, "end_char": 16},
+            {"mention_id": "m4", "entity_id": "rome", "segment_id": "chp-15:s1", "surface_form": "Rome", "start_char": 28, "end_char": 32},
+        ],
+        source_units=[
+            {"unit_id": "chp-7:s1", "text": "Guercino worked in Rome."},
+            {"unit_id": "chp-15:s1", "text": "Filippo Farsetti studied in Rome."},
+        ],
+    )
+
+    meta = cli_match.match_all_runs(
+        tmp_path / "runs", gold, windows_dir=wdir, auto_confirm=True
+    )
+    assert meta["window_grouping"] == "per_chapter"
+    assert meta["total_confirmed"] == 4
+    assert meta["total_ambiguous"] == 0
+
+    g_dict = {
+        "entities": {r["gold_id"]: r for r in csv.DictReader(open(gold / "entities.csv", encoding="utf-8-sig"))},
+        "relations": list(csv.DictReader(open(gold / "relations.csv", encoding="utf-8-sig"))),
+        "matches": list(csv.DictReader(open(gold / "entity_matches.csv", encoding="utf-8-sig"))),
+        "span_resolver": None,
+    }
+    scored = rule_layer.score_run(rdir, g_dict, windows_dir=wdir)
+    assert scored["entity"]["tp"] == 4 and scored["entity"]["fp"] == 0 and scored["entity"]["fn"] == 0
+    assert scored["entity"]["f1"] == 1.0
+    assert scored["relation"]["endpoint_pair"]["f1"] == 1.0
+    assert scored["relation"]["strict"]["f1"] == 1.0

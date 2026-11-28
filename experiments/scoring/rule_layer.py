@@ -92,10 +92,9 @@ def score_run(
     relations = proj["relations"]
     rel_meta = proj["relation_meta"]
     ext_exp = proj["external_expansion"]
-    # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次
-    matches = match_table.confirmed_pairs_for_run(
-        gold["matches"], run_dir.parent.name, run_dir.name, entities,
-        gold_entities=gold["entities"])
+    win_groups = match_table.partition_gold_by_window(
+        gold["entities"], windows_dir, gold["relations"]
+    )
     result: dict = {}
     if membership is not None:
         result["window_scope"] = {
@@ -113,7 +112,44 @@ def score_run(
         or ext_exp["external_provenance_records"] > 0
     ):
         result["external_expansion"] = ext_exp
-    result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
+
+    if win_groups is not None:
+        # 6.D5 / M2 方案 B：按章窗口独立投影并一对一计实体分，再微平均聚合
+        matches = []
+        per_win_scores: list[dict] = []
+        by_win_ent: dict[str, dict] = {}
+        for ch, ch_gold_ents in win_groups:
+            proj_ch = window_scope.project_run_to_window(
+                run_dir, windows_dir, chapters=(ch,), write_membership=False
+            )
+            m_ch = match_table.confirmed_pairs_for_run(
+                gold["matches"],
+                run_dir.parent.name,
+                run_dir.name,
+                proj_ch["entities"],
+                gold_entities=ch_gold_ents,
+                allow_empty_landed=True,
+            )
+            matches.extend(m_ch)
+            sc_ch = metrics.score_entities(ch_gold_ents, proj_ch["entities"], m_ch)
+            per_win_scores.append(sc_ch)
+            by_win_ent[f"ch{ch}"] = sc_ch
+        if entities and not matches:
+            # 全部章窗口合起来仍无一条已确认配对落入评测范围，触发标准拒评
+            match_table.confirmed_pairs_for_run(
+                gold["matches"], run_dir.parent.name, run_dir.name, entities,
+                gold_entities=gold["entities"]
+            )
+        result["entity"] = metrics.aggregate_entity_scores(per_win_scores)
+        if "window_scope" in result:
+            result["window_scope"]["entity_matching_mode"] = "per_window_micro"
+            result["window_scope"]["entity_by_window"] = by_win_ent
+    else:
+        # 单窗或未启用窗口：单组配对与计分
+        matches = match_table.confirmed_pairs_for_run(
+            gold["matches"], run_dir.parent.name, run_dir.name, entities,
+            gold_entities=gold["entities"])
+        result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
     # 不输出边界错误分解（合并/拆分）：该统计在裁决后恒为 0，而 render_summary 是全量
     # 展平 block.items()，会把这些 0 逐行印进 summary.md——即"看起来测过而且没错"。
     # 统计实现已移除（2026-11-27），边界主张改由案例台账 e1-boundary-case-study.md 承载，

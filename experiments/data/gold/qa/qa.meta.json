@@ -1,4 +1,11 @@
 {
+  "pipeline": "independent_window_gold_ch7_15",
+  "chapters": [
+    7,
+    15
+  ],
+  "gold_dir": "experiments/data/drafting/adapted-synth-draft",
+  "windows_dir": "experiments/data/drafting/windows",
   "counts": {
     "single": 50,
     "multi": 35,
@@ -12,7 +19,8 @@
     "qualifier": 15,
     "unsupported": 20
   },
-  "origin_policy": "book_only_for_answerable__all_origins_excluded_for_unsupported",
+  "multi_cross_segment_count": 35,
+  "origin_policy": "independent_window_gold_ch7_15__natural_names__raw_chapter_verified_unsupported",
   "shortfall": {
     "single": 0,
     "multi": 0,
@@ -20,14 +28,13 @@
     "unsupported": 0
   },
   "skips": {
-    "ku_candidate_ambiguous": 7,
-    "ku_candidate_unmatched": 2352,
-    "formal_non_book_excluded": 766
+    "non_specific_or_unmapped_relations_skipped": 71,
+    "generic_entities_filtered": 107
   },
-  "tables_sha256": {
-    "relations.csv": "656f7e582a5d92f8c1f65c4804de8dde377b1d41db4f9265682861f663d9990c",
-    "ku-manifest.csv": "1e567f97cb588bf571f5fddad498072989166883a0947bb665ae66ee87aee385",
-    "mentions.csv": "a7c56d01e60e047d709c41318719f5b2e8d90dc6b6ad3f76370197f94b9e1400",
-    "entity-candidates.csv": "2e1f34010177664b7e68f75187dc312813d71eee157adc68ce3a44dbf3bc76b7"
+  "gold_sha256": {
+    "entities.csv": "bdc9af978a9d068ecb943b45b9211727f06ba27860dc42f38986025c13d86b64",
+    "relations.csv": "639be5ab702cc5832333d9906faa3c5f1d7e2ae540d4eb333d49762f94bf75eb",
+    "statements.csv": "d85febc528383bc249da507d79360e258e59395e03a7411e501c860da76a51a0",
+    "mentions.csv": "78138317692774c013f0ef8f170ecd1f3ab41d9f4b8b56e18fd3869201e15be7"
   }
 }

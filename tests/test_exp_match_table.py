@@ -79,3 +79,22 @@ def test_refuses_when_confirmed_pairs_none_reach_the_round_s_scope():
 def test_round_with_nothing_in_scope_needs_no_pairs():
     """评测范围里一个系统实体都没有的轮次无从配对，不算缺配对。"""
     assert match_table.confirmed_pairs_for_run([], "Onestep", "r1", {}, gold_entities=GOLD) == []
+
+
+def test_partition_gold_by_window_splits_multi_chapter_gold(tmp_path):
+    wdir = tmp_path / "windows"
+    wdir.mkdir()
+    (wdir / "windows-ch7.csv").write_text("segment_id,chapter,source_file,line_start,line_end,text\n", encoding="utf-8")
+    (wdir / "windows-ch15.csv").write_text("segment_id,chapter,source_file,line_start,line_end,text\n", encoding="utf-8")
+    gold_ents = {
+        "windows-ch7:G0040": {"gold_id": "windows-ch7:G0040", "canonical_name": "Rome", "type": "place"},
+        "windows-ch15:G0016": {"gold_id": "windows-ch15:G0016", "canonical_name": "Rome", "type": "place"},
+    }
+    groups = match_table.partition_gold_by_window(gold_ents, wdir)
+    assert groups is not None
+    assert [(ch, list(g.keys())) for ch, g in groups] == [
+        (7, ["windows-ch7:G0040"]),
+        (15, ["windows-ch15:G0016"]),
+    ]
+    # 单章夹具不拆组，保持向后兼容
+    assert match_table.partition_gold_by_window({"windows-ch7:G0040": gold_ents["windows-ch7:G0040"]}, wdir) is None
