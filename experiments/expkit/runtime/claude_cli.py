@@ -29,7 +29,14 @@ models.json 角色 prices，不采信 CLI 自带 total_cost_usd（GLM 等第三�
 - MAX_THINKING_TOKENS=0 经 GLM 代理层不生效（900s 探针证）；CLAUDE_CODE_
   EXTRA_BODY 直塞请求体可关思考（49s/4,619 tokens 实测）但用户裁决保留
   thinking 开启，故 cli_env 不配禁用项。
-temperature 仍无 CLI 控制手段，收下忽略；max output tokens 经 cli_env 控制。
+采样参数（2026-11-28 核实，S6）：claude CLI 无温度开关——本机 2.1.331
+`claude --help` 无 --temperature/--top-p/--top-k/--seed；且 Anthropic Messages
+API 2026-10-21 起，带 temperature/top_p/top_k 的请求一律 400（即使传默认值），
+SDK 与 CLI 均已移除这三个参数，缺省按 temperature=1.0 采样
+（platform.claude.com/docs/en/api/migration-2026-10-21）。故 chat() 的
+temperature 形参只为与 ChatClient 同接口而存在，收下不转发、不放环境变量；
+run 的 _meta.json 记 null（未下发）而非 0.0（见 runners.common.sampling_record）。
+max output tokens 仍经 cli_env 控制。
 """
 from __future__ import annotations
 
@@ -137,6 +144,8 @@ class ClaudeCliClient:
     def chat(self, messages: list[dict], temperature: float = 0.0,
              max_tokens: int | None = None,
              json_schema: dict | None = None) -> tuple[str, dict]:
+        # temperature 不参与 cmd 构造：CLI 无此开关（见模块 docstring），
+        # 传进来的值不会被下发，_meta.json 亦记 null。
         prompt = _flatten(messages)
         cmd = [*self._launch, *_FIXED_ARGS, "--model", self.model]
         if json_schema is not None and self.cfg.get("use_json_schema"):

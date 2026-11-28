@@ -66,7 +66,7 @@ def test_judges_cfg_schema():
     cfg = json.loads(Path("experiments/configs/judges.json").read_text(encoding="utf-8"))
     assert cfg["deepeval_version"] and not cfg["deepeval_version"].startswith("FILL")
     assert cfg["judges"] == ["judge_a", "judge_b"]
-    assert cfg["temperature"] == 0.0
+    assert cfg["temperature"] is None      # CLI 裁判通道不下发采样参数（S6）
     assert cfg["thresholds"]["calibration_agreement"] == 0.85
     assert cfg["thresholds"]["faithfulness"] == 0.5
     assert cfg["dispute_score_gap"] == 0.5
@@ -125,11 +125,55 @@ def test_d1_dual_model_matrix_and_snapshot_guard(monkeypatch):
     assert abls["interaction_bridge_baseline"] == {"SingleShot-Contract": "singleshot_contract_main"}
     assert "Ours-2Stage" in abls["conditions"]
 
-    # 快照门禁：DeepSeek 已钉死具体日期后缀通过，未钉死的 UNPINNED_ALIAS 在正式模式下必须拒绝
+    # 快照门禁（2026-11-28 更正）：只查"是否声明确切版本"，不按 id 形状判断。
+    # glm-5.3 是该提供方的版本代号本身（非浮动别名），必须通过；
+    # 占位标记才拒绝。
     monkeypatch.setenv("ONESTEP_DEEPSEEK_API_KEY", "dummy-key")
+    monkeypatch.setenv("GLM_API_KEY", "dummy-key")   # 框架索引角色走 HTTP，守卫查密钥存在性
     checked = common.check_models(cfg, ("onestep_main",), "Onestep", require_pinned_snapshot=True)
     assert checked["onestep_main"]["snapshot_id"] == "DeepSeek-V4.1-Flash-1017"
 
+    glm_roles = tuple(tracks["glm"]["system_roles"].values())
+    passed = common.check_models(cfg, glm_roles, "GLM", require_pinned_snapshot=True)
+    assert all(passed[r]["snapshot_id"] == "glm-5.3" for r in glm_roles)
+
+    bad = json.loads(json.dumps(cfg))
+    bad["roles"]["singleshot_contract_main"]["snapshot_id"] = "UNPINNED_ALIAS:glm-5.3"
     with pytest.raises(ValueError, match="snapshot_id"):
-        common.check_models(cfg, ("singleshot_contract_main",), "SingleShot-Contract",
+        common.check_models(bad, ("singleshot_contract_main",), "SingleShot-Contract",
                             require_pinned_snapshot=True)
+
+
+def _participant_roles(cfg: dict) -> set[str]:
+    """d1_matrix 定义的参评角色（两轨 system_roles + 消融 + 交互桥基线）。"""
+    d1 = cfg["d1_matrix"]
+    roles: set[str] = set()
+    for tspec in d1["formal_main_table"]["model_tracks"].values():
+        roles.update(tspec["system_roles"].values())
+    abls = d1["formal_ablations_glm_only"]
+    roles.add(abls["role"])
+    roles.update(abls["interaction_bridge_baseline"].values())
+    return roles
+
+
+def test_thinking_policy_is_channel_uniform():
+    """通道级 thinking 裁定（2026-11-28）：走 CLI 的参评系统保持默认（不注入），
+    走 API 的一律 disabled。GraphRAG/LightRAG 只能走 API，属结构性通道差异。"""
+    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    for role in sorted(_participant_roles(cfg)):
+        entry = cfg["roles"][role]
+        if entry["provider"] in ("claude-cli", "agy-cli"):
+            assert "thinking" not in entry, f"CLI 角色 {role} 不得注入 thinking（应保持通道默认）"
+        else:
+            assert entry.get("thinking") == "disabled", f"API 角色 {role} 须统一禁用 thinking"
+
+
+def test_deepseek_roles_share_api_model_id():
+    """版本只由 snapshot_id 表达；model 必须是提供方接受的 id。
+
+    DeepSeek 端点 /v1/models 只返回 deepseek-flash / deepseek-v4-pro，
+    把版本串 DeepSeek-V4.1-Flash-1017 填进 model 会被拒（2026-11-28 修正）。
+    """
+    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    ids = {r["model"] for r in cfg["roles"].values() if r.get("provider") == "deepseek"}
+    assert ids == {"deepseek-flash"}

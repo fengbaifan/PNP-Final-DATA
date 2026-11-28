@@ -4,6 +4,35 @@
 
 ---
 
+## 2026-11-28：更正「glm 无法钉版本」误判（解除 glm 轨假阻断）与通道 thinking 裁定
+
+- **误判来源**：2026-11-27 落地 6.D1 时，Agent 判定 `glm-5.3` 无日期后缀、视为浮动别名，遂在 `models.json` 六个 glm 角色写入 `snapshot_id = "UNPINNED_ALIAS:glm-5.3"`，并让 `check_models(require_pinned_snapshot=True)` 拒绝该前缀——结果是**正式双模型矩阵被自家门禁锁死**。用户澄清：`glm-5.3` 不是别名，而是该提供方的唯一版本代号。**判定标准错误**：门禁当时按"id 长得像不像别名"判断，而不是按"有没有声明"。
+- **清理**：
+  1. `models.json` 六处 `UNPINNED_ALIAS:glm-5.3` → `"glm-5.3"`；`snapshot_id` 语义恢复为"提供方的版本代号本身"。
+  2. `runners/common.py:check_models` 门禁改为只拒**空值或占位标记**（`unpinned/alias/tbd/fill_freeze/placeholder/todo`），并明写"不按 id 形状判断"，防止同类误判复发。
+  3. 顺带查出同源错误：`ours_deepseek.model` 被填成版本串 `DeepSeek-V4.1-Flash-1017`，而 DeepSeek 端点 `/v1/models` 只接受 `deepseek-flash` / `deepseek-v4-pro` 两个 id → 该角色按原配置必然请求失败；已改回 `deepseek-flash`，版本仍由 `snapshot_id` 表达。新增不变量测试：deepseek 侧全部角色共用同一 API id。
+  4. **通道 thinking 裁定落地**（用户 2026-11-28 裁定）：走 CLI 的参评系统一律保持通道默认（不注入、不禁用），走 API 的一律 `thinking=disabled`。补齐 `graphrag_glm` / `lightrag_glm` / `ours_deepseek` 的 `"thinking": "disabled"`（此前三项缺失，GLM 框架角色实际以默认思考运行，与同轨 CLI 系统不齐）。新增不变量测试覆盖两轨全部参评角色。
+  5. 表述同步：`ANALYSIS-PLAN.md`、`README.md`、`runners/RUNBOOK-Stage1-Run.md` 去掉"钉死具体版本快照"的隐含日期要求。
+- **不视为缺陷、不作改动的**：GraphRAG / LightRAG 是业界框架，只能走 API（无法包成 CLI）；其与 CLI 系统的通道差异按**结构性差异**在论文中声明，不当作系统对比缺陷，也不因此删轨。`e4_cross` / `match_assist` / `draft_a` 非参评系统，配置不动（`e4_cross` 属 2026-11-27 取消后保留的兼容路径）。
+- **遗留（非配置问题）**：本机缺 `GLM_API_KEY`，`graphrag_glm` / `lightrag_glm` 即使门禁通过仍无法本地起跑，补密钥后方可。
+
+---
+
+## 2026-11-28：核实 S6「温度不可设」并修正 run 元数据记号
+
+- **核实结论（`claude -p` 确实无法设置 temperature，且比"无法设置"更彻底）**：
+  1. 本机 `claude --version` = 2.1.331，`claude --help` 中 `temperature|top_p|top-k|seed` 零命中 → CLI 无此开关；
+  2. Anthropic Messages API 迁移文档 `2026-10-21`「Sampling parameters are removed」：带 `temperature`/`top_p`/`top_k` 的请求**即使为默认值也返回 400**，SDK 与 CLI 已移除这三个参数，缺省按 **`temperature=1.0`** 采样（platform.claude.com/docs/en/api/migration-2026-10-21）；
+  3. 第三方 claude_code provider 实现同样注记 "The CLI does not expose a temperature parameter."
+- **装置改动**：
+  1. `runners/common.py` 删除硬写的 `"temperature": 0.0`，新增 `sampling_record(role_cfg)`：OpenAI 兼容通道记 `0.0`（`llm.py` 确已下发），`claude-cli`/`agy-cli` 记 `null`，`provider` 缺失亦记 `null`；同时落 `temperature_note` 写明依据。语义：`null` = 未下发，实际生效为服务端默认，**不得读作 0.0（贪婪解码）**。
+  2. `configs/judges.json` 的 `temperature: 0.0` → `null` + `temperature_note`（两名裁判均走无头 CLI）。
+  3. `claude_cli.py` / `agy_cli.py` / `llm.py` 的 docstring 与行内注释改为"CLI 无此开关、不转发"，并载明 API 2026-10-21 的 400 行为。
+  4. 测试：`tests/test_exp_runners_common.py` 新增 2 例锁死三态语义，`tests/test_exp_models_cfg.py` 断言改 `is None`；全量 723 passed。
+- **论文表述约束**：不得再声称"全系统温度统一设为 0"。正确口径为"基线经 OpenAI 兼容端点固定 `temperature=0`；Ours 与裁判经 CLI 通道，该通道不暴露采样参数（API 侧已移除），实际为服务端默认 1.0"。若要全系统采样一致，只能把 Ours 改回 API 通道或全体放弃温度控制——研究设计选择，非代码问题。
+
+---
+
 ## 2026-11-27：落地实验审查第三部分四项议题决策（议题1方案B / 议题2方案A / 议题3方案① / 议题4全局减负整合；议题5、6暂缓）
 
 - **用户裁决**：

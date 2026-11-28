@@ -43,6 +43,12 @@ def entity_types_guidance() -> str:
             "If no type fits, use `Other`.\n\n" + labels)
 
 
+#: snapshot_id 的占位标记：出现即视为"未声明版本"。判定只看占位符，
+#: 不看 id 形状——2026-11-28 更正：曾把无日期后缀的 glm-5.3 判为"浮动别名"
+#: （记作 UNPINNED_ALIAS:glm-5.3），实为该提供方的唯一版本代号，判定标准错误。
+_PLACEHOLDER_SNAPSHOT = ("unpinned", "alias", "tbd", "fill_freeze", "placeholder", "todo")
+
+
 def check_models(models_cfg: dict, roles: tuple[str, ...],
                  system: str, *, require_pinned_snapshot: bool = False) -> dict[str, dict]:
     """框架索引与正式矩阵运行前的模型配置守卫，返回 {role: 角色配置}。
@@ -54,7 +60,8 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
     - 任一角色的 model 仍为 FILL_FREEZE 占位 → ValueError（占位模型不得
       进真实索引，模型冻结后方可）；
     - require_pinned_snapshot=True（Stage2 正式双模型跑批门禁，6.D1 约束 2）：
-      snapshot_id 缺失或仍标 UNPINNED_ALIAS → ValueError（防浮动别名进入正式论文表）；
+      snapshot_id 为空或含占位标记 → ValueError。**只查"有没有声明确切版本"，
+      不要求形式带日期后缀**——`glm-5.3` 是该提供方的版本代号本身，完全合规；
     - OpenAI 兼容 HTTP 角色（含 api_key_env）的密钥环境变量缺失 → ValueError。
     """
     envload.load_local_env()
@@ -66,10 +73,12 @@ def check_models(models_cfg: dict, roles: tuple[str, ...],
                              "——models.json 冻结真实模型后方可真实索引")
         if require_pinned_snapshot:
             snap = str(cfg.get("snapshot_id") or "").strip()
-            if not snap or snap.startswith("UNPINNED_ALIAS"):
+            low = snap.lower()
+            if not snap or any(t in low for t in _PLACEHOLDER_SNAPSHOT):
                 raise ValueError(
-                    f"models.json 角色 {role} 的 snapshot_id 未钉死具体版本快照（当前={snap!r}）"
-                    "——6.D1 要求正式双模型矩阵两模型均须固定带版本的快照标识后方可开跑"
+                    f"models.json 角色 {role} 的 snapshot_id 未声明确切版本"
+                    f"（当前={snap!r}）——正式矩阵每个参评角色须写明版本代号"
+                    "（如 DeepSeek-V4.1-Flash-1017 / glm-5.3）"
                 )
         if cfg.get("api_key_env") and not os.environ.get(cfg["api_key_env"]):
             raise ValueError(f"{system} 运行缺环境变量 {cfg['api_key_env']}"
@@ -94,12 +103,54 @@ def _git_head_commit() -> str:
         return ""
 
 
+#: OpenAI 兼容通道（runtime.llm.ChatClient）实际下发的采样温度：与 llm.py 的
+#: payload["temperature"] 同源（chat 缺省 0.0，各调用点亦显式传 0.0），故可如实记 0.0。
+API_TEMPERATURE = 0.0
+
+#: 无头 CLI 通道：命令行构造里没有采样参数，实际从未下发。
+#: - claude CLI 2.1.331 `claude --help` 无 --temperature/--top-p/--top-k/--seed；
+#:   且 Anthropic Messages API 2026-10-21 起，请求带 temperature/top_p/top_k 直接
+#:   400（即使传默认值），SDK 与 CLI 均已移除这三个参数，缺省按 temperature=1.0
+#:   采样（platform.claude.com/docs/en/api/migration-2026-10-21）。
+#: 故结论：CLI 轨的温度不可设置、也不可控，_meta.json 只能记 null（= 未下发），
+#: 实际生效值是服务端默认——把它写成 0.0 是把"没设"记成"设成了贪婪解码"。
+CLI_NO_SAMPLING_PROVIDERS = ("claude-cli", "agy-cli")
+
+#: 各通道温度记号的依据文本（进 _meta.json，供复现与审稿核对）
+_SAMPLING_NOTES = {
+    "claude-cli": ("claude CLI 无采样参数开关（2.1.331 --help 无 --temperature），"
+                   "Messages API 2026-10-21 起带 temperature 即 400；未下发，"
+                   "实际取服务端默认（Anthropic 官方为 1.0；本仓 claude-cli 角色"
+                   "经第三方代理，其默认值未核实）"),
+    "agy-cli": ("agy CLI 通道命令行不含采样参数；未下发，实际取服务端默认"
+                "（具体值未核实）"),
+}
+
+
+def sampling_record(role_cfg: dict | None) -> dict:
+    """_meta.json 的采样参数记号：只记真正下发的值，没下发就记 null。
+
+    返回两键——temperature（float=实下发；None=未下发）与 temperature_note
+    （记号依据）。None 不是"缺省 0.0"，读表时不得按 0.0 解释。
+    """
+    provider = str((role_cfg or {}).get("provider") or "")
+    if provider in CLI_NO_SAMPLING_PROVIDERS:
+        return {"temperature": None,
+                "temperature_note": _SAMPLING_NOTES[provider]}
+    if provider:
+        return {"temperature": API_TEMPERATURE,
+                "temperature_note": "OpenAI 兼容 /chat/completions 实下发"}
+    return {"temperature": None,
+            "temperature_note": "角色未提供 provider，无法核对通道；不记温度"}
+
+
 def write_run_meta(run_dir: Path, *, system: str, run_id: str,
                    role: str | None = None, role_cfg: dict | None = None,
                    prompt_paths: list[Path] | None = None,
                    extra: dict | None = None) -> Path:
     """落盘 run_dir/_meta.json 运行复现元数据（6.D1 / M20）：角色、服务方、模型标识、
-    版本快照标识、代码 Git commit、显式计价币种与提示词 SHA-256 指纹。"""
+    版本快照标识、代码 Git commit、显式计价币种、采样参数（按通道如实记号，
+    见 sampling_record）与提示词 SHA-256 指纹。"""
     import hashlib
     from datetime import datetime, timezone
 
@@ -119,7 +170,7 @@ def write_run_meta(run_dir: Path, *, system: str, run_id: str,
         "model_track": role_cfg.get("model_track", ""),
         "snapshot_id": role_cfg.get("snapshot_id", ""),
         "thinking": role_cfg.get("thinking"),
-        "temperature": 0.0,
+        **sampling_record(role_cfg),
         "cost_currency": "CNY",
         "git_commit": _git_head_commit(),
         "prompt_sha256": prompts_sha,

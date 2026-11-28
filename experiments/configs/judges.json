@@ -2,7 +2,8 @@
   "comment": "裁判层配置：DeepEval 版本钉死（spec §7）；judges 为 models.json 角色名列表。2026-11-24 终评切换：双裁判异源（judge_a = Claude Code CLI glm-5.4，judge_b = Antigravity CLI gemini-4-hydrogen）。pytest_plugin_disabled：deepeval 随装 pytest 插件在会话尾部打印 teardown 输出，addopts 已追加 -p no:deepeval 隔离（库导入不受影响）；随装的 pytest-asyncio 以显式 asyncio_default_fixture_loop_scope 消除弃用告警。",
   "deepeval_version": "4.3.3",
   "judges": ["judge_a", "judge_b"],
-  "temperature": 0.0,
+  "temperature": null,
+  "temperature_note": "两个裁判均经无头 CLI 通道（claude -p / agy -p）执行，该通道无采样参数开关、请求也不带 temperature，故此处置 null（= 未设置）而非 0.0；实际取服务端默认。核实依据见 experiments/expkit/runtime/claude_cli.py docstring（2026-11-28）。",
   "thresholds": {"calibration_agreement": 0.85, "faithfulness": 0.5, "multi_hop_correctness": 0.5},
   "dispute_score_gap": 0.5,
   "pinned_at": "2026-11-24"

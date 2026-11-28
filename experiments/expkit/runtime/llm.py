@@ -62,7 +62,8 @@ class ChatClient:
              max_tokens: int | None = None,
              json_schema: dict | None = None) -> tuple[str, dict]:
         payload: dict = {"model": self.model, "messages": messages,
-                         "temperature": temperature}
+                         "temperature": temperature}   # 本通道真下发；run 元数据的
+                         # temperature 记号以 runners.common.sampling_record 为准
         if max_tokens:
             payload["max_tokens"] = max_tokens
         if self.thinking:

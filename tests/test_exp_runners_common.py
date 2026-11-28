@@ -44,6 +44,33 @@ def test_slugify():
     assert common.slugify("  ") == "entity"             # 兜底非空
 
 
+def test_run_meta_temperature_only_records_what_was_sent(tmp_path):
+    """S6：CLI 通道不下发采样参数，_meta 必须记 null 而不是 0.0。"""
+    cli_meta = common.write_run_meta(
+        tmp_path / "glm", system="Onestep", run_id="r1", role="onestep_glm",
+        role_cfg={"provider": "claude-cli", "model": "glm-5.3"})
+    meta = json.loads(cli_meta.read_text(encoding="utf-8"))
+    assert meta["temperature"] is None                    # 未下发 ≠ 0.0
+    assert "未下发" in meta["temperature_note"]
+
+    api_meta = common.write_run_meta(
+        tmp_path / "ds", system="Onestep", run_id="r1", role="onestep_main",
+        role_cfg={"provider": "deepseek", "model": "deepseek-flash"})
+    api = json.loads(api_meta.read_text(encoding="utf-8"))
+    assert api["temperature"] == 0.0                      # OpenAI 兼容通道实下发
+    assert "实下发" in api["temperature_note"]
+
+    unknown = json.loads((common.write_run_meta(
+        tmp_path / "x", system="Onestep", run_id="r1")).read_text(encoding="utf-8"))
+    assert unknown["temperature"] is None                 # 通道不可核对时不记值
+
+
+def test_sampling_record_cli_providers_are_all_covered():
+    for provider in ("claude-cli", "agy-cli"):
+        rec = common.sampling_record({"provider": provider})
+        assert rec["temperature"] is None and rec["temperature_note"]
+
+
 def test_verify_inputs_manifest_clean_passes(monkeypatch):
     from experiments.expkit.freeze import inputs
     monkeypatch.setattr(inputs, "verify_manifest", lambda manifest, base=None: [])

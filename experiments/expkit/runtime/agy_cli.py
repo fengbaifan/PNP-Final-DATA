@@ -170,6 +170,8 @@ class AgyCliClient:
         max_tokens: int | None = None,
         json_schema: dict | None = None,
     ) -> tuple[str, dict]:
+        # temperature 不参与 cmd 构造（同 claude_cli：CLI 通道无采样参数），
+        # 传进来的值不会被下发，run _meta.json 记 null 而非 0.0。
         prompt = _flatten(messages)
         use_stdin = (
             self.input_mode == "stdin"

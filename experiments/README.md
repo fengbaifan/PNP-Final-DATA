@@ -88,6 +88,7 @@ experiments/                       # 论文实验工件（data/ 之内为数据�
 **当前状态**（2026-11-25）：
 - **装置与命名**：全目录、条件名、模型角色、门禁与文档已统一为自明命名体系（无历史代号包袱；新旧代号对照与往期演进归档于 [log.md](log.md)）；生产输出契约采用 v12 单向规范词表，窗口标注采用 Schema v3，评测采用窗口投影 + 双轨评分（图结构评分、事实保留评分）。
 - **模型配置**：`ours_main` / `answer_open` / `answer_closed` / `draft_b` 走本机 `claude -p`（`glm-5.3`）；双裁判为 `judge_a`（`claude -p` `glm-5.4`）与 `judge_b`（`agy -p` `gemini-4-hydrogen`）；四基线角色 `onestep_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 及 `draft_a` / `e4_cross` / `match_assist` 配置于 `configs/models.json`（embed/rerank 为本机 `bge`，免计费）。
+- **通道级采样与思考设定（2026-11-28 裁定，论文须如实声明）**：参评系统中走 CLI 的（`Ours-*`、`SingleShot-Contract`、`Onestep`/`Twostage` 的 glm 角色）**不设 temperature**（CLI 无此开关，Anthropic 侧 API 2026-10-21 起带参即 400）、`thinking` 保持通道默认；走 API 的（全部 DeepSeek 角色与 `graphrag_glm`/`lightrag_glm`）**统一 `temperature=0`、`thinking=disabled`**。`GraphRAG`/`LightRAG` 是第三方框架，只能走 API，其与 CLI 系统的通道差异作为结构性差异声明，不视为系统对比缺陷。`_meta.json` 按通道如实记号（未下发记 `null`，见 `runners/common.py:sampling_record`）。
 - **产物与进度**：`draft_b` 全量 37/37 段抽取就绪（`data/drafting/drafts/draft_b/`，已接地至 Schema v3）；`Onestep`（×3）、`Twostage`（×3）、`GraphRAG`（×1，已回填九类小写实体类型并完成离线溯源补投）、`LightRAG`（×1，已完成离线溯源补投）位于 `experiments/data/runs/`；待 `draft_a` 侧、审定 `gold/adjudicated`、`Ours-*` 运行及正式评分收口。
 
 ## 当前架构：v12 单向规范关系词表 + 窗口标注 Schema v3 + 双轨公平评测
@@ -131,7 +132,7 @@ python -m experiments.runners.graphrag_runner     --chapters 7,15 --run-id r1 [-
 python -m experiments.runners.lightrag_runner     --chapters 7,15 --run-id r1 [--workdir <dir>] [--role lightrag_index|lightrag_glm]
 ```
 
-- 通用参数：`--chapters 7,15` 两章合一正式运行（或 `--chapter 7` 单章冒烟/排查）、`--run-id` 运行标识（缺省 `r1`）、`--role` 模型角色（见 `configs/models.json` `d1_matrix`）、`--require-pinned-snapshot`（Stage2 正式矩阵强制核验 `snapshot_id` 已钉死具体版本）、`--out-root` runs 根（缺省 `experiments/data/runs`；Stage2 双模型分层时传 `experiments/data/runs/deepseek` 与 `experiments/data/runs/glm`，每次运行自动落盘 `_meta.json` 记录模型快照与提示词哈希）。
+- 通用参数：`--chapters 7,15` 两章合一正式运行（或 `--chapter 7` 单章冒烟/排查）、`--run-id` 运行标识（缺省 `r1`）、`--role` 模型角色（见 `configs/models.json` `d1_matrix`）、`--require-pinned-snapshot`（Stage2 正式矩阵强制核验 `snapshot_id` 已声明确切版本代号；空值或占位标记即拒绝，不要求日期后缀）、`--out-root` runs 根（缺省 `experiments/data/runs`；Stage2 双模型分层时传 `experiments/data/runs/deepseek` 与 `experiments/data/runs/glm`，每次运行自动落盘 `_meta.json` 记录模型快照与提示词哈希）。
 - **E1 真实运行的两章口径**：各基线每轮两章合一、单目录 `<系统名>/r<N>-<date>/`——经 `--chapters 7,15` 或 `run()` 传入两章拼接文本（`load_chapter_text(7) + "\n\n" + load_chapter_text(15)`），与 `Ours-*` 一轮一目录覆盖两章一致；CLI 的 `--chapter` 单章用法只用于冒烟/排查，不用于 E1 正式运行。
 - `GraphRAG` / `LightRAG` 的 `--workdir` 缺省 `experiments/.work/{graphrag,lightrag}/<run_id>`（gitignored，框架索引大产物不入库）。
 - `GraphRAG` 受控容忍口径：DeepSeek 端点不支持 `json_schema` `response_format`，社区报告链失败且 `finalize_graph` 产物完整时按产物边界继续并在 `cost.jsonl` `note` 与 `index.log` 双披露（详见 `runners/smoke.md`）。
