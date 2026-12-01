@@ -22,7 +22,7 @@
     ```bash
     python -m experiments.expkit.match.cli_match --runs experiments/data/runs \
         --gold experiments/data/drafting/adapted-synth-draft \
-        --windows experiments/data/drafting/windows \
+        --windows experiments/data/windows \
         --no-llm --auto-confirm
     ```
 
@@ -34,7 +34,7 @@
 python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --gold experiments/data/drafting/adapted-synth-draft \
     --out experiments/data/output/scores/synth-draft/e1 \
-    --windows experiments/data/drafting/windows \
+    --windows experiments/data/windows \
     --predicates experiments/configs/predicates.json \
     --sources . --grounded-refine
 ```
@@ -64,7 +64,7 @@ python -m experiments.scoring.judge_layer \
 ```bash
 # E1 书内窗口证据支持率（自动排除 origin=external 外部链接）
 python -m experiments.scoring.judge_layer --mode e1 \
-    --runs experiments/data/runs --windows experiments/data/drafting/windows \
+    --runs experiments/data/runs --windows experiments/data/windows \
     --judges judge_a --out experiments/data/output/scores/synth-draft/e1
 
 # 注：按 2026-11-27 审查决策 6.D2，关系轨采用"无向端点对主表 + 同契约三元组补充表 + 结构有效性属性栏"，不做自由谓词映射。
@@ -73,7 +73,7 @@ python -m experiments.scoring.judge_layer --mode e1 \
 python -m experiments.scoring.fact_retention \
     --runs experiments/data/runs \
     --gold experiments/data/drafting/adapted-synth-draft \
-    --windows experiments/data/drafting/windows \
+    --windows experiments/data/windows \
     --out experiments/data/output/scores/synth-draft/e1
 
 # E2 全书建成库五层母体加权与 book/external 零污染审计（Stage2-Eval 填妥裁决列后出正式数）
@@ -83,7 +83,7 @@ python -m experiments.scoring.audit_score \
 ```
 
 - `Stage2-Eval` 阶段单盲池化补漏（仅抽纯书内窗口未匹配候选，自动排除 `origin=external`）：
-  `python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/drafting/windows --out experiments/data/gold/pooled` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.synth.blind_pool apply --sheet ... --secret ... --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled`。
+  `python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/windows --out experiments/data/gold/pooled` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.synth.blind_pool apply --sheet ... --secret ... --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled`。
 
 ## 5 裁判校准（50 题校准题集；本手册唯一需要人工前置填表的一步）
 

@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
+from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 
 DATA_ROOT = "experiments/data"
 # 各评分版本的答案键目录，相对数据根目录。合成草稿只是空跑用的草稿，按红线不放进 gold/。
@@ -658,7 +659,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev.add_argument("--version", default="synth-draft", help="评分版本名（synth-draft | adjudicated | pooled）")
     p_ev.add_argument("--runs", default="experiments/data/runs")
     p_ev.add_argument("--gold", default=None, help="答案键目录（缺省按 --version 自动映射）")
-    p_ev.add_argument("--windows", default="experiments/data/drafting/windows")
+    p_ev.add_argument("--windows", default=DEFAULT_WINDOWS_DIR)
     p_ev.add_argument("--scores-root", default="experiments/data/output/scores")
     p_ev.add_argument("--reports-root", default="experiments/data/output/reports")
     p_ev.add_argument("--systems", default=None, help="仅评指定系统（逗号分隔）")
@@ -729,7 +730,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rp.add_argument("--version", default="synth-draft")
     p_rp.add_argument("--runs", default="experiments/data/runs")
     p_rp.add_argument("--gold", default=None)
-    p_rp.add_argument("--windows", default="experiments/data/drafting/windows")
+    p_rp.add_argument("--windows", default=DEFAULT_WINDOWS_DIR)
     p_rp.add_argument("--scores-root", default="experiments/data/output/scores")
     p_rp.add_argument("--reports-root", default="experiments/data/output/reports")
     p_rp.add_argument("--n-boot", type=int, default=1000)
@@ -741,7 +742,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dg.add_argument("--track", default="")
     p_dg.add_argument("--runs", default="experiments/data/runs")
     p_dg.add_argument("--gold", default="experiments/data/drafting/adapted-synth-draft")
-    p_dg.add_argument("--windows", default="experiments/data/drafting/windows")
+    p_dg.add_argument("--windows", default=DEFAULT_WINDOWS_DIR)
     p_dg.add_argument("--max-examples", type=int, default=10)
     p_dg.set_defaults(func=cmd_diagnose)
 

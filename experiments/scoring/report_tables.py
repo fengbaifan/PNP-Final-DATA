@@ -26,6 +26,7 @@ from experiments.expkit.analysis import metrics, stats
 from experiments.expkit.eval import window_scope
 from experiments.expkit.freeze import inputs
 from experiments.expkit.match import match_table
+from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 from experiments.scoring import qa_rule, rule_layer
 
 
@@ -929,7 +930,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", required=True, help="报告输出目录（如 experiments/data/output/reports/synth-draft）")
     ap.add_argument("--runs", default="experiments/data/runs", help="runs 目录（用于计算段级成对 Bootstrap 与错误诊断）")
     ap.add_argument("--gold", default=None, help="金标/答案键目录（如 experiments/data/gold/pooled）")
-    ap.add_argument("--windows", default="experiments/data/drafting/windows", help="窗口目录（如 experiments/data/drafting/windows）")
+    ap.add_argument("--windows", default=DEFAULT_WINDOWS_DIR, help=f"窗口目录（如 {DEFAULT_WINDOWS_DIR}）")
     ap.add_argument("--n-boot", type=int, default=1000, help="段级 Bootstrap 重采样次数（默认 1000）")
     args = ap.parse_args(argv)
 

@@ -3,17 +3,17 @@
     # 1) 生成原文窗口（离线，仅读 02-sources/02-Markdown 标准整章原文，不碰 04-knowledge）
     python -m experiments.expkit.synth.cli_synth windows \
         --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
-        --out experiments/data/drafting/windows
+        --out experiments/data/windows
     # 2a) 窗口穷尽抽取（调模型；每段一次调用；金标推进）
     python -m experiments.expkit.synth.cli_synth extract \
-        --windows experiments/data/drafting/windows --chapters 7,15 \
+        --windows experiments/data/windows --chapters 7,15 \
         --out experiments/data/drafting/drafts
     # 2b) 审计抽样表预裁决（调模型；对已建 KB 抽取结果的直接审计，E2 轨道）
     python -m experiments.expkit.synth.cli_synth preannotate \
         --audit experiments/data/audit --out experiments/data/drafting/drafts
     # 3) 比对两份草稿 → 一致项(merged-*) + 分歧队列(disputes-*) + 窗口审定表(review-windows-*)
     python -m experiments.expkit.synth.cli_synth diff \
-        --drafts experiments/data/drafting/drafts --windows experiments/data/drafting/windows \
+        --drafts experiments/data/drafting/drafts --windows experiments/data/windows \
         --chapters 7,15 --out experiments/data/drafting/synth
     # 3b) 构建四表答案键（空跑 synth-draft 或人工审定后 adjudicated）
     python -m experiments.expkit.synth.cli_synth build-gold \
@@ -214,7 +214,7 @@ def main(argv=None) -> None:
     p.add_argument("--markdown-dir", "--sources", dest="markdown_dir", default=text_windows.DEFAULT_SOURCES_DIR,
                    help="原书 Markdown 目录（默认 02-sources/02-Markdown）")
     p.add_argument("--chapters", default="7,15", help="章号逗号分隔，如 7,15")
-    p.add_argument("--out", required=True, help="输出目录（如 experiments/data/drafting/windows）")
+    p.add_argument("--out", required=True, help=f"输出目录（如 {text_windows.DEFAULT_WINDOWS_DIR}）")
     p.add_argument("--n-segments", default="20,all",
                    help="每章连续正文页块数：单值或与 --chapters 等长的逗号列表，支持 'all' 取整章（默认 20,all）")
     p.add_argument("--min-prose-chars", type=int, default=300,
@@ -225,7 +225,7 @@ def main(argv=None) -> None:
                        help="窗口穷尽抽取（调模型；金标推进，两角色各跑一遍）")
     p.add_argument("--models", default=DEFAULT_MODELS)
     p.add_argument("--roles", default="draft_a,draft_b")
-    p.add_argument("--windows", required=True, help="原文窗口目录（experiments/data/drafting/windows）")
+    p.add_argument("--windows", required=True, help=f"原文窗口目录（{text_windows.DEFAULT_WINDOWS_DIR}）")
     p.add_argument("--chapters", required=True)
     p.add_argument("--out", required=True, help="草稿输出根（experiments/data/drafting/drafts）")
     p.add_argument("--retries", type=int, default=1)

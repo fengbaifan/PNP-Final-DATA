@@ -2,7 +2,7 @@
 
 - `Stage2-Run`：校验双模型轨（`runs/<track>/<System>/r<N>*`）轮次完备性、严格 `Ours-*` 打包契约
   与复现元数据 `_meta.json`（含多轮模型版本一致性）；传入 `--full`（或显式提供 `indexes_root` /
-  `audit_root` / `drafting_root`）时，一并校验 E4 六个排版扰动变体、E3 六个问答条件、检索底座索引、
+  `audit_root` / `windows_root`）时，一并校验 E4 六个排版扰动变体、E3 六个问答条件、检索底座索引、
   E2 五层审计表与两章原文窗口。
 - `Stage1-Dryrun`：校验装置空跑在 `output/scores/synth-draft/` 下产出的评分文件齐备性。
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.gate import runpack
+from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 
 STAGES = ("Stage2-Run", "Stage1-Dryrun")
 
@@ -35,7 +36,7 @@ def _check_stage2_run(
     tracks: tuple[str, ...] | None = None,
     indexes_root: Path | None = None,
     audit_root: Path | None = None,
-    drafting_root: Path | None = None,
+    windows_root: Path | None = None,
     full_suite: bool = False,
 ) -> tuple[list[str], int]:
     """双模型轨完备性、严格 Ours-* 契约、_meta.json 同源性及可选全套实验资产检查。"""
@@ -78,7 +79,7 @@ def _check_stage2_run(
             if len(seen_models) > 1:
                 missing.append(f"{trk}/{system}: 多轮 snapshot_id/model 不一致 {sorted(seen_models)}")
 
-    if full_suite or any(p is not None for p in (indexes_root, audit_root, drafting_root)):
+    if full_suite or any(p is not None for p in (indexes_root, audit_root, windows_root)):
         for tv in raw.get("e4_perturbations") or ():
             d = runs_root / "E4" / "perturb" / tv
             checks += 1
@@ -111,11 +112,12 @@ def _check_stage2_run(
                 if not (audit_root / f"{layer}.csv").exists():
                     missing.append(f"experiments/data/audit/{layer}.csv: 缺失（{audit_root}）")
 
-        if drafting_root is not None:
+        if windows_root is not None:
             for ch in (raw.get("evaluation_scope") or {}).get("chapters") or (7, 15):
                 checks += 1
-                if not (drafting_root / "windows" / f"windows-ch{ch}.csv").exists():
-                    missing.append(f"experiments/data/drafting/windows/windows-ch{ch}.csv: 缺失（{drafting_root}）")
+                window_csv = windows_root / f"windows-ch{ch}.csv"
+                if not window_csv.exists():
+                    missing.append(f"{window_csv}: 缺失")
 
     return missing, checks
 
@@ -143,7 +145,7 @@ def check(
     scores_root=None,
     indexes_root=None,
     audit_root=None,
-    drafting_root=None,
+    windows_root=None,
     *,
     tracks: tuple[str, ...] | None = None,
     full_suite: bool = False,
@@ -155,7 +157,7 @@ def check(
             tracks=tracks,
             indexes_root=Path(indexes_root) if indexes_root is not None else None,
             audit_root=Path(audit_root) if audit_root is not None else None,
-            drafting_root=Path(drafting_root) if drafting_root is not None else None,
+            windows_root=Path(windows_root) if windows_root is not None else None,
             full_suite=full_suite,
         )
     elif stage == "Stage1-Dryrun":
@@ -174,7 +176,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--full", action="store_true", help="Stage2-Run 同时检查 E3/E4/索引/审计表/窗口")
     ap.add_argument("--indexes", default="experiments/.work/index")
     ap.add_argument("--audit", default="experiments/data/audit")
-    ap.add_argument("--drafting", default="experiments/data/drafting")
+    ap.add_argument("--windows", default=DEFAULT_WINDOWS_DIR, help="原文窗口目录")
     args = ap.parse_args(argv)
     trks = tuple(x.strip() for x in args.tracks.split(",") if x.strip()) if args.tracks else None
     res = check(
@@ -183,7 +185,7 @@ def main(argv: list[str] | None = None) -> None:
         scores_root=args.scores,
         indexes_root=args.indexes if args.full else None,
         audit_root=args.audit if args.full else None,
-        drafting_root=args.drafting if args.full else None,
+        windows_root=args.windows if args.full else None,
         tracks=trks,
         full_suite=args.full,
     )

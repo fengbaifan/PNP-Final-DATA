@@ -30,13 +30,14 @@
 
 ```bash
 # 1) 原文窗口：直接从 02-sources/02-Markdown 标准整章原文切出连续正文页块（20 + 12 = 32 页块，零依赖 04-knowledge）
+#    窗口表是冻结的评测范围，金标推导与各版本评分共用，所以放在 data/windows/ 而不是 drafting/ 下
 python -m experiments.expkit.synth.cli_synth windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
-    --out experiments/data/drafting/windows
+    --out experiments/data/windows
 
 # 2a) 窗口穷尽抽取（Schema v3 + v12 受控 81 个单向规范谓词表∪unmapped，断点续跑恒开）
 python -m experiments.expkit.synth.cli_synth extract \
-    --windows experiments/data/drafting/windows --chapters 7,15 \
+    --windows experiments/data/windows --chapters 7,15 \
     --out experiments/data/drafting/drafts --concurrency 8
 
 # 2b) 审计抽样表预裁决（E2 轨道，可后补）
@@ -45,7 +46,7 @@ python -m experiments.expkit.synth.cli_synth preannotate \
 
 # 3) 比对两份草稿：产出 merged-*、disputes-*（含原文上下文与 human_<字段> 裁决列）、review-windows-*、review-windows.md 与 cluster-draft.csv
 python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/data/drafting/drafts --windows experiments/data/drafting/windows \
+    --drafts experiments/data/drafting/drafts --windows experiments/data/windows \
     --chapters 7,15 --out experiments/data/drafting/synth
 
 # 3b) 构建空跑草稿答案键四表（供 Stage1-Dryrun 验证评分链；Stage2 人工审定后换 --mode adjudicated --out experiments/data/gold/adjudicated）
@@ -81,7 +82,7 @@ python -m experiments.expkit.synth.cli_synth calibration \
 ## 5 问答作答（E3：独立窗口金标题集、六种检索条件统一第 7+15 章）
 
 - 题集从独立于被测 `04-knowledge/tables` 的窗口金标生成（`seed=7`，50/35/15/20 共 120 题；`Stage1-Dryrun` 传 `--gold-dir experiments/data/drafting/adapted-synth-draft`，`Stage2-Gold` 审定冻结后传 `--gold-dir experiments/data/gold/adjudicated` 并对 20 道无据题做原书核验；生成后运行 `python -m experiments lint-qa` 核查无硬换行或别名遗漏）：
-  `python -m experiments.expkit.qa.qa_gen --gold-dir <窗口金标目录> --windows-dir experiments/data/drafting/windows --chapters 7,15 --seed 7 --out experiments/data/gold/qa/qa.jsonl`；
+  `python -m experiments.expkit.qa.qa_gen --gold-dir <窗口金标目录> --windows-dir experiments/data/windows --chapters 7,15 --seed 7 --out experiments/data/gold/qa/qa.jsonl`；
 - 六条件逐一执行 `qa_answer`：
 
 | 条件 | 检索来源 | 作答角色 |

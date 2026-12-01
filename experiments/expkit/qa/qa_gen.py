@@ -17,6 +17,7 @@ from pathlib import Path
 
 from experiments.expkit.freeze import inputs
 from experiments.expkit.qa import qa, retrieval
+from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 
 GOLD_CONSUMED = ("entities.csv", "relations.csv", "statements.csv", "mentions.csv")
 
@@ -400,7 +401,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument("--gold-dir", required=True,
                     help="独立于被测 KB 的窗口金标目录（如 experiments/data/gold/adjudicated 或 adapted-synth-draft）")
-    ap.add_argument("--windows-dir", default="experiments/data/drafting/windows",
+    ap.add_argument("--windows-dir", default=DEFAULT_WINDOWS_DIR,
                     help="配对的原文窗口目录")
     ap.add_argument("--chapters", default="7,15", help="章节范围（默认 7,15）")
     ap.add_argument("--out", required=True, help="输出 qa.jsonl 路径")

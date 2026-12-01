@@ -64,7 +64,7 @@ def _full_stage2_tree(root: Path, run_suffix: str = "") -> Path:
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{layer}.csv").write_text("id\n", encoding="utf-8")
     for ch in (7, 15):
-        d = root / "drafting" / "windows"
+        d = root / "windows"
         d.mkdir(parents=True, exist_ok=True)
         (d / f"windows-ch{ch}.csv").write_text("segment_id\n", encoding="utf-8")
 
@@ -85,12 +85,13 @@ def test_check_stage2_run_missing_reported(tmp_path):
         runs_root=runs,
         indexes_root=tmp_path / "idx",
         audit_root=tmp_path / "audit",
-        drafting_root=tmp_path / "drafting",
+        windows_root=tmp_path / "windows",
         full_suite=True,
     )
     assert res["ok"] is False
     assert any("deepseek/Onestep" in m and "r2" in m for m in res["missing"])
     assert any("E4/perturb" in m for m in res["missing"])
+    assert any(m.endswith("windows-ch7.csv: 缺失") for m in res["missing"])
 
 
 def test_check_stage2_full_and_dryrun_all_present(tmp_path):
@@ -100,7 +101,7 @@ def test_check_stage2_full_and_dryrun_all_present(tmp_path):
         runs_root=root / "runs",
         indexes_root=root / "idx",
         audit_root=root / "audit",
-        drafting_root=root / "drafting",
+        windows_root=root / "windows",
         full_suite=True,
     )
     assert res["ok"] is True, res["missing"]

@@ -263,7 +263,7 @@ def main(argv: list[str] | None = None) -> None:
                     help="幻觉端点精化口径（悬置①）：端点须匹配金标或名称见于"
                          "第 7/15 章文本；raw 口径保留同报。需 --sources")
     ap.add_argument("--windows", default=None,
-                    help="可选：金标窗口目录（如 experiments/data/drafting/windows），启用窗口子图公平裁剪")
+                    help="可选：金标窗口目录（如 experiments/data/windows），启用窗口子图公平裁剪")
     ap.add_argument("--predicates", default=None,
                     help="可选：受控谓词配置（如 experiments/configs/predicates.json），启用相容类与对称谓词规则")
     ap.add_argument("--systems", default=None, help="可选：逗号分隔过滤指定系统名")

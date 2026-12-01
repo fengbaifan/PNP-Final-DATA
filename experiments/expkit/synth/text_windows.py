@@ -19,6 +19,9 @@ from experiments.expkit.freeze import inputs
 
 GUIDE = "01-domain/taxonomy-registry.md"   # mentions 层类型边界指南（spec §4.1 裁决依据）
 DEFAULT_SOURCES_DIR = "02-sources/02-Markdown"
+# 原文窗口表的固定位置：从两章原文切出的连续正文页块，是冻结的评测范围，金标推导与各版本的评分共用。
+# 它不是草稿，所以不放在 drafting/ 下；各命令的 --windows 缺省值都从这里取。
+DEFAULT_WINDOWS_DIR = "experiments/data/windows"
 
 _PAGE_DIVIDER_RE = re.compile(r"^---\s*\[Page\s+(\d+)\]\s*---\s*$", re.IGNORECASE)
 _PLATE_HEADER_RE = re.compile(r"^(?:plate\s+\d+|part\s+[ivxlcdm]+\b)", re.IGNORECASE)
@@ -171,7 +174,7 @@ def _normalize_n_spec(n_segments, n_chapters: int) -> list[int | None]:
 def build_text_windows(
     sources_dir: Path | str = DEFAULT_SOURCES_DIR,
     chapters: list[str | int] | tuple[str | int, ...] = ("7", "15"),
-    out_dir: Path | str = "experiments/data/drafting/windows",
+    out_dir: Path | str = DEFAULT_WINDOWS_DIR,
     n_segments: int | str | list[int | str] = "20,all",
     *,
     min_prose_chars: int = 300,

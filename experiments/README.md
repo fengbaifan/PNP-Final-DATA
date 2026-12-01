@@ -52,7 +52,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ├── protocols/                     # 运行时代理闭卷规程（由 prepare_ours/prepare_e4 注入沙箱，属实验本体）
 ├── runners/                       # 分层运行器（baselines/、frameworks/、ours/、qa/、e4/ + common.py）
 ├── scoring/                       # 评分层与 ESWA 统计制表/错误诊断器（rule_layer / fact_retention / judge_layer / audit_score / stability / report_tables）
-├── data/                          # 实验数据产物（gold/ 金标、drafting/ 预标注草稿、audit/ E2 抽样表、runs/ 冻结运行、output/ 分数与论文表）
+├── data/                          # 实验数据产物（gold/ 金标、windows/ 冻结的原文窗口、drafting/ 预标注草稿、audit/ E2 抽样表、runs/ 冻结运行、output/ 分数与论文表）
 ├── .work/                         # 本机 SQLite 调用缓存、向量索引、框架工作目录与沙箱（gitignored）
 └── log.md                         # 历史变更、新旧代号对照与往期裁决归档
 ```
@@ -101,11 +101,11 @@ python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒�
 # [已完成并冻结哈希] 1) 直接从 02-sources/02-Markdown 切出第 7/15 章连续正文窗口（20+12=32 页块，零依赖 04-knowledge）并执行双模型抽取
 python -m experiments.expkit.synth.cli_synth windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
-    --out experiments/data/drafting/windows
+    --out experiments/data/windows
 python -m experiments.expkit.synth.cli_synth extract \
-    --windows experiments/data/drafting/windows --chapters 7,15 --out experiments/data/drafting/drafts
+    --windows experiments/data/windows --chapters 7,15 --out experiments/data/drafting/drafts
 python -m experiments.expkit.synth.cli_synth diff --only windows \
-    --drafts experiments/data/drafting/drafts --windows experiments/data/drafting/windows \
+    --drafts experiments/data/drafting/drafts --windows experiments/data/windows \
     --chapters 7,15 --out experiments/data/drafting/synth
 
 # 2) [人工动作] 对照 review-windows.md，在 windows-ch{7,15}/review-windows-{mentions,statements}.csv
@@ -117,12 +117,12 @@ python -m experiments.expkit.synth.cli_synth build-gold \
 # 3) [E1 初评后执行] 赛后单盲池化补漏 -> 人工盲审 blind_pool_sheet.csv (accept/reject) -> 生成终版 gold/pooled
 python -m experiments.expkit.synth.blind_pool build \
     --runs experiments/data/runs --gold experiments/data/gold/adjudicated \
-    --windows experiments/data/drafting/windows --out experiments/data/gold/pooled
+    --windows experiments/data/windows --out experiments/data/gold/pooled
 python -m experiments.expkit.synth.blind_pool apply \
     --sheet experiments/data/gold/pooled/blind_pool_sheet.csv \
     --secret experiments/data/gold/pooled/pool_key_secret.json \
     --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled \
-    --runs experiments/data/runs --windows experiments/data/drafting/windows
+    --runs experiments/data/runs --windows experiments/data/windows
 ```
 
 ---
@@ -134,7 +134,7 @@ python -m experiments.expkit.synth.blind_pool apply \
 # 1) 从正式审定窗口金标确定性生成 120 题（自动折叠跨行换行并补齐无冠词别名）
 python -m experiments.expkit.qa.qa_gen \
     --gold-dir experiments/data/gold/adjudicated \
-    --windows-dir experiments/data/drafting/windows --chapters 7,15 \
+    --windows-dir experiments/data/windows --chapters 7,15 \
     --seed 7 --out experiments/data/gold/qa/qa.jsonl
 
 # 2) 导出 20 道无据题人工核验表 -> 人工填 human_verdict (verified_unsupported | drop) -> 回写并质检

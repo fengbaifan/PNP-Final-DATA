@@ -51,7 +51,7 @@ python -m experiments.expkit.synth.cli_synth build-gold \
 # 1) 从正式审定金标确定性生成 120 题（自动折叠跨行换行并补齐前导 the 无冠词别名）
 python -m experiments.expkit.qa.qa_gen \
     --gold-dir experiments/data/gold/adjudicated \
-    --windows-dir experiments/data/drafting/windows --chapters 7,15 \
+    --windows-dir experiments/data/windows --chapters 7,15 \
     --seed 7 --out experiments/data/gold/qa/qa.jsonl
 
 # 2) 导出 20 道无据题（unsupported）人工原书核验表
@@ -105,7 +105,7 @@ python -m experiments lint-qa \
 python -m experiments.expkit.match.cli_match \
     --runs experiments/data/runs \
     --gold experiments/data/gold/adjudicated \
-    --windows experiments/data/drafting/windows
+    --windows experiments/data/windows
 
 # 2) 人工审阅 experiments/data/gold/adjudicated/entity_matches_ambiguity.csv：
 #    确认同指的行拷入 entity_matches.csv 并设 confirmed=true；随后一键跑完整 E1 评分与统计报表：
@@ -161,7 +161,7 @@ python -m experiments e2-eval --version adjudicated
 python -m experiments.expkit.synth.blind_pool build \
     --runs experiments/data/runs \
     --gold experiments/data/gold/adjudicated \
-    --windows experiments/data/drafting/windows \
+    --windows experiments/data/windows \
     --out experiments/data/gold/pooled
 
 # 2) 人工打开 experiments/data/gold/pooled/blind_pool_sheet.csv，仅凭第 7/15 章原文对每条匿名命题
@@ -174,7 +174,7 @@ python -m experiments.expkit.synth.blind_pool apply \
     --gold-in experiments/data/gold/adjudicated \
     --gold-out experiments/data/gold/pooled \
     --runs experiments/data/runs \
-    --windows experiments/data/drafting/windows
+    --windows experiments/data/windows
 
 # 4) 基于 gold/pooled 重跑 E1 终评与 ESWA 论文统计主表/消融表
 python -m experiments eval --version pooled

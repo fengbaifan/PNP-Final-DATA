@@ -409,7 +409,7 @@ def main(argv: list[str] | None = None) -> None:
     p_b = sub.add_parser("build", help="从各参评系统首轮窗口子图抽样构建匿名盲审表")
     p_b.add_argument("--runs", required=True, help="runs 根目录（如 experiments/data/runs）")
     p_b.add_argument("--gold", required=True, help="审定金标目录（如 experiments/data/gold/adjudicated）")
-    p_b.add_argument("--windows", default=None, help="窗口目录（如 experiments/data/drafting/windows）")
+    p_b.add_argument("--windows", default=None, help="窗口目录（如 experiments/data/windows）")
     p_b.add_argument("--out", required=True, help="盲审表与密钥输出目录")
     p_b.add_argument("--max-per-system", type=int, default=25)
     p_b.add_argument("--seed", type=int, default=20261124)
