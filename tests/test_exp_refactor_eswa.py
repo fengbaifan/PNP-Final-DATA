@@ -72,6 +72,7 @@ def test_dual_track_runs_discovery_incremental_upsert_and_immutable_runs(tmp_pat
         common.write_run_meta(
             rdir, system="Onestep", run_id="r1", role=f"onestep_{trk}",
             role_cfg={"provider": trk, "model": "m", "model_track": trk, "snapshot_id": f"snap-{trk}"},
+            sampling=common.sampling_record({}, "http"),
         )
 
     # 1) 先只匹配 deepseek 轨，再增量匹配 glm 轨——验证不会清空 deepseek 轨配对

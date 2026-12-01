@@ -400,6 +400,7 @@ def cmd_e3_run(args: argparse.Namespace) -> int:
             "--run-id", args.run_id,
             "--out-root", args.out_root,
             "--top-k", str(args.top_k),
+            "--require-pinned-snapshot",     # 正式作答一律要求模型版本已写明，与 E1 各运行器同一口径
         ]
         if cond in ("BookRAG", "BookPlusKB"):
             cmd += ["--book-index", str(idx_dir / index_files["book"])]

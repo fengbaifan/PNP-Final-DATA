@@ -154,6 +154,16 @@ def _participant_roles() -> set[str]:
     return roles
 
 
+def test_answering_roles_declare_their_model_version():
+    """E3 的作答角色与其他参评角色同一要求：写明版本代号，正式运行的模型检查才拦得住换了版本。"""
+    from experiments.runners import common
+    models = json.loads(CFG.read_text(encoding="utf-8"))
+    passed = common.check_models(models, ("answer_open", "answer_closed"), "E3 问答",
+                                 require_pinned_snapshot=True)
+    assert passed["answer_open"]["snapshot_id"] == "glm-5.3"
+    assert passed["answer_closed"]["snapshot_id"] == "glm-5.3"
+
+
 def test_thinking_policy_is_channel_uniform():
     """通道级 thinking 裁定（2026-11-28）：走 CLI 的参评系统保持默认（不注入），
     走 API 的一律 disabled。GraphRAG/LightRAG 只能走 API，属结构性通道差异。"""

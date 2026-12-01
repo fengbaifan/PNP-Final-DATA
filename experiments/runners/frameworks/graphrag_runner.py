@@ -38,6 +38,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import yaml
 from pathlib import Path
 
 from experiments.expkit import run_bundle
@@ -123,22 +125,34 @@ def _write_settings(workdir: Path, models_cfg: dict,
     # FILL_FREEZE/密钥环境变量守卫（GraphRAG/LightRAG 共用实现，见 common.check_models）
     common.check_models(models_cfg, (chat_role, _EMBED_ROLE), "GraphRAG")
 
-    def _model_block(cfg: dict) -> str:
-        return (
-            "    model_provider: openai\n"
-            f"    model: {cfg['model']}\n"
-            "    auth_method: api_key\n"
-            f"    api_key: ${{{cfg['api_key_env']}}}\n"
-            f"    api_base: {cfg['base_url']}\n"
-            "    retry:\n"
-            "      type: exponential_backoff\n"
-            "    metrics:\n"
-            "      writer: file\n"
-            '      base_dir: "metrics"\n'
-        )
+    def _call_args_block(cfg: dict) -> str:
+        """采样参数写进 call_args 才会真正到达服务端：graphrag 把这一栏原样并进每一次模型调用。"""
+        dumped = yaml.safe_dump(common.framework_call_params(cfg), sort_keys=False,
+                                default_flow_style=False)
+        # call_args 在模型块内缩进 4 格，它的内容再缩进 2 格
+        return "    call_args:\n" + "".join("      " + ln + "\n" for ln in dumped.splitlines())
+
+    def _model_block(cfg: dict, *, with_call_args: bool = False) -> str:
+        lines = [
+            "    model_provider: openai\n",
+            f"    model: {cfg['model']}\n",
+            "    auth_method: api_key\n",
+            f"    api_key: ${{{cfg['api_key_env']}}}\n",
+            f"    api_base: {cfg['base_url']}\n",
+        ]
+        if with_call_args:
+            lines.append(_call_args_block(cfg))
+        lines += [
+            "    retry:\n",
+            "      type: exponential_backoff\n",
+            "    metrics:\n",
+            "      writer: file\n",
+            '      base_dir: "metrics"\n',
+        ]
+        return "".join(lines)
 
     settings = (
-        f"completion_models:\n  default_completion_model:\n{_model_block(chat)}"
+        f"completion_models:\n  default_completion_model:\n{_model_block(chat, with_call_args=True)}"
         f"embedding_models:\n  default_embedding_model:\n{_model_block(embed)}"
         # input.type 默认即 text（graphrag/config/defaults.py InputDefaults）；
         # 存储默认 file + input/output/logs/cache 相对根目录（load_config 时
@@ -504,9 +518,11 @@ def run(chapter_text: str, out_root: Path, run_id: str,
         json.loads((_CONFIGS / "frameworks.json").read_text(encoding="utf-8"))
         if (_CONFIGS / "frameworks.json").is_file() else {}
     )
+    role_cfg = models_cfg.get("roles", {}).get(role)
     common.write_run_meta(
         out_run_dir, system="GraphRAG", run_id=run_id,
-        role=role, role_cfg=models_cfg.get("roles", {}).get(role),
+        role=role, role_cfg=role_cfg,
+        sampling=common.sampling_record(role_cfg, "framework"),
         extra={"framework": "graphrag", "framework_version": fw_cfg.get("graphrag", "")},
     )
     return out_run_dir

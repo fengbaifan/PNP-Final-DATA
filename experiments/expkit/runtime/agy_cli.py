@@ -105,6 +105,9 @@ def _kill_tree(proc) -> None:
 
 
 class AgyCliClient:
+    #: 本客户端走的采样通道，运行记录据此写（见 runners.common.sampling_record）
+    SAMPLING_CHANNEL = "agy-cli"
+
     def __init__(
         self,
         model_cfg: dict,

@@ -11,6 +11,8 @@ from experiments.runners.ours import prepare_ours
 
 
 class FakeClient:
+    sampling_channel = "http"        # 直连客户端：会下发采样参数
+
     def __init__(self, reply: str):
         self.reply = reply
         self.prompts: list[str] = []

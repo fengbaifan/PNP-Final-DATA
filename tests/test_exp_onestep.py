@@ -7,6 +7,7 @@ from experiments.runners.baselines import onestep
 
 
 class FakeClient:
+    sampling_channel = "http"        # 直连客户端：会下发采样参数
     def __init__(self, content):
         self.content = content
         self.prompts = []
@@ -42,6 +43,27 @@ def test_onestep_run_writes_layout(tmp_path):
     cost = [json.loads(x) for x in (run_dir / "cost.jsonl").read_text(encoding="utf-8").splitlines()]
     assert cost[0]["system"] == "Onestep" and cost[0]["stage"] == "onestep"
     assert "{CHAPTER_TEXT}" not in fc.prompts[0] and "CH7 TEXT" in fc.prompts[0]
+
+
+def test_run_meta_records_only_what_the_client_channel_sends(tmp_path):
+    """同一个角色配置经无头命令行客户端运行时采样设置并不会下发：运行记录写空值，不照抄配置；
+    经直连客户端运行时才写下发了什么。"""
+    class HeadlessClient(FakeClient):
+        sampling_channel = "claude-cli"
+
+    headless = onestep.run(
+        chapter_text="t", client=HeadlessClient(_out([{"name": "X", "type": "term"}], [])),
+        out_root=tmp_path, run_id="r1",
+        role_cfg={"provider": "claude-cli", "model": "glm-5.3", "thinking": "disabled"})
+    meta = json.loads((headless / "_meta.json").read_text(encoding="utf-8"))
+    assert meta["temperature"] is None and meta["thinking"] is None
+
+    direct = onestep.run(
+        chapter_text="t", client=FakeClient(_out([{"name": "X", "type": "term"}], [])),
+        out_root=tmp_path, run_id="r2",
+        role_cfg={"provider": "deepseek", "model": "deepseek-flash", "thinking": "disabled"})
+    meta = json.loads((direct / "_meta.json").read_text(encoding="utf-8"))
+    assert meta["temperature"] == 0.0 and meta["thinking"] == "disabled"
 
 
 def test_onestep_fenced_object_output(tmp_path):

@@ -111,6 +111,9 @@ def _kill_tree(proc) -> None:
 
 
 class ClaudeCliClient:
+    #: 本客户端走的采样通道，运行记录据此写（见 runners.common.sampling_record）
+    SAMPLING_CHANNEL = "claude-cli"
+
     def __init__(self, model_cfg: dict, max_retries: int = 3,
                  timeout: int | None = None, retry_delay: float = 2.0):
         self.cfg = model_cfg

@@ -250,6 +250,9 @@ def _build_index(chapter_text: str, workdir: Path,
         from lightrag.llm.openai import openai_complete_if_cache, openai_embed
         from lightrag.utils import EmbeddingFunc
 
+        # 采样参数在这里才会真正到达服务端：适配函数把多余的关键字原样并入对服务端的请求
+        call_params = common.framework_call_params(chat)
+
         async def llm_func(prompt, system_prompt=None, history_messages=None,
                            **kwargs):
             return await openai_complete_if_cache(
@@ -257,7 +260,7 @@ def _build_index(chapter_text: str, workdir: Path,
                 history_messages=history_messages or [],
                 base_url=chat["base_url"],
                 api_key=os.environ[chat["api_key_env"]],
-                token_tracker=llm_tracker, **kwargs)
+                token_tracker=llm_tracker, **call_params, **kwargs)
 
         dim = embed.get("embedding_dim")
         if not dim:
@@ -515,9 +518,11 @@ def run(chapter_text: str, out_root: Path, run_id: str,
         json.loads((_CONFIGS / "frameworks.json").read_text(encoding="utf-8"))
         if (_CONFIGS / "frameworks.json").is_file() else {}
     )
+    role_cfg = models_cfg.get("roles", {}).get(role)
     common.write_run_meta(
         out_run_dir, system="LightRAG", run_id=run_id,
-        role=role, role_cfg=models_cfg.get("roles", {}).get(role),
+        role=role, role_cfg=role_cfg,
+        sampling=common.sampling_record(role_cfg, "framework"),
         extra={"framework": "lightrag-hku", "framework_version": fw_cfg.get("lightrag_hku", "")},
     )
     return out_run_dir

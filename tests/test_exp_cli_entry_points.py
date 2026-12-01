@@ -162,6 +162,14 @@ def test_e3_run_refuses_when_the_only_graphrag_run_has_no_index(tmp_path, monkey
         exp_cli.main(["e3-run", "--conditions", "GraphRAG", "--track", "glm", "--dry-cmd"])
 
 
+def test_e3_run_demands_a_declared_model_version(capsys):
+    """E3 正式作答与其他参评系统的运行同一要求：模型版本代号须已写明，由作答命令自己检查。"""
+    with pytest.raises(SystemExit) as exc:
+        exp_cli.main(["e3-run", "--conditions", "ClosedBook", "--dry-cmd"])
+    assert exc.value.code == 0
+    assert " --require-pinned-snapshot" in capsys.readouterr().out
+
+
 def test_e4_eval_refuses_when_no_round_matches_the_requested_baseline(tmp_path, monkeypatch):
     """扰动对比要拿基线轮作参照；找不到所指的那一轮就停下，不拿排在最前的轮次顶替。"""
     entities = [{"entity_id": "e1", "name": "Guercino", "type": "person"}]

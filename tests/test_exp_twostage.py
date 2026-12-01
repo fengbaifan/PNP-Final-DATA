@@ -8,6 +8,7 @@ from experiments.runners.baselines import twostage
 
 class SeqClient:
     """按调用序弹出预设回复的假 client；记录每次 prompt 与 cost_row 的 usage。"""
+    sampling_channel = "http"        # 直连客户端：会下发采样参数
 
     def __init__(self, replies):
         self.replies = list(replies)

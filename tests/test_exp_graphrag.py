@@ -96,6 +96,31 @@ def test_write_settings_wires_models_cfg(tmp_path, monkeypatch):
     assert "organization" not in text and "geo" not in text   # 默认词表已替换
 
 
+def test_write_settings_passes_sampling_to_the_framework(tmp_path, monkeypatch):
+    """运行器此前只在运行记录里写“温度 0、关思考”，从没交给框架。GraphRAG 只认配置里的 call_args——
+    它会被原样并进每一次模型调用——所以采样参数必须写在这里。"""
+    monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    cfg = {"roles": dict(_CFG["roles"])}
+    cfg["roles"]["graphrag_index"] = dict(_CFG["roles"]["graphrag_index"], thinking="disabled")
+    graphrag_runner._write_settings(tmp_path, cfg)
+    import yaml
+    settings = yaml.safe_load((tmp_path / "settings.yaml").read_text(encoding="utf-8"))
+    assert settings["completion_models"]["default_completion_model"]["call_args"] == {
+        "temperature": 0.0, "extra_body": {"thinking": {"type": "disabled"}}}
+
+
+def test_run_meta_says_the_sampling_went_through_the_framework(tmp_path, monkeypatch):
+    """经框架下发的采样设置，运行记录要照实说是经框架下发的。"""
+    monkeypatch.setattr(graphrag_runner, "_build_index",
+                        lambda text, workdir, models_cfg: ([], [], None))
+    run_dir = graphrag_runner.run(chapter_text="CH7 TEXT", out_root=tmp_path,
+                                  run_id="r1", workdir=tmp_path / "work")
+    meta = json.loads((run_dir / "_meta.json").read_text(encoding="utf-8"))
+    assert meta["temperature"] == 0.0 and meta["thinking"] == "disabled"
+    assert "框架" in meta["temperature_note"]
+
+
 def test_write_settings_guards_fill_freeze_and_missing_env(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHRAG_DEEPSEEK_API_KEY", "sk-test")
     monkeypatch.setenv("GLM_API_KEY", "sk-test")

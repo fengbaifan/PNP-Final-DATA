@@ -36,6 +36,9 @@ def _body_text(resp) -> str:
 
 
 class ChatClient:
+    #: 本客户端走的采样通道，运行记录据此写（见 runners.common.sampling_record）
+    SAMPLING_CHANNEL = "http"
+
     def __init__(self, model_cfg: dict, transport=None, max_retries: int = 3,
                  timeout: int = 180, retry_delay: float = 2.0):
         self.cfg = model_cfg

@@ -168,6 +168,8 @@
       "provider": "claude-cli",
       "cli": "claude",
       "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "glm-5.3",
       "cli_env": {
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
       },
@@ -181,6 +183,8 @@
       "provider": "claude-cli",
       "cli": "claude",
       "model": "glm-5.3",
+      "model_track": "glm",
+      "snapshot_id": "glm-5.3",
       "cli_env": {
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"
       },

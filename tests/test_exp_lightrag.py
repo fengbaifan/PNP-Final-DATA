@@ -186,6 +186,64 @@ def test_build_index_injects_entity_types_guidance(tmp_path, monkeypatch):
     assert captured["max_graph_nodes"] == 100000    # 既有参数不受注入影响
 
 
+def test_build_index_passes_sampling_to_every_model_call(tmp_path, monkeypatch):
+    """运行器此前只在运行记录里写“温度 0、关思考”，从没交给框架。LightRAG 的模型函数由运行器提供，
+    交给它的参数会被原样并入对服务端的请求，所以采样参数必须在这里下发。"""
+    import asyncio
+    import types
+    import lightrag
+    import lightrag.llm.openai as lightrag_openai
+
+    async def _empty_kg(_sel):
+        return types.SimpleNamespace(is_truncated=False, nodes=[], edges=[])
+
+    async def _no_failed(statuses, strict=True):
+        return {}
+
+    captured: dict = {}
+    calls: list[dict] = []
+
+    class FakeRAG:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+            self.doc_status = types.SimpleNamespace(get_docs_by_statuses=_no_failed)
+            self.chunk_entity_relation_graph = types.SimpleNamespace(get_knowledge_graph=_empty_kg)
+
+        async def initialize_storages(self):
+            pass
+
+        async def ainsert(self, text):
+            pass
+
+        async def finalize_storages(self):
+            pass
+
+    async def fake_complete(model, prompt, **kwargs):
+        calls.append(kwargs)
+        return "{}"
+
+    monkeypatch.setattr(lightrag, "LightRAG", FakeRAG)
+    monkeypatch.setattr(lightrag_openai, "openai_complete_if_cache", fake_complete)
+    monkeypatch.setenv("LIGHTRAG_DEEPSEEK_API_KEY", "sk-test")
+    monkeypatch.setenv("GLM_API_KEY", "sk-test")
+    cfg = {"roles": {"lightrag_index": dict(_CFG["roles"]["lightrag_index"], thinking="disabled"),
+                     "embed_unified": dict(_CFG["roles"]["embed_unified"], embedding_dim=2048)}}
+    lightrag_runner._build_index("CH7", tmp_path / "w", cfg)
+
+    asyncio.run(captured["llm_model_func"]("抽取"))
+    assert {"temperature": 0.0, "extra_body": {"thinking": {"type": "disabled"}}}.items() <= calls[0].items()
+
+
+def test_run_meta_says_the_sampling_went_through_the_framework(tmp_path, monkeypatch):
+    """经框架下发的采样设置，运行记录要照实说是经框架下发的。"""
+    monkeypatch.setattr(lightrag_runner, "_build_index", lambda text, workdir, models_cfg: ([], []))
+    run_dir = lightrag_runner.run(chapter_text="CH7 TEXT", out_root=tmp_path,
+                                  run_id="r1", workdir=tmp_path / "w")
+    meta = json.loads((run_dir / "_meta.json").read_text(encoding="utf-8"))
+    assert meta["temperature"] == 0.0 and meta["thinking"] == "disabled"
+    assert "框架" in meta["temperature_note"]
+
+
 def test_reset_workdir_refuses_foreign_directory(tmp_path):
     # 护栏：非空且无 LightRAG 工件特征、也不在默认工作根下——拒绝清空。
     foreign = tmp_path / "foreign"

@@ -176,6 +176,7 @@ def run(
         run_id=run_id,
         role=role,
         role_cfg=eff_cfg if isinstance(eff_cfg, dict) else None,
+        sampling=common.client_sampling(client, eff_cfg if isinstance(eff_cfg, dict) else None),
         prompt_paths=[pdir / "twostage_entities.md", pdir / "twostage_relations.md"],
         extra=extra,
     )

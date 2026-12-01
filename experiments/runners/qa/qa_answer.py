@@ -5,7 +5,9 @@
    120 题中途断网/超时后重跑秒级恢复；
 2. 支持 `--limit N` 与 `--question-ids q1,q2` 单步 Debug 开关；
 3. 在 `run.json` 中自动统计并披露该条件检索上下文的平均字符数与估算 token 预算（`context_budget`），
-   直接支撑论文对不同检索形态上下文规模透明度的披露。
+   直接支撑论文对不同检索形态上下文规模透明度的披露；
+4. 作答目录写 `_meta.json`（与其他运行器同一个函数）：作答模型的标识、版本、通道、代码提交与
+   实际下发的采样设置，外加这个条件在检索侧用到的模型角色与索引。
 """
 from __future__ import annotations
 
@@ -17,22 +19,33 @@ from pathlib import Path
 
 from experiments.expkit import matrix
 from experiments.expkit.runtime import jsonio
+from experiments.runners import common
+from experiments.runners.frameworks import framework_retrieval as fr
 
 # 可作答的条件就是 matrix.yaml 的 qa_conditions；每个条件怎么取上下文见 build_context。
 CONDITIONS = tuple(matrix.qa_conditions())
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "configs" / "prompts" / "qa_answer.md"
 CLOSED_PROMPT_PATH = Path(__file__).resolve().parents[2] / "configs" / "prompts" / "qa_answer_closed.md"
 
+#: 用向量索引检索的条件都会用到的两个模型角色（向量与重排）
+VECTOR_ROLES = ("embed_unified", "rerank_unified")
+
 
 @dataclass
 class Deps:
-    """作答依赖（检索器可注入，离线测试用假对象）。"""
+    """作答依赖（检索器可注入，离线测试用假对象）。
+
+    role_cfg 是作答角色在 models.json 里的配置。retrieval_roles 与 retrieval_sources 记这个条件在
+    检索侧用到的模型角色与索引，由接线的地方（main）声明，随作答模型一起写进运行记录。"""
 
     client: object
     answer_role: str
+    role_cfg: dict | None = None
     book_retriever: object | None = None
     kb_retriever: object | None = None
     framework_context: object | None = None
+    retrieval_roles: tuple[str, ...] = ()
+    retrieval_sources: dict | None = None
 
 
 def _norm_items(hits: list[dict]) -> list[dict]:
@@ -182,6 +195,18 @@ def run(questions: list[dict], condition: str, deps: Deps, out_root, run_id: str
         ),
         encoding="utf-8",
     )
+    # 与其他运行器同一份运行记录：这一轮用的是什么模型、哪一版代码、下发了什么采样设置
+    common.write_run_meta(
+        out_dir, system=condition, run_id=run_id,
+        sampling=common.client_sampling(deps.client, deps.role_cfg),
+        role=deps.answer_role, role_cfg=deps.role_cfg,
+        prompt_paths=[active_prompt_path],
+        extra={
+            "condition": condition,
+            "retrieval_roles": list(deps.retrieval_roles),
+            "retrieval_sources": deps.retrieval_sources or {},
+        },
+    )
     return out_dir
 
 
@@ -213,35 +238,67 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--limit", type=int, default=None, help="Debug 开关：仅运行前 N 道题")
     ap.add_argument("--question-ids", default=None, help="Debug 开关：逗号分隔仅运行指定 question_id")
     ap.add_argument("--no-cache", action="store_true", help="禁用本地 SQLite 断点续跑缓存")
+    ap.add_argument("--require-pinned-snapshot", action="store_true",
+                    help="正式作答门禁：要求作答角色与检索侧模型角色的 snapshot_id 已写明版本代号")
     args = ap.parse_args(argv)
 
     models = llm.load_models("experiments/configs/models.json")
-    ns = None if args.no_cache else f"qa:{args.condition}:{args.answer_role}:{args.run_id}:k{args.top_k}"
-    client = llm.client_for_role(models, args.answer_role, cache_namespace=ns)
-    deps = Deps(client=client, answer_role=args.answer_role)
-    k_embed = max(20, args.top_k * 2)
+
+    # 检索侧用到哪些模型角色与索引，由接线的地方在这里登记，随作答模型一起进运行记录。
+    retrieval_roles: list[str] = []
+    retrieval_sources: dict = {}
     if args.condition in ("BookRAG", "BookPlusKB"):
         if not args.book_index:
             raise SystemExit("条件 BookRAG/BookPlusKB 需要 --book-index")
+        retrieval_roles += VECTOR_ROLES
+        retrieval_sources["book_index"] = args.book_index
+    if args.condition in ("KB", "BookPlusKB", "KB-Enriched"):
+        if not args.kb_index:
+            raise SystemExit("条件 KB/BookPlusKB/KB-Enriched 需要 --kb-index")
+        retrieval_roles += VECTOR_ROLES
+        retrieval_sources["kb_index"] = args.kb_index
+    if args.condition == "GraphRAG":
+        # 上下文构建时给实体描述与查询现算向量，不调模型
+        if not args.graphrag_index_dir:
+            raise SystemExit("条件 GraphRAG 需要 --graphrag-index-dir")
+        retrieval_roles.append("embed_unified")
+        retrieval_sources["graphrag_index_dir"] = args.graphrag_index_dir
+    if args.condition == "LightRAG":
+        # mix 模式检索前有一次模型调用抽关键词，另有一次向量调用
+        if not args.lightrag_workdir:
+            raise SystemExit("条件 LightRAG 需要 --lightrag-workdir")
+        retrieval_roles += [fr.LIGHTRAG_QUERY_ROLE, "embed_unified"]
+        retrieval_sources["lightrag_workdir"] = args.lightrag_workdir
+
+    # 与其他运行器同一道模型配置检查：密钥齐、模型不是占位；正式作答另要求写明版本代号
+    chat_roles = tuple(dict.fromkeys([args.answer_role] + [r for r in retrieval_roles if r == fr.LIGHTRAG_QUERY_ROLE]))
+    common.check_models(models, chat_roles, "E3 问答",
+                        require_pinned_snapshot=args.require_pinned_snapshot)
+    other_roles = tuple(r for r in dict.fromkeys(retrieval_roles) if r not in chat_roles)
+    if other_roles:
+        common.check_models(models, other_roles, "E3 问答")
+
+    ns = None if args.no_cache else f"qa:{args.condition}:{args.answer_role}:{args.run_id}:k{args.top_k}"
+    client = llm.client_for_role(models, args.answer_role, cache_namespace=ns)
+    deps = Deps(
+        client=client, answer_role=args.answer_role,
+        role_cfg=models["roles"][args.answer_role],
+        retrieval_roles=tuple(dict.fromkeys(retrieval_roles)),
+        retrieval_sources=retrieval_sources,
+    )
+    k_embed = max(20, args.top_k * 2)
+    if args.condition in ("BookRAG", "BookPlusKB"):
         emb = embed_mod.EmbedClient(models["roles"]["embed_unified"])
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.book_retriever = _npz_retriever(args.book_index, emb, rr, k_embed=k_embed, k_final=args.top_k)
     if args.condition in ("KB", "BookPlusKB", "KB-Enriched"):
-        if not args.kb_index:
-            raise SystemExit("条件 KB/BookPlusKB/KB-Enriched 需要 --kb-index")
         emb = embed_mod.EmbedClient(models["roles"]["embed_unified"])
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.kb_retriever = _npz_retriever(args.kb_index, emb, rr, k_embed=k_embed, k_final=args.top_k)
-    if args.condition in ("GraphRAG", "LightRAG"):
-        from experiments.runners.frameworks import framework_retrieval as fr
-        if args.condition == "GraphRAG":
-            if not args.graphrag_index_dir:
-                raise SystemExit("条件 GraphRAG 需要 --graphrag-index-dir")
-            deps.framework_context = fr.make_graphrag_context(args.graphrag_index_dir)
-        else:
-            if not args.lightrag_workdir:
-                raise SystemExit("条件 LightRAG 需要 --lightrag-workdir")
-            deps.framework_context = fr.make_lightrag_context(args.lightrag_workdir)
+    if args.condition == "GraphRAG":
+        deps.framework_context = fr.make_graphrag_context(args.graphrag_index_dir)
+    if args.condition == "LightRAG":
+        deps.framework_context = fr.make_lightrag_context(args.lightrag_workdir)
 
     questions = [
         json.loads(x) for x in Path(args.qa).read_text(encoding="utf-8").splitlines() if x.strip()

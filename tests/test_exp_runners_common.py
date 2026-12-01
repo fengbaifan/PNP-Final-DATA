@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from experiments.runners import common
 
 
@@ -42,28 +44,44 @@ def test_slugify():
     assert common.slugify("  ") == "entity"             # 兜底非空
 
 
-def test_run_meta_temperature_only_records_what_was_sent(tmp_path):
-    """S6：CLI 通道不下发采样参数，_meta 必须记 null 而不是 0.0。"""
-    cli_meta = common.write_run_meta(
-        tmp_path / "glm", system="Onestep", run_id="r1", role="onestep_glm",
-        role_cfg={"provider": "claude-cli", "model": "glm-5.3"})
-    meta = json.loads(cli_meta.read_text(encoding="utf-8"))
-    assert meta["temperature"] is None                    # 未下发 ≠ 0.0
-    assert "未下发" in meta["temperature_note"]
+def test_run_meta_records_the_sampling_of_the_channel_that_was_used(tmp_path):
+    """采样设置按实际使用的通道记录，不按服务方名字推断：同一条角色配置，直连与经框架调用都会下发；
+    换到无头命令行通道，配置里写着 disabled 也没下发，只能记空值。"""
+    role_cfg = {"provider": "deepseek", "model": "deepseek-flash", "thinking": "disabled"}
 
-    api_meta = common.write_run_meta(
-        tmp_path / "ds", system="Onestep", run_id="r1", role="onestep_main",
-        role_cfg={"provider": "deepseek", "model": "deepseek-flash"})
-    api = json.loads(api_meta.read_text(encoding="utf-8"))
-    assert api["temperature"] == 0.0                      # OpenAI 兼容通道实下发
-    assert "实下发" in api["temperature_note"]
+    def meta(name: str, sampling: dict) -> dict:
+        return json.loads(common.write_run_meta(
+            tmp_path / name, system="X", run_id="r1", role_cfg=role_cfg, sampling=sampling,
+        ).read_text(encoding="utf-8"))
 
-    unknown = json.loads((common.write_run_meta(
-        tmp_path / "x", system="Onestep", run_id="r1")).read_text(encoding="utf-8"))
-    assert unknown["temperature"] is None                 # 通道不可核对时不记值
+    http = meta("http", common.sampling_record(role_cfg, "http"))
+    assert http["temperature"] == 0.0 and http["thinking"] == "disabled"
+    assert "实下发" in http["temperature_note"]
+
+    framework = meta("fw", common.sampling_record(role_cfg, "framework"))
+    assert framework["temperature"] == 0.0 and framework["thinking"] == "disabled"
+    assert "框架" in framework["temperature_note"]
+
+    cli = meta("cli", common.sampling_record(role_cfg, "claude-cli"))
+    assert cli["temperature"] is None and cli["thinking"] is None
+    assert "未下发" in cli["temperature_note"]
 
 
-def test_sampling_record_cli_providers_are_all_covered():
-    for provider in ("claude-cli", "agy-cli"):
-        rec = common.sampling_record({"provider": provider})
-        assert rec["temperature"] is None and rec["temperature_note"]
+def test_sampling_without_a_thinking_switch_is_recorded_as_not_sent():
+    """角色没配思考开关时哪个通道都不下发它，记录写 None，而不是把缺省当成 disabled。"""
+    for channel in ("http", "framework", "agy-cli"):
+        assert common.sampling_record({}, channel)["thinking"] is None
+
+
+def test_framework_call_params_match_the_direct_channel():
+    """交给框架的采样参数与直连通道下发的是同一组；角色没配思考开关就不带这一项。"""
+    assert common.framework_call_params({"thinking": "disabled"}) == {
+        "temperature": 0.0, "extra_body": {"thinking": {"type": "disabled"}}}
+    assert common.framework_call_params({}) == {"temperature": 0.0}
+
+
+def test_run_meta_requires_the_caller_to_say_what_was_sent(tmp_path):
+    """不说明采样设置就写不了运行记录，免得退回按服务方名字推断。"""
+    with pytest.raises(TypeError, match="sampling"):
+        common.write_run_meta(tmp_path / "x", system="X", run_id="r1",
+                              role_cfg={"provider": "deepseek"})

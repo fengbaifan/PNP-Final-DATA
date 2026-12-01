@@ -99,6 +99,7 @@ def run(
         run_id=run_id,
         role=role,
         role_cfg=eff_cfg if isinstance(eff_cfg, dict) else None,
+        sampling=common.client_sampling(client, eff_cfg if isinstance(eff_cfg, dict) else None),
         prompt_paths=[Path(prompt_path)],
     )
     return run_dir

@@ -37,7 +37,14 @@ from functools import partial
 from pathlib import Path
 
 from experiments.expkit.runtime import envload
+from experiments.runners import common
+
 # ---------------------------------------------------------------- LightRAG
+
+#: LightRAG 检索前抽关键词所用的模型角色。E3 作答的运行记录与模型检查也从这里取，与实际调用保持一致。
+#: 它不随模型轨切换（glm 轨的索引也用它抽关键词），这是已知缺陷；写在一处只是让记录如实反映它。
+LIGHTRAG_QUERY_ROLE = "lightrag_index"
+
 
 def make_lightrag_context(workdir, rag=None):
     """返回 callable(query) -> 检索上下文文本；异常照抛（不静默降级）。"""
@@ -64,7 +71,7 @@ def _build_lightrag(workdir: Path):
     from experiments.expkit.runtime import llm as llm_mod
     envload.load_local_env()
     models = llm_mod.load_models("experiments/configs/models.json")
-    chat = models["roles"]["lightrag_index"]  # 关键词抽取用（mix 模式必需，随 LightRAG 批密钥）
+    chat = models["roles"][LIGHTRAG_QUERY_ROLE]  # 关键词抽取用（mix 模式必需，随 LightRAG 批密钥）
     emb = models["roles"]["embed_unified"]
 
     async def llm_func(prompt, system_prompt=None, history_messages=None, **kw):
@@ -72,7 +79,8 @@ def _build_lightrag(workdir: Path):
             chat["model"], prompt, system_prompt=system_prompt,
             history_messages=history_messages or [],
             base_url=chat["base_url"],
-            api_key=os.environ[chat["api_key_env"]], **kw)
+            api_key=os.environ[chat["api_key_env"]],
+            **common.framework_call_params(chat), **kw)
 
     async def _probe_dim():
         v = await openai_embed.func(texts=["dimension probe"], model=emb["model"],

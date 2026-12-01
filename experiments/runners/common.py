@@ -127,30 +127,59 @@ _SAMPLING_NOTES = {
 }
 
 
-def sampling_record(role_cfg: dict | None) -> dict:
-    """_meta.json 的采样参数记号：只记真正下发的值，没下发就记 null。
+def framework_call_params(role_cfg: dict | None) -> dict:
+    """框架通道交给框架模型调用的采样参数（GraphRAG 写进配置的 call_args，LightRAG 交给适配函数）。
 
-    返回两键——temperature（float=实下发；None=未下发）与 temperature_note
-    （记号依据）。None 不是"缺省 0.0"，读表时不得按 0.0 解释。
+    与直连通道下发的是同一组：温度取 API_TEMPERATURE；角色配置了 thinking 才下发思考开关，
+    经 extra_body 进请求体。这个字典既用于真正下发，也用于运行记录（见 sampling_record），两处不会走样。
     """
-    provider = str((role_cfg or {}).get("provider") or "")
-    if provider in CLI_NO_SAMPLING_PROVIDERS:
-        return {"temperature": None,
-                "temperature_note": _SAMPLING_NOTES[provider]}
-    if provider:
-        return {"temperature": API_TEMPERATURE,
+    params: dict = {"temperature": API_TEMPERATURE}
+    thinking = (role_cfg or {}).get("thinking")
+    if thinking:
+        params["extra_body"] = {"thinking": {"type": thinking}}
+    return params
+
+
+def sampling_record(role_cfg: dict | None, channel: str) -> dict:
+    """运行元数据里的采样参数：记这个通道实际下发的东西，没下发就记 None。
+
+    channel 由调用方给出，因为它才知道自己走的哪条路：`http`（直连 /chat/completions）、
+    `framework`（经 GraphRAG / LightRAG 的模型调用）、`claude-cli` / `agy-cli`（无头命令行）。
+    不按角色的服务方名字推断——同一个服务方既可能被直连、也可能经框架调用，
+    此前两条图框架基线的记录正是这样把没下发的设置写成了已下发。
+    返回三键：temperature、thinking（实下发的值；None=未下发）与 temperature_note（记号依据）。
+    None 不是"缺省 0.0"，读表时不得按 0.0 解释。
+    """
+    role_cfg = role_cfg or {}
+    if channel == "http":
+        return {"temperature": API_TEMPERATURE, "thinking": role_cfg.get("thinking"),
                 "temperature_note": "OpenAI 兼容 /chat/completions 实下发"}
-    return {"temperature": None,
-            "temperature_note": "角色未提供 provider，无法核对通道；不记温度"}
+    if channel == "framework":
+        params = framework_call_params(role_cfg)
+        return {"temperature": params["temperature"],
+                "thinking": role_cfg.get("thinking") if "extra_body" in params else None,
+                "temperature_note": "经框架的模型调用下发（GraphRAG 的 call_args / LightRAG 的适配函数）"}
+    if channel in CLI_NO_SAMPLING_PROVIDERS:
+        return {"temperature": None, "thinking": None,
+                "temperature_note": _SAMPLING_NOTES[channel]}
+    raise ValueError(f"未知采样通道 {channel!r}（可选：http / framework / claude-cli / agy-cli）")
 
 
-def write_run_meta(run_dir: Path, *, system: str, run_id: str,
+def client_sampling(client, role_cfg: dict | None = None) -> dict:
+    """按客户端自己声明的通道出采样记录：直连客户端会下发采样参数，两个无头命令行客户端不会，以它为准。"""
+    cfg = role_cfg if isinstance(role_cfg, dict) else getattr(client, "cfg", None)
+    return sampling_record(cfg, client.sampling_channel)
+
+
+def write_run_meta(run_dir: Path, *, system: str, run_id: str, sampling: dict,
                    role: str | None = None, role_cfg: dict | None = None,
                    prompt_paths: list[Path] | None = None,
                    extra: dict | None = None) -> Path:
     """落盘 run_dir/_meta.json 运行复现元数据（6.D1 / M20）：角色、服务方、模型标识、
-    版本快照标识、代码 Git commit、显式计价币种、采样参数（按通道如实记号，
-    见 sampling_record）与提示词 SHA-256 指纹。"""
+    版本快照标识、代码 Git commit、显式计价币种、采样参数与提示词 SHA-256 指纹。
+
+    `sampling` 是调用方给的采样记录（sampling_record 的结果）：谁下发，谁出记录。
+    这里不替调用方推断通道，所以它是必填的。"""
     import hashlib
     from datetime import datetime, timezone
 
@@ -169,8 +198,7 @@ def write_run_meta(run_dir: Path, *, system: str, run_id: str,
         "model": role_cfg.get("model", ""),
         "model_track": role_cfg.get("model_track", ""),
         "snapshot_id": role_cfg.get("snapshot_id", ""),
-        "thinking": role_cfg.get("thinking"),
-        **sampling_record(role_cfg),
+        **sampling,
         "cost_currency": "CNY",
         "git_commit": _git_head_commit(),
         "prompt_sha256": prompts_sha,
