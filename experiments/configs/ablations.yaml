@@ -29,6 +29,8 @@ conditions:
     external_rule: >
       3. 本条件（Ours-2Stage，6.D1 流程粒度消融）不执行独立 S3 外部身份核对与 S5 外部补足，全程仅基于两章原书输入分两步（第 1 步分段+实体建表，第 2 步关系裁决+行级证据绑定）产出纯书内 `origin=book` 产物。
     disable_skills: ["verify", "enrich"]
+    # 被停用的 Skill 在沙箱里整文件换成这段说明（frontmatter 与标题由组装脚本生成）
+    disabled_skill_note: "本运行为 6.D1 定义的同契约两阶段粒度消融（`Ours-2Stage`）：不独立执行 S3 外部身份对齐与 S5 外部补足，全部运行压缩为两阶段——（1）原书分段与九类实体直接建卡（含段落锚点与书内描述）；（2）在已建实体上直接抽取并绑定行级证据产出 v12 规范 `formal` 关系（纯书内 `origin=book`）。"
     banner_targets: [".agents/pipeline.md", ".agents/skills/ingest/SKILL.md", ".agents/skills/relate/SKILL.md"]
 
   Ours-NoAlign:
@@ -39,6 +41,30 @@ conditions:
       3. 本条件（Ours-NoAlign）依消融定义跳过 S3 跨名语义消歧与外部身份核对；S5 若采用外部权威源补足，须遵守第 4 条双源隔离与快照归档。
     pipeline_row_overrides:
       "S3": "| S3 身份对齐（Ours-NoAlign 消融） | `alignment.csv` | 不做身份对齐；仅按名称 casefold 精确匹配去重 | 每候选有 same/new 决定；same 仅当 casefold 名称一致；不做外部核对 |"
+    # 整文件替换沙箱里的 .agents/skills/<名字>/SKILL.md（内容是带 frontmatter 的完整文件）
+    skill_replacements:
+      verify: |
+        ---
+        name: verify
+        kind: leaf
+        phase: current
+        triggers:
+          - verify
+          - 知识元对齐
+          - 验证知识元
+          - 冲突裁决
+        description: 【Ours-NoAlign 消融】不执行 S3 身份对齐；实体仅按名称 casefold 精确匹配去重，仍产出 alignment.csv。
+        ---
+
+        # verify（Ours-NoAlign 消融版）
+
+        本运行跳过 S3 身份对齐（agent-runs.md 消融定义）。规则：
+
+        1. 不做任何身份语义比较：不比较别名、身份、年代、作品或外部记录；“同名不等于同一对象”的判断、跨名称消歧一律不执行。
+        2. 同一性唯一判据：名称精确匹配——casefold 后字符串一致即 same，否则 new。
+        3. 仍产出 `alignment.csv`，decision 只取 same/new：same 仅当 casefold 名称一致；其余一律 new。不使用 external_source/external_id，不做任何外部核对。
+        4. 遇明显同指（同一人物的不同译名、别名等）也不合并——这正是被消融的能力；保持 new 并照常进入 S4。
+        5. 冲突处理最小化：仅记录字面异常，不触发身份复核回环。
 
   Ours-NoEvidence:
     stage1_included: true
@@ -59,4 +85,7 @@ conditions:
     drop_taxonomy_headings:
       - "按语境辨认边界"
       - "家族、成员与家户"
+    # 尾部结语（“类型数量不是提取配额…”一段）跟在被裁小节之后、没有自己的二级标题，靠这句认出来；
+    # 裁完后它必须还在，不在就中止，不悄悄连它一起裁掉
+    taxonomy_tail_anchor: "类型数量不是提取配额"
     banner_targets: [".agents/skills/ingest/SKILL.md"]

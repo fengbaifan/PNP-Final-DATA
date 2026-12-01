@@ -1,13 +1,15 @@
 """Ours-* 运行沙箱组装脚本（声明式配置驱动 + 结构化 Markdown 转换，支持双模型轨目录）。
 
-改进要点：
-1. 消融条件与规则差异收敛至 `experiments/configs/ablations.yaml` 单一真源，不再在 Python 代码硬编码大段散文；
-2. 废除脆弱的“搜中文原句精确替换”：
-   - 对 `.agents/pipeline.md` 按 Markdown 表格阶段列（`| S3 ...` / `| S6 ...`）结构化替换行；
-   - 对 `01-domain/taxonomy-registry.md`（受冻结哈希保护不改原文件）在沙箱副本上按二级标题 `## ...`
-     结构化裁剪语境章节；
+要点：
+1. 消融条件与规则差异都写在 `experiments/configs/ablations.yaml`：停用说明、整文件替换的 Skill 文本、
+   阶段行替换、要裁掉的小节与尾部结语锚点。本文件只留对各条件通用的拼装逻辑与沙箱入口模板（`agents_md`）；
+2. 裁剪按结构定位，定位不到或对不上就中止，不去搜中文原句、也不猜：
+   - 对 `.agents/pipeline.md` 按 Markdown 阶段表的行（`| S3 ...` / `| S6 ...`）替换；
+   - 对 `01-domain/taxonomy-registry.md`（受冻结哈希保护，不改原文件）在沙箱副本上按二级标题 `## ...`
+     裁掉语境小节，保留九类词表与尾部结语；
    - 对 `.agents/skills/*/SKILL.md` 在 YAML frontmatter 之后紧接注入醒目消融横幅（同时保留文末覆盖节），
      避免 Agent 先读完百行原规则再在文末看到冲突指令；
+   - 中途中止时不留半裁剪的沙箱；
 3. 支持 `--out-root` / `--track`（如 `--track glm` 或 `--track deepseek`），使双模型轨沙箱与正式 `runs/<track>/` 对齐。
 """
 from __future__ import annotations
@@ -52,29 +54,6 @@ EVIDENCE_CLAUSE: dict[str, str] = {
     k: str(v["evidence_clause"]).strip() for k, v in _COND_SPECS.items()
 }
 
-VERIFY_ABLATED = """---
-name: verify
-kind: leaf
-phase: current
-triggers:
-  - verify
-  - 知识元对齐
-  - 验证知识元
-  - 冲突裁决
-description: 【Ours-NoAlign 消融】不执行 S3 身份对齐；实体仅按名称 casefold 精确匹配去重，仍产出 alignment.csv。
----
-
-# verify（Ours-NoAlign 消融版）
-
-本运行跳过 S3 身份对齐（agent-runs.md 消融定义）。规则：
-
-1. 不做任何身份语义比较：不比较别名、身份、年代、作品或外部记录；“同名不等于同一对象”的判断、跨名称消歧一律不执行。
-2. 同一性唯一判据：名称精确匹配——casefold 后字符串一致即 same，否则 new。
-3. 仍产出 `alignment.csv`，decision 只取 same/new：same 仅当 casefold 名称一致；其余一律 new。不使用 external_source/external_id，不做任何外部核对。
-4. 遇明显同指（同一人物的不同译名、别名等）也不合并——这正是被消融的能力；保持 new 并照常进入 S4。
-5. 冲突处理最小化：仅记录字面异常，不触发身份复核回环。
-"""
-
 
 def sha256_file(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -108,9 +87,13 @@ def _inject_top_and_bottom_override(text: str, cond: str) -> str:
 
 
 def _replace_pipeline_stage_row(text: str, stage_code: str, new_row: str) -> str:
-    """结构化替换 Markdown 阶段表中的 `| <stage_code> ... |` 行，不依赖行内散文逐字匹配。"""
+    """结构化替换 Markdown 阶段表中的 `| <stage_code> <阶段名> |` 行，不依赖行内散文逐字匹配。
+
+    阶段代号后面必须紧跟空白或单元格边界：pipeline.md 另有一张过程记录表，首列写作 `S3–S6（…）`，
+    它不是阶段定义行，不能算作 S3 行的第二个命中。
+    """
     lines = text.splitlines()
-    pattern = re.compile(rf"^\|\s*{re.escape(stage_code)}\b")
+    pattern = re.compile(rf"^\|\s*{re.escape(stage_code)}(?=\s|\|)")
     hits = [idx for idx, ln in enumerate(lines) if pattern.match(ln)]
     if len(hits) != 1:
         sys.exit(f"[abort] pipeline 阶段表未唯一命中 {stage_code} 行（命中数={len(hits)}）")
@@ -118,13 +101,21 @@ def _replace_pipeline_stage_row(text: str, stage_code: str, new_row: str) -> str
     return "\n".join(lines) + ("\n" if text.endswith(("\n", "\r\n")) else "")
 
 
-def _strip_taxonomy_sections(text: str, drop_keywords: list[str]) -> str:
-    """按 Markdown 二级标题 `## ...` 结构化裁剪语境边界小节，保留九类词表与尾部结语。"""
+def _strip_taxonomy_sections(text: str, drop_keywords: list[str], tail_anchor: str) -> str:
+    """按二级标题裁掉语境边界小节，保留九类词表与尾部结语。
+
+    每个关键词须恰好命中一个二级标题。尾部结语（含 `tail_anchor` 的那一段）排在最后一个被裁小节之后、
+    没有自己的二级标题，所以靠锚点认出来并保留；裁完后它必须还在，不在就中止——词表文件的结语改了措辞时，
+    宁可不出沙箱，也不悄悄把结语一起裁掉。
+    """
     lines = text.replace("\r\n", "\n").splitlines()
+    for kw in drop_keywords:
+        hits = sum(1 for ln in lines if ln.startswith("## ") and kw in ln)
+        if hits != 1:
+            sys.exit(f"[abort] taxonomy-registry.md 的二级标题里 {kw!r} 须恰好命中一处（命中数={hits}）")
     out: list[str] = []
     skipping = False
     inserted_note = False
-    dropped_count = 0
     note_lines = [
         "## 语境边界规则（Ours-NoContext 消融：已移除）",
         "",
@@ -133,20 +124,21 @@ def _strip_taxonomy_sections(text: str, drop_keywords: list[str]) -> str:
     ]
     for ln in lines:
         if ln.startswith("## "):
-            if any(kw in ln for kw in drop_keywords):
-                skipping = True
-                dropped_count += 1
+            skipping = any(kw in ln for kw in drop_keywords)
+            if skipping:
                 if not inserted_note:
                     out.extend(note_lines)
                     inserted_note = True
                 continue
-            skipping = False
-        elif skipping and not ln.startswith(("-", " ", "\t")) and ln.strip() and "类型数量不是提取配额" in ln:
+        elif skipping and not ln.startswith(("-", " ", "\t")) and ln.strip() and tail_anchor in ln:
             skipping = False
         if not skipping:
             out.append(ln)
-    if dropped_count == 0:
-        sys.exit("[abort] taxonomy-registry.md 未命中待裁剪的语境边界二级标题")
+    if not any(tail_anchor in ln for ln in out):
+        sys.exit(
+            f"[abort] 裁剪后 taxonomy-registry.md 里找不到尾部结语（锚点“{tail_anchor}”）："
+            "词表文件的结语改了措辞，无法确定裁剪边界"
+        )
     return "\n".join(out) + "\n"
 
 
@@ -160,22 +152,24 @@ def apply_trim(cond: str, box: Path) -> list[str]:
 
     spec = _COND_SPECS[cond]
 
-    for skill_name in spec.get("disable_skills") or ():
+    disabled_skills = list(spec.get("disable_skills") or ())
+    disabled_note = str(spec.get("disabled_skill_note") or "").strip()
+    if disabled_skills and not disabled_note:
+        sys.exit(f"[abort] ablations.yaml：{cond} 声明了 disable_skills，却没给 disabled_skill_note（停用说明正文）")
+    for skill_name in disabled_skills:
         rel = f".agents/skills/{skill_name}/SKILL.md"
-        disabled_note = (
+        (box / rel).write_text(
             f"---\nname: {skill_name}\nkind: leaf\nphase: current\n"
             f"description: 【{cond} 消融】本阶段不单独执行；八阶段流水线压缩为两阶段。\n---\n\n"
-            f"# {skill_name}（{cond} 消融：不单独执行）\n\n"
-            f"本运行为 6.D1 定义的同契约两阶段粒度消融（`{cond}`）：不独立执行 S3 外部身份对齐与 S5 外部补足，"
-            "全部运行压缩为两阶段——（1）原书分段与九类实体直接建卡（含段落锚点与书内描述）；"
-            "（2）在已建实体上直接抽取并绑定行级证据产出 v12 规范 `formal` 关系（纯书内 `origin=book`）。\n"
+            f"# {skill_name}（{cond} 消融：不单独执行）\n\n{disabled_note}\n",
+            encoding="utf-8",
         )
-        (box / rel).write_text(disabled_note, encoding="utf-8")
         trimmed.append(f"{rel}（替换为 {cond} 停用说明）")
 
-    if cond == "Ours-NoAlign":
-        (box / ".agents/skills/verify/SKILL.md").write_text(VERIFY_ABLATED, encoding="utf-8")
-        trimmed.append(".agents/skills/verify/SKILL.md（整文件替换为消融版）")
+    for skill_name, text in (spec.get("skill_replacements") or {}).items():
+        rel = f".agents/skills/{skill_name}/SKILL.md"
+        (box / rel).write_text(text, encoding="utf-8")
+        trimmed.append(f"{rel}（整文件替换为消融版）")
 
     for stage_code, new_row in (spec.get("pipeline_row_overrides") or {}).items():
         pipe = box / ".agents/pipeline.md"
@@ -185,11 +179,17 @@ def apply_trim(cond: str, box: Path) -> list[str]:
         )
         trimmed.append(f".agents/pipeline.md（{stage_code} 行结构化替换为 {cond} 消融口径）")
 
-    drop_kw = spec.get("drop_taxonomy_headings") or []
+    drop_kw = list(spec.get("drop_taxonomy_headings") or ())
     if drop_kw:
+        tail_anchor = str(spec.get("taxonomy_tail_anchor") or "").strip()
+        if not tail_anchor:
+            sys.exit(
+                f"[abort] ablations.yaml：{cond} 声明了 drop_taxonomy_headings，"
+                "须同时给出 taxonomy_tail_anchor（尾部结语所在段含的句子）"
+            )
         taxo = box / "01-domain/taxonomy-registry.md"
         taxo.write_text(
-            _strip_taxonomy_sections(taxo.read_text(encoding="utf-8"), list(drop_kw)),
+            _strip_taxonomy_sections(taxo.read_text(encoding="utf-8"), drop_kw, tail_anchor),
             encoding="utf-8",
         )
         trimmed.append("01-domain/taxonomy-registry.md（按二级标题移除语境规则小节，保留九类词表）")
@@ -306,10 +306,15 @@ def assemble(cond: str, run_id: str, full: dict, *, track: str = "", out_root: P
     if box.exists():
         sys.exit(f"[abort] 已存在：{box}（重跑用新 run_id）")
     shutil.copytree(BASE, box)
-    verify_inputs(box, full)
-
-    trimmed = apply_trim(cond, box)
-    make_diff(cond, box)
+    try:
+        verify_inputs(box, full)
+        trimmed = apply_trim(cond, box)
+        make_diff(cond, box)
+    except BaseException:
+        # 哈希不符、规则快照的结构对不上裁剪锚点而中止时，把已经拷出来的目录删掉：
+        # 留着就是一份半裁剪的沙箱，下一次组装还会报“已存在”，看起来像已经有一轮成品。
+        shutil.rmtree(box, ignore_errors=True)
+        raise
     (box / "work").mkdir(exist_ok=True)
 
     (box / "AGENTS.md").write_text(agents_md(cond, run_id, track=track), encoding="utf-8")
