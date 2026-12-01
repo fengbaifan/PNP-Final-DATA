@@ -150,6 +150,8 @@ python -m experiments lint-qa --qa experiments/data/gold/qa/qa.jsonl --gold expe
 ### 阶段 ③：E1 构建对照与消融（10 条件分三类执行 + 一键评测）
 
 #### 3.1 三类参评系统的运行方式（两章合一 `--chapters 7,15`；双轨传 `--track glm|deepseek`）
+
+`--track` 对两条轨都在正式矩阵里的系统（`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` / `Ours-Full`）必须指定，`run` 不替人选；只在一条正式轨上运行的条件（`SingleShot-Contract` 与四个消融）可省。脚本与框架基线的运行器命令一律带快照钉定检查。
 1. **A 类：API / CLI 脚本直跑基线**（`Onestep`、`SingleShot-Contract`、`Twostage`，内置 SQLite 请求级断点续跑缓存）：
    ```bash
    python -m experiments run --system Onestep             --track glm --run-id r1-20261128

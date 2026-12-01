@@ -117,14 +117,24 @@ def ours_conditions(path: Path | str = MATRIX_PATH) -> list[str]:
     return [name for name, spec in load_systems(path).items() if spec.is_ours]
 
 
+def is_formal_track(ts: SystemTrackSpec) -> bool:
+    """这条轨算不算正式矩阵的一员：轮次大于 0，且不是可选的扩展对照。"""
+    return ts.rounds > 0 and not ts.optional
+
+
 def expected_rounds(track: str, path: Path | str = MATRIX_PATH) -> dict[str, int]:
     """返回指定模型轨（deepseek 或 glm）在正式评测中期待的 (系统 -> 轮次数)。"""
     out: dict[str, int] = {}
     for name, spec in load_systems(path).items():
         ts = spec.tracks.get(track)
-        if ts is not None and ts.rounds > 0 and not ts.optional:
+        if ts is not None and is_formal_track(ts):
             out[name] = ts.rounds
     return out
+
+
+def formal_tracks(system: str, path: Path | str = MATRIX_PATH) -> tuple[str, ...]:
+    """某系统在正式矩阵里的模型轨，按 matrix.yaml 的声明顺序。"""
+    return tuple(name for name, ts in load_systems(path)[system].tracks.items() if is_formal_track(ts))
 
 
 def qa_conditions(path: Path | str = MATRIX_PATH) -> dict[str, dict]:

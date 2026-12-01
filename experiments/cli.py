@@ -1,9 +1,10 @@
 """实验装置统一总控命令行入口（`python -m experiments <subcommand>`）。
 
 围绕「抽取金标 -> 问答金标 -> E1 -> E2 -> E3 -> E4」六大执行阶段收敛全链路命令：
-- `status`          一屏展示配置校验 + 六大阶段（抽取金标/问答金标/E1/E2/E3/E4）实时在盘进度
+- `status`          一屏展示配置校验 + 六大阶段（抽取金标/问答金标/E1/E2/E3/E4）实时在盘进度；数据位置由 `--data-root` 决定
 - `validate-matrix` 校验 `matrix.yaml` 与 `models.json` 角色定义、`layers.json` 层规格的交叉一致性
-- `run`             按 `matrix.yaml` 运行任一 E1 基线（自动双轨隔离框架 workdir）或组装 `Ours-*` 沙箱
+- `run`             按 `matrix.yaml` 运行任一 E1 基线（自动双轨隔离框架 workdir）或组装 `Ours-*` 沙箱；
+                    两条模型轨都在正式矩阵里的系统须用 `--track` 指明跑哪一条
 - `eval`            按固定依赖顺序串起 E1 `cli_match -> rule_layer -> [fact_retention / judge_layer] -> report_tables`
 - `e2-eval`         汇总 E2 全书五层抽样审计（母体加权 CI + book/external 零污染检验）
 - `e3-index`        一键构建 E3 第 7+15 章检索底座（`book.npz` + `kb.npz` + 可选 `kb_enriched.npz`）
@@ -26,11 +27,14 @@ from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
 
-DEFAULT_GOLD_BY_VERSION = {
-    "synth-draft": "experiments/data/drafting/adapted-synth-draft",
-    "adjudicated": "experiments/data/gold/adjudicated",
-    "pooled": "experiments/data/gold/pooled",
+DATA_ROOT = "experiments/data"
+# 各评分版本的答案键目录，相对数据根目录。合成草稿只是空跑用的草稿，按红线不放进 gold/。
+GOLD_SUBDIR_BY_VERSION = {
+    "synth-draft": "drafting/adapted-synth-draft",
+    "adjudicated": "gold/adjudicated",
+    "pooled": "gold/pooled",
 }
+DEFAULT_GOLD_BY_VERSION = {ver: f"{DATA_ROOT}/{sub}" for ver, sub in GOLD_SUBDIR_BY_VERSION.items()}
 # 可选扩展对照条件 KB-Enriched 用的索引：只在 e3-index --with-enriched 时构建。
 ENRICHED_KB_INDEX = "kb_enriched.npz"
 
@@ -60,9 +64,11 @@ def _count_pending_window_actions(csv_path: Path) -> tuple[int, int]:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    runs_root = Path(args.runs)
-    scores_root = Path(args.scores)
-    data_root = runs_root.parent
+    from experiments.expkit.freeze import inputs
+
+    data_root = Path(args.data_root)
+    runs_root = Path(args.runs) if args.runs else data_root / "runs"
+    scores_root = Path(args.scores) if args.scores else data_root / "output" / "scores"
     errs = matrix.validate_matrix_consistency()
     print("=== 0. 实验配置健康度 ===")
     print("  配置一致性:", "PASS" if not errs else f"FAIL ({len(errs)} 项异常)")
@@ -75,11 +81,11 @@ def cmd_status(args: argparse.Namespace) -> int:
         mt, mp = _count_pending_window_actions(sdir / "review-windows-mentions.csv")
         st, sp = _count_pending_window_actions(sdir / "review-windows-statements.csv")
         print(f"  windows-ch{ch:<2d}: mentions 待审={mp}/{mt} | statements 待审={sp}/{st}")
-    for ver, gpath_str in DEFAULT_GOLD_BY_VERSION.items():
-        gp = Path(gpath_str)
+    for ver, subdir in GOLD_SUBDIR_BY_VERSION.items():
+        gp = data_root / subdir
         has_ent = (gp / "entities.csv").is_file()
         has_match = (gp / "entity_matches.csv").is_file()
-        print(f"  gold[{ver:11s}]: {'READY' if has_ent else 'MISSING':7s} (matches={'YES' if has_match else 'NO':3s}) -> {gpath_str}")
+        print(f"  gold[{ver:11s}]: {'READY' if has_ent else 'MISSING':7s} (matches={'YES' if has_match else 'NO':3s}) -> {gp}")
 
     print("\n=== ② 问答金标生成与核验 ===")
     qa_path = data_root / "gold" / "qa" / "qa.jsonl"
@@ -122,7 +128,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     synth_dir = data_root / "drafting" / "synth"
     for layer in matrix.audit_layers():
         acsv = audit_dir / f"{layer}.csv"
-        n_rows = sum(1 for _ in csv.DictReader(open(acsv, encoding="utf-8-sig"))) if acsv.is_file() else 0
+        n_rows = len(inputs.read_csv_rows(acsv)) if acsv.is_file() else 0
         da_ok = (draft_dir / "draft_a" / f"{layer}.csv").is_file()
         db_ok = (draft_dir / "draft_b" / f"{layer}.csv").is_file()
         m_ok = (synth_dir / f"merged-{layer}.csv").is_file()
@@ -155,7 +161,22 @@ def build_run_command(args: argparse.Namespace) -> list[str]:
     if args.system not in systems:
         raise SystemExit(f"未知系统 {args.system!r}（可选：{list(systems)}）")
     spec = systems[args.system]
-    eff_track = args.track or ("glm" if "glm" in spec.tracks and "deepseek" not in spec.tracks else "deepseek")
+    if args.track:
+        eff_track = args.track
+    else:
+        # 缺省只在该系统的正式轨恰好一条时成立；两条轨都正式时不替人选——两条轨分别运行、分别评分，
+        # 静默选一条会让人以为跑的就是“这个系统”的那一轮
+        formal = matrix.formal_tracks(args.system)
+        if len(formal) > 1:
+            raise SystemExit(
+                f"系统 {args.system} 在 {len(formal)} 条模型轨上都在正式矩阵里（{list(formal)}），"
+                "须用 --track 指定；两条轨分别运行、分别评分，没有哪一条是缺省的"
+            )
+        if not formal:
+            raise SystemExit(
+                f"系统 {args.system} 在 matrix.yaml 里没有轮次大于 0 的非可选模型轨（现有：{list(spec.tracks)}）"
+            )
+        eff_track = formal[0]
     if eff_track not in spec.tracks:
         raise SystemExit(f"系统 {args.system} 不支持模型轨 {eff_track!r}（支持：{list(spec.tracks)}）")
     if spec.is_ours:
@@ -173,7 +194,7 @@ def build_run_command(args: argparse.Namespace) -> list[str]:
         "--run-id", args.run_id,
         "--role", role,
         "--out-root", out_root,
-        "--require-pinned-snapshot",
+        "--require-pinned-snapshot",     # 正式运行一律要求模型快照已钉定，没有不要求的跑法
     ]
     if spec.execution_mode == "framework":
         fw_slug = "graphrag" if args.system == "GraphRAG" else "lightrag"
@@ -205,7 +226,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
     from experiments.expkit.freeze import inputs
     from experiments.expkit.match import cli_match
-    from experiments.scoring import fact_retention, judge_layer, report_tables, rule_layer
+    from experiments.scoring import report_tables, rule_layer
 
     match_csv = Path(gold) / "entity_matches.csv"
     sys_filter = {s.strip() for s in args.systems.split(",") if s.strip()} if args.systems else None
@@ -264,6 +285,10 @@ def cmd_eval(args: argparse.Namespace) -> int:
     rule_layer.main(rule_argv)
 
     if not args.skip_judges:
+        # 裁判层的模块到这一步才导入：事实保留评分依赖的 pydantic 只随 judge extra 装上，
+        # 不带裁判的确定性评分（--skip-judges）不该因为缺它而跑不了
+        from experiments.scoring import fact_retention, judge_layer
+
         print(f"[3/4] E1 事实保留双版评分与书内证据支持率 -> {scores_ver / 'e1'}")
         fr_argv = [
             "--runs", args.runs, "--gold", gold, "--windows", args.windows,
@@ -333,18 +358,28 @@ def cmd_e3_index(args: argparse.Namespace) -> int:
     return 0
 
 
+# E3 框架检索上下文要读的索引文件：GraphRAG 读 output/ 下的三张 parquet，LightRAG 读工作目录里的图谱
+FRAMEWORK_INDEX_FILES = {
+    "graphrag": ("entities.parquet", "relationships.parquet", "text_units.parquet"),
+    "lightrag": ("graph_chunk_entity_relation.graphml",),
+}
+
+
 def _auto_find_framework_dir(fw_slug: str, track: str, is_graphrag: bool) -> Path | None:
+    """按目录名从新到旧，找最近一轮索引文件齐全的框架工作目录；没有就返回 None。
+
+    GraphRAG 取 `<workdir>/output`，LightRAG 取 workdir 本身。只有目录、索引文件不全的不算：中断的一轮会留下
+    空的或只写了一半的 output 目录，它的名字往往还排在最后、最先被看到。
+    """
     root = Path("experiments/.work") / fw_slug
     search_bases = ([root / track, root] if track else [root / "glm", root / "deepseek", root])
+    required = FRAMEWORK_INDEX_FILES[fw_slug]
     for base in search_bases:
         if not base.is_dir():
             continue
-        for sub in sorted(base.iterdir(), reverse=True):
-            if not sub.is_dir():
-                continue
+        for sub in sorted((d for d in base.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True):
             cand = (sub / "output") if is_graphrag else sub
-            marker = (cand / "entities.parquet") if is_graphrag else (cand / "graph_chunk_entity_relation.graphml")
-            if marker.is_file() or (is_graphrag and cand.is_dir()):
+            if all((cand / name).is_file() for name in required):
                 return cand
     return None
 
@@ -483,10 +518,6 @@ def cmd_e4_eval(args: argparse.Namespace) -> int:
     if not round_dirs:
         raise SystemExit(f"{ours_dir} 下没有含 entities.csv 的有效运行轮次")
 
-    baseline_dir = next(
-        (p for p in round_dirs if p.name == args.baseline_run_id or p.name.startswith(f"{args.baseline_run_id}-")),
-        round_dirs[0],
-    )
     out_e4 = Path(args.scores_root) / args.version / "e4"
     matches_dir = out_e4 / "perturb-matches"
     e4_root = Path(args.e4_runs)
@@ -502,6 +533,17 @@ def cmd_e4_eval(args: argparse.Namespace) -> int:
         print(f"提示：{ours_dir} 当前仅 {len(round_dirs)} 轮（需 >=2 轮才计算轮间交付物稳定性）")
 
     if has_perturb:
+        # 扰动对比要拿基线轮作参照：所指的那一轮找不到就停下，不拿排在最前的轮次顶替
+        baseline_dir = next(
+            (p for p in round_dirs
+             if p.name == args.baseline_run_id or p.name.startswith(f"{args.baseline_run_id}-")),
+            None,
+        )
+        if baseline_dir is None:
+            raise SystemExit(
+                f"{ours_dir} 下没有 run_id 以 {args.baseline_run_id!r} 开头的轮次"
+                f"（现有：{[p.name for p in round_dirs]}）；请用 --baseline-run-id 指定扰动对比要用的基线轮"
+            )
         print(f"[1/2] 生成第 7 章扰动变体实体匹配表（基线：{baseline_dir}）-> {matches_dir}")
         perturb_match.build_perturb_matches(
             e4_root, baseline_dir, matches_dir, overwrite=args.force
@@ -587,8 +629,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="subcmd", required=True)
 
     p_st = sub.add_parser("status", help="一屏查看六大阶段（抽取金标/问答金标/E1/E2/E3/E4）实时在盘进度")
-    p_st.add_argument("--runs", default="experiments/data/runs")
-    p_st.add_argument("--scores", default="experiments/data/output/scores")
+    p_st.add_argument("--data-root", default=DATA_ROOT,
+                      help="数据根目录，其下有 runs/、gold/、drafting/、audit/ 与 output/（缺省 experiments/data）")
+    p_st.add_argument("--runs", default=None, help="运行根目录（缺省 <数据根目录>/runs）")
+    p_st.add_argument("--scores", default=None, help="评分根目录（缺省 <数据根目录>/output/scores）")
     p_st.set_defaults(func=cmd_status)
 
     p_vm = sub.add_parser("validate-matrix", help="校验 matrix.yaml 与 models.json、layers.json 的一致性")
@@ -596,13 +640,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="按 matrix.yaml 运行指定 E1 基线或组装 Ours-* 沙箱")
     p_run.add_argument("--system", required=True, help="系统名（如 Onestep / SingleShot-Contract / Twostage / GraphRAG / LightRAG / Ours-Full）")
-    p_run.add_argument("--track", default="", choices=("", "deepseek", "glm"), help="模型轨（deepseek 或 glm；缺省按系统默认轨解析）")
+    p_run.add_argument("--track", default="", choices=("", "deepseek", "glm"),
+                       help="模型轨（deepseek 或 glm）。系统只在一条正式轨上运行时可省；两条轨都正式时必须指定")
     p_run.add_argument("--run-id", default="r1", help="运行标识（如 r1-20261128）")
     p_run.add_argument("--chapters", default="7,15")
     p_run.add_argument("--role", default=None, help="可选：手动覆盖角色名")
     p_run.add_argument("--out-root", default="experiments/data/runs")
     p_run.add_argument("--workdir", default=None, help="GraphRAG/LightRAG 索引工作目录覆盖（双轨默认按 track 自动隔离）")
-    p_run.add_argument("--require-pinned-snapshot", action="store_true")
     p_run.add_argument("--no-cache", action="store_true")
     p_run.add_argument("--dump-prompts", default=None)
     p_run.add_argument("--limit-chunks", type=int, default=None)
