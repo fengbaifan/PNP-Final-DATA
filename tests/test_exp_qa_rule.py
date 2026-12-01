@@ -58,3 +58,18 @@ def test_write_outputs(tmp_path):
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     assert summary["condition"] == "KB"
     assert (tmp_path / "items.csv").exists()
+
+
+def test_citation_locatable_is_not_computed_for_a_condition_without_per_item_sources(tmp_path):
+    """GraphRAG、LightRAG 的检索上下文没有逐条来源：规则层不计算引证可定位率，也不把它记成 0。"""
+    ctx = {"q1": [{"n": 1, "kind": "framework", "origin": "book", "source_file": "",
+                   "source_span": "", "text": "…", "evidence": []}]}
+    for cond in ("GraphRAG", "KB"):
+        qa_rule.write_outputs(ROWS, condition=cond, answer_role="answer_open",
+                              out_dir=tmp_path / cond, contexts=ctx, resolver=lambda f, s: None)
+    loc = {cond: json.loads((tmp_path / cond / "summary.json").read_text(encoding="utf-8"))["citation_locatable"]
+           for cond in ("GraphRAG", "KB")}
+
+    # 同样是定位不到的引用：带来源的条件如实记 0，没有来源的条件不适用
+    assert loc["KB"]["available"] is True and loc["KB"]["rate"] == 0.0
+    assert loc["GraphRAG"]["available"] is False and "rate" not in loc["GraphRAG"]

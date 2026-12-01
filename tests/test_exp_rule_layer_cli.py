@@ -147,45 +147,6 @@ def test_rule_layer_missing_entities_rejected(tmp_path):
     assert "entities.csv" in r.stderr
 
 
-# —— 计划 4 Task 10：grounded 精化（悬置决策①）单元式用例 ——
-
-def _mk_unit_run(tmp_path, entities, relations):
-    """单元式 run 目录（不走 CLI 子进程）：gold dict 形状参照 rule_layer.main
-    组装——{"entities": {id: row}, "relations": [...], "matches": [...]}。"""
-    run = tmp_path / "glm" / "Ours-Full" / "r1"
-    _write(run / "entities.csv", ["entity_id", "name", "type"],
-           [{"entity_id": eid, "name": name, "type": typ}
-            for eid, name, typ in entities])
-    _write(run / "relations.csv",
-           ["relation_id", "subject_id", "object_id", "predicate", "direction", "origin"],
-           [{"relation_id": rid, "subject_id": s, "object_id": o, "predicate": p,
-             "direction": "->", "origin": "book"} for rid, s, o, p in relations])
-    (run / "cost.jsonl").write_text(json.dumps(
-        {"system": "Ours-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1,
-         "calls": 1, "usd": 0.01, "seconds": 1}) + "\n", encoding="utf-8")
-    return run
-
-
-def _unit_gold(*gold_ids):
-    return {"entities": {gid: {"gold_id": gid, "type": "person"} for gid in gold_ids},
-            "relations": [], "matches": []}
-
-
-def test_grounded_refine(tmp_path):
-    # ghost 实体名不见于章文本：refined 口径计幻觉端点；raw 口径仍 0
-    from experiments.scoring import rule_layer
-    # 另放一个有已确认配对的真实实体：一轮有系统实体却没有配对落进来，score_run 会拒评
-    run = _mk_unit_run(tmp_path, entities=[("units/ghost", "不存在的名字", "person"),
-                                           ("units/real", "某真实人物", "person")],
-                       relations=[("r1", "units/ghost", "units/real", "cites")])
-    texts = ["某真实人物在罗马活动。"]
-    gold = _unit_gold("units/real")
-    gold["matches"] = [{"gold_id": "units/real", "sys_id": "units/real", "confirmed": "true"}]
-    res = rule_layer.score_run(run, gold, grounded_texts=texts)
-    assert res["hallucinated_endpoints"]["rate"] == 0.0
-    assert res["hallucinated_endpoints_refined"]["rate"] == 1.0
-
-
 def test_rule_layer_missing_entity_matches_rejected(tmp_path):
     _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"

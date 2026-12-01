@@ -148,6 +148,15 @@ def main_qa_conditions(path: Path | str = MATRIX_PATH) -> tuple[str, ...]:
     return tuple(name for name, spec in qa_conditions(path).items() if not spec.get("optional"))
 
 
+def span_degraded_conditions(path: Path | str = MATRIX_PATH) -> frozenset[str]:
+    """检索上下文没有逐条来源的问答条件（matrix.yaml 里标了 span_degraded）。
+
+    这些条件交出来的是一整块没有文件与行号的文字，答案里的引用标记无从定位到原文，
+    引证类指标对它们不适用：不计算、不记 0 分。
+    """
+    return frozenset(name for name, spec in qa_conditions(path).items() if spec.get("span_degraded"))
+
+
 def audit_layers(path: Path | str = MATRIX_PATH) -> tuple[str, ...]:
     """E2 审计层名。它与 configs/layers.json 的层规格是同一组层，由 validate_matrix_consistency 核对。"""
     raw = load_raw_matrix(Path(path).resolve())

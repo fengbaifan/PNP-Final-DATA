@@ -474,12 +474,3 @@ def evidence_localization_rate(evidence: list[dict], resolver) -> dict:
     total = len(evidence)
     return {"localized": localized, "total": total,
             "rate": localized / total if total else 0.0}
-
-
-def hallucinated_endpoint_rate(relations: list[dict], grounded_ids: set[str]) -> dict:
-    """端点（subj 或 obj）不在接地集合即幻觉；rate 按含幻觉的关系数占比。
-    ghost_ids 为含幻觉端点的关系 id（非端点名）。"""
-    bad = [r["id"] for r in relations
-           if r["subj"] not in grounded_ids or r["obj"] not in grounded_ids]
-    return {"relations_with_ghost": len(bad), "ghost_ids": bad,
-            "rate": len(bad) / len(relations) if relations else 0.0}

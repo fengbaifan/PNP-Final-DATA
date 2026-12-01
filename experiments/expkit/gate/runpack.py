@@ -3,11 +3,10 @@
 validate(run_dir, strict_ours=False) 检查 run 目录（如 data/runs/<track>/<system>/<run_id>/）布局的可打包性：
 errors 即打包阻断，warnings 不阻断。与指标层的分工：
 
-- 关系端点未在 entities.csv 声明 → 仅 warnings。幻觉端点的最终裁决属
-  rule_layer 的 hallucinated_endpoint_rate（grounded = 金标实体 ∪ run 自声明
-  实体，Onestep/Twostage 幽灵口径同源），打包期不替指标层执法，只提示。
+- 关系端点未在 entities.csv 声明 → 仅 warnings。这是结构上的悬空引用，打包期只提示、
+  不替评分层执法：名称出现在原文里却并非真实体的实体，由评分层的实体匹配计为假阳性。
 - qualifiers/evidence 引用不存在的 relation_id → errors：结构性损坏（行无法
-  归属），与幻觉不同属打包阻断。
+  归属），与悬空端点不同，属打包阻断。
 - external_provenance.jsonl 存在时，强制校验必填键（prov_id/target_id/source_name/
   url_or_id/accessed_date/excerpt_quote/sha256）、sha256 与 excerpt_quote 是否对得上、
   prov_id 唯一性与 target_id 外键引用；entity_meta / relation_meta 的 prov_ids 非空时
@@ -103,7 +102,7 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                     if ep and ep not in entity_ids:
                         warnings.append(
                             f"relations.csv 行 {rid}: 端点 {ep}（{col}）"
-                            "未在 entities.csv 声明——幻觉端点由指标层裁决，不阻断打包")
+                            "未在 entities.csv 声明——悬空引用，不阻断打包")
 
     qual_rows = table("qualifiers.csv")
     if qual_rows and rel_rows is not None:

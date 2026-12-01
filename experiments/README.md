@@ -189,10 +189,10 @@ python -m experiments.scoring.judge_calibration \
     --set experiments/data/drafting/synth/calibration-set.jsonl \
     --judges judge_a,judge_b --out experiments/data/output/scores/adjudicated/calibration
 
-# 一键串行：三级漏斗匹配(增量 upsert) -> 规则层(--sources . --grounded-refine) -> 事实保留+证据裁判 -> ESWA 统计表
+# 一键串行：三级漏斗匹配(增量 upsert) -> 规则层(--sources .) -> 事实保留+证据裁判 -> ESWA 统计表
 python -m experiments eval --version pooled [--systems Twostage] [--tracks glm] [--skip-judges]
 ```
-> 注：若单独直调底层 `python -m experiments.scoring.rule_layer ... --sources . --grounded-refine`，`--sources` 必须传仓库根 `.`（`Ours-*` 的 `source_file` 相对仓库根记录）。
+> 注：若单独直调底层 `python -m experiments.scoring.rule_layer ... --sources .`，`--sources` 必须传仓库根 `.`（`Ours-*` 的 `source_file` 相对仓库根记录）。
 
 ---
 

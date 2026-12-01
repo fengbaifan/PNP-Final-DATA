@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+from experiments.expkit import matrix
 from experiments.expkit.qa import qa
 from experiments.expkit.analysis import stats
 QTYPES = ("single", "multi", "qualifier", "unsupported")
@@ -23,7 +24,7 @@ def _citations(row) -> list[int]:
 
 
 def score_rows(rows: list[dict], contexts: dict | None = None,
-               resolver=None) -> dict:
+               resolver=None, *, citation_applicable: bool = True) -> dict:
     summary: dict = {}
     for qtype in QTYPES:
         sub = [r for r in rows if r.get("qtype") == qtype]
@@ -70,7 +71,11 @@ def score_rows(rows: list[dict], contexts: dict | None = None,
                          wilson95=list(stats.wilson_ci(refusal, n)) if n else None)
         summary[qtype] = block
 
-    if contexts is None or resolver is None:
+    if not citation_applicable:
+        # 条件的检索上下文没有逐条来源：引用能否定位到原文无从判断，不计算，也不记成 0
+        summary["citation_locatable"] = {"available": False,
+                                         "note": "该条件的检索上下文没有逐条来源，引证可定位率不适用"}
+    elif contexts is None or resolver is None:
         summary["citation_locatable"] = {"available": False,
                                          "note": "缺 contexts 或 resolver，不伪算"}
     else:
@@ -125,7 +130,8 @@ def write_outputs(rows: list[dict], condition: str, answer_role: str, out_dir,
                   contexts: dict | None = None, resolver=None) -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    summary = score_rows(rows, contexts=contexts, resolver=resolver)
+    summary = score_rows(rows, contexts=contexts, resolver=resolver,
+                         citation_applicable=condition not in matrix.span_degraded_conditions())
     summary["condition"] = condition
     summary["answer_role"] = answer_role
     (out / "summary.json").write_text(

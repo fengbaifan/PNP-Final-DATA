@@ -36,11 +36,10 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs \
     --out experiments/data/output/scores/synth-draft/e1 \
     --windows experiments/data/windows \
     --predicates experiments/configs/predicates.json \
-    --sources . --grounded-refine
+    --sources .
 ```
 
 - `--sources` 是 `evidence.csv` 里 `source_file` 的解析基准：`Ours-*` 协议规定 `source_file` 相对仓库根，故传 `.`。传 `02-sources/02-Markdown` 会全部解析失败、定位率静默为 0（此时命令会在 stderr 给出警告）。
-- 幻觉端点率（`hallucinated_endpoints`）双口径并读：raw 与 refined（`hallucinated_endpoints_refined`）；
 - 复核 `relations_d2.md`（6.D2 + M1 口径：前置端点对匹配率、无向端点对 P/R/F1、同契约三元组 P/R/F1、结构有效性属性栏与误差归因）及 `gold_triple_merged` 合并计数。
 
 ## 3 裁判层（E3 问答 × 六条件）
@@ -56,7 +55,7 @@ python -m experiments.scoring.judge_layer \
 ```
 
 - `faithfulness`（忠实度）空上下文一律跳过（`ClosedBook` 闭卷天然如此），只在有上下文条件间比较；
-- `GraphRAG` / `LightRAG` 引证降级口径：框架上下文无逐条原文跨度，上下文条目整体作为被引对象——不可与 `BookRAG` / `KB` / `BookPlusKB` 直接并比；
+- `GraphRAG` / `LightRAG` 的引证有效率标 `n/a`：框架检索上下文没有逐条原文跨度，引用标记无从定位，不调裁判、不记 0 分——引证一列只在 `BookRAG` / `KB` / `BookPlusKB` 之间比较；
 - `disputes.csv`（双裁判分歧）只记录不处理（`Stage2-Eval` 统一裁决）。
 
 ## 4 E1 裁判补充、事实保留评分、E2 分层审计与单盲池化（全 CLI 入口）

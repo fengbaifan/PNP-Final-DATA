@@ -7,8 +7,8 @@
 - faithfulness 对**上下文 items 为空**的题一律跳过（ClosedBook 为其特例；
   空上下文语义退化），summary 标 skipped；
 - citation_validity 仅当答案有引用标记**且**该题上下文非空时判；
-  GraphRAG/LightRAG 框架上下文无逐条 span——上下文条目整体作为被引对象，
-  口径记入 summary note；
+  matrix.yaml 里标了 span_degraded 的条件（GraphRAG/LightRAG）交出的是一整块没有逐条来源的上下文，
+  引用标记无从定位，这一项对它们不适用：不调裁判，摘要里记 n/a（na_reason），不记 0 分；
 - 分歧：同 (condition, question_id, metric) 双裁判 |Δscore| > gap 或
   0/1 布尔翻转 → disputes.csv（Stage1-Dryrun 只记录不消耗人工，Stage2-Eval 统一处理）。
 
@@ -21,6 +21,8 @@ import csv
 import json
 import re
 from pathlib import Path
+
+from experiments.expkit import matrix
 
 MULTI_EVALUATION_STEPS = [
     "判断答案是否给出了与金标等价的中间实体或链路（语义等价即可，不要求措辞一致）",
@@ -270,6 +272,7 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
     cost_rows: list[dict] = []
     skips: dict[str, int] = {"faithfulness_empty_context": 0}
     notes: list[str] = []
+    citation_na = matrix.span_degraded_conditions()
 
     for j in judges:
         for a in answers:
@@ -317,7 +320,7 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
                 skips["faithfulness_empty_context"] += 1
 
             cites = _cited_numbers(a.get("answer", ""))
-            if cites and ctx_items:
+            if cites and ctx_items and cond not in citation_na:
                 if j.citation_metric is None:
                     notes.append(f"{j.name}: citation_metric 未配置，跳过引证判定")
                 else:
@@ -401,6 +404,9 @@ def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
                 "mean": (sum(item_vals) / len(item_vals)) if item_vals else None,
                 "unresolved_disputes": unresolved_n,
             }
+        if cond in citation_na:
+            block["citation_validity"] = {"n": 0, "mean": None,
+                                          "na_reason": "n/a（上下文无逐条来源，引证有效率不适用）"}
         block["by_judge"] = by_judge
         block["skipped"] = {
             "faithfulness": skips["faithfulness_empty_context"] // max(1, len(judges)),

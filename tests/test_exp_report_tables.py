@@ -312,3 +312,25 @@ def test_ablation_table_does_not_call_a_drop_significant_when_the_test_result_is
 def test_ablation_table_passes_the_test_result_through_to_the_verdict():
     assert _ablation_row(ANCHOR_ROUNDS, [0.50], {"p_rel_pair_holm": 0.01})["m14_verdict"] == "DROP_BEYOND_NOISE"
     assert _ablation_row(ANCHOR_ROUNDS, [0.50], {"p_rel_pair_holm": 0.20})["m14_verdict"] == "BEYOND_NOISE_NOT_SIGNIFICANT"
+
+
+# ---------- E3 表：没有逐条来源的条件，引证有效率印“不适用”而不是数字 ----------
+
+def test_e3_table_prints_not_applicable_for_a_condition_without_per_item_sources(tmp_path: Path):
+    judge = tmp_path / "scores" / "e3" / "judge"
+    blocks = {
+        "KB": {"citation_validity": {"n": 4, "mean": 0.75, "unresolved_disputes": 0}},
+        "GraphRAG": {"citation_validity": {"n": 0, "mean": None, "na_reason": "n/a（上下文无逐条来源）"}},
+    }
+    for cond, block in blocks.items():
+        (judge / cond).mkdir(parents=True)
+        (judge / cond / "summary.json").write_text(
+            json.dumps({cond: block}, ensure_ascii=False), encoding="utf-8")
+
+    rep = report_tables.build_e3_qa_report(tmp_path / "scores")
+    md = report_tables.render_e3_markdown(rep)
+
+    kb_line = next(line for line in md.splitlines() if line.startswith("| KB |"))
+    rag_line = next(line for line in md.splitlines() if line.startswith("| GraphRAG |"))
+    assert "| 0.7500 |" in kb_line
+    assert "| n/a（上下文无逐条来源） |" in rag_line

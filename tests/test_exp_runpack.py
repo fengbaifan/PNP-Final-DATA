@@ -77,7 +77,7 @@ def test_ghost_endpoint_warning_not_error(tmp_path):
     _write_run(run, ghost_endpoint=True, cost_system="Ours-Full")
     res = runpack.validate(run)
     assert res["errors"] == []
-    assert any("e2" in w for w in res["warnings"])  # 未声明端点=警告（幻觉指标职责）
+    assert any("e2" in w for w in res["warnings"])  # 未声明端点=警告（结构提示，不阻断打包）
 
 
 def test_evidence_missing_single_warning(tmp_path):

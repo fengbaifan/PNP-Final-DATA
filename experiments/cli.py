@@ -273,7 +273,6 @@ def cmd_eval(args: argparse.Namespace) -> int:
         "--windows", args.windows,
         "--predicates", "experiments/configs/predicates.json",
         "--sources", ".",
-        "--grounded-refine",
     ]
     if args.systems:
         rule_argv += ["--systems", args.systems]

@@ -103,7 +103,7 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
         ent_f1s, ent_ps, ent_rs, ent_rel_f1s, type_errs = [], [], [], [], []
         pair_ps, pair_rs, pair_f1s, pair_r_aligned = [], [], [], []
         trip_st_f1s, trip_le_f1s = [], []
-        ev_locs, hal_raws, costs_cny = [], [], []
+        ev_locs, costs_cny = [], []
         fr_struct, fr_full, fr_cond_ep = [], [], []
 
         for rid, blk in sorted(runs_map.items()):
@@ -128,10 +128,6 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
             loc = blk.get("evidence_localization")
             if loc and loc.get("rate") is not None:
                 ev_locs.append(float(loc["rate"]))
-
-            hal = blk.get("hallucinated_endpoints")
-            if hal and hal.get("rate") is not None:
-                hal_raws.append(float(hal["rate"]))
 
             c_blk = blk.get("cost") or {}
             c_val = c_blk.get("cny", c_blk.get("usd"))
@@ -186,7 +182,6 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
             "cond_epistemic_vals": fr_cond_ep,
             "evidence_loc_vals": ev_locs,
             "evidence_support_rate": ev_sup.get("rate") if line_ev_ok else None,
-            "hallucinated_raw_vals": hal_raws,
             "cost_cny_vals": costs_cny,
             "cost_cny_mean": statistics.fmean(costs_cny) if costs_cny else None,
         })
@@ -607,6 +602,7 @@ def build_e3_qa_report(scores_version_dir: Path | str, runs_qa_dir: Path | str |
             "faithfulness": (j_blk.get("faithfulness") or {}).get("mean"),
             "unsupported_refusal": (r_blk.get("unsupported") or {}).get("refusal_rate"),
             "citation_validity": (j_blk.get("citation_validity") or {}).get("mean"),
+            "citation_na_reason": (j_blk.get("citation_validity") or {}).get("na_reason"),
             "est_avg_context_tokens": cb.get("est_avg_tokens"),
             "mcnemar_vs_anchor": mcnemar_map.get(cond),
         })
@@ -809,10 +805,11 @@ def render_e3_markdown(e3_rep: dict) -> str:
             return f"{v:.4f}" if isinstance(v, (int, float)) else "—"
         mc = r.get("mcnemar_vs_anchor") or {}
         tok = str(r["est_avg_context_tokens"]) if r.get("est_avg_context_tokens") is not None else "—"
+        citation = r["citation_na_reason"] if r.get("citation_na_reason") else _fv(r["citation_validity"])
         lines.append(
             f"| {r['condition']} | {_fv(r['single_acc'])} | {_fv(r['single_refusal'])} "
             f"| {_fv(r['multi_hop_geval'])} | {_fv(r['qualifier_pres'])} | {_fv(r['faithfulness'])} "
-            f"| {_fv(r['unsupported_refusal'])} | {_fv(r['citation_validity'])} "
+            f"| {_fv(r['unsupported_refusal'])} | {citation} "
             f"| {tok} | {_fmt_p(mc.get('p_holm'))} |"
         )
     return "\n".join(lines) + "\n"

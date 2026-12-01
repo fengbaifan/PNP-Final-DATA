@@ -15,14 +15,13 @@ def render_e1_entities(results: dict) -> str:
     lines = [
         "# E1 实体轨与成本评分报告",
         "",
-        "| 系统 | 轮次 | 严格 TP/FP/FN | 类型不符 | 严格 P | 严格 R | 严格 F1 | 宽松 P | 宽松 R | 宽松 F1 | 幻觉端点率(raw) | 成本 (CNY) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| 系统 | 轮次 | 严格 TP/FP/FN | 类型不符 | 严格 P | 严格 R | 严格 F1 | 宽松 P | 宽松 R | 宽松 F1 | 成本 (CNY) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for system, runs in sorted(results.items()):
         for run_id, block in sorted(runs.items()):
             ent = block.get("entity") or {}
             rel_ent = ent.get("relaxed") or {}
-            hal = (block.get("hallucinated_endpoints") or {}).get("rate")
             c_blk = block.get("cost") or {}
             cny = c_blk.get("cny", c_blk.get("usd"))
             cny_txt = f"¥{cny:.4f}" if isinstance(cny, (int, float)) else "—"
@@ -32,7 +31,7 @@ def render_e1_entities(results: dict) -> str:
                 f"| {ent.get('type_errors', 0)} "
                 f"| {_fmt_f(ent.get('precision'))} | {_fmt_f(ent.get('recall'))} | {_fmt_f(ent.get('f1'))} "
                 f"| {_fmt_f(rel_ent.get('precision'))} | {_fmt_f(rel_ent.get('recall'))} | {_fmt_f(rel_ent.get('f1'))} "
-                f"| {_fmt_f(hal)} | {cny_txt} |"
+                f"| {cny_txt} |"
             )
     return "\n".join(lines) + "\n"
 

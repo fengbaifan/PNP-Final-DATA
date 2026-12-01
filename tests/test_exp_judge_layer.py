@@ -229,3 +229,88 @@ def test_main_e1_runs_dual_judges_and_writes_per_judge_and_disputes(tmp_path, mo
     assert rates == {"judge_a": "1.0", "judge_b": "0.0"}
     disps = list(csv.DictReader(open(out / "evidence-disputes.csv", encoding="utf-8-sig")))
     assert len(disps) == 1 and disps[0]["item_id"] == "rel-1"
+
+
+# ---------- E3 引证有效率：没有逐条来源的条件标不适用，不记 0 分 ----------
+
+class RecordingJudge:
+    """引证判定的假裁判：一律回答“相关”，并记下每次被问的提示词。"""
+
+    model = "fake-judge"
+    prices = {"in_per_1m": 0.0, "out_per_1m": 0.0}
+
+    def __init__(self):
+        self.prompts: list[str] = []
+
+    def chat(self, messages, temperature=0.0, max_tokens=None):
+        self.prompts.append(messages[0]["content"])
+        return ('{"relevant": true, "reason": "原文支持该答案"}',
+                {"prompt_tokens": 1, "completion_tokens": 1})
+
+
+class _NoQualifier:
+    def measure(self, answer, qualifiers):
+        return {"score": None, "verdicts": []}
+
+
+def _score_one_answer(tmp_path, monkeypatch, condition, items):
+    """走命令入口给一道单跳题评分：答案带一个引用标记 [1]，检索上下文由调用方给出。"""
+    from pathlib import Path
+    from experiments.expkit.analysis import spans
+    from experiments.scoring import judge_metrics as jm
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "07_CHP-7.md").write_text("Guercino painted the altarpiece.\n", encoding="utf-8")
+    run = tmp_path / "answers" / condition
+    run.mkdir(parents=True)
+    with open(run / "answers.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["question_id", "condition", "answer"])
+        w.writerow(["q1", condition, "Guercino [1]"])
+    (run / "contexts.jsonl").write_text(
+        json.dumps({"question_id": "q1", "items": items}, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    (run / "run.json").write_text(json.dumps({"condition": condition}), encoding="utf-8")
+    qa_path = tmp_path / "qa.jsonl"
+    qa_path.write_text(json.dumps({
+        "question_id": "q1", "qtype": "single", "question": "谁画了这幅祭坛画？",
+        "gold_answer": "Guercino", "gold_aliases": ["Guercino"],
+        "gold_evidence": [], "qualifiers_expected": []}, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+
+    judge = RecordingJudge()
+    runtime = jl.JudgeRuntime(
+        "judge_a", faith_factory=lambda: FakeFaith(1.0), qualifier_metric=_NoQualifier(),
+        citation_metric=jm.CitationValidityMetric(judge, spans.make_resolver(src)))
+    monkeypatch.setattr(jl.JudgeRuntime, "build",
+                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+    out = tmp_path / "judge" / condition
+    jl.main(["--mode", "e3", "--answers", str(run / "answers.csv"), "--qa", str(qa_path),
+             "--judges", "judge_a", "--out", str(out)])
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))[condition]
+    judg = [json.loads(x) for x in
+            (out / "judgements.jsonl").read_text(encoding="utf-8").splitlines()]
+    return judge, summary, judg
+
+
+def test_citation_validity_is_not_applicable_to_a_condition_without_per_item_sources(tmp_path, monkeypatch):
+    """GraphRAG、LightRAG 的检索上下文是一整块没有出处的文字：引证的判定对它们不适用，不记 0 分，也不问裁判。"""
+    items = [{"n": 1, "kind": "framework", "origin": "book", "source_file": "",
+              "source_span": "", "text": "Guercino was active in Cento.", "evidence": []}]
+    judge, summary, judg = _score_one_answer(tmp_path, monkeypatch, "GraphRAG", items)
+
+    assert judge.prompts == []
+    assert not any(r["metric"] == "citation_validity" for r in judg)
+    block = summary["citation_validity"]
+    assert block["n"] == 0 and block["mean"] is None and block["na_reason"].startswith("n/a")
+
+
+def test_citation_validity_is_judged_against_the_located_source_for_other_conditions(tmp_path, monkeypatch):
+    """对照：带逐条来源的条件照常判定，裁判读到的是按文件与行号取回的原文。"""
+    items = [{"n": 1, "kind": "chunk", "origin": "book", "source_file": "07_CHP-7.md",
+              "source_span": "L1-1", "text": "Guercino painted the altarpiece.", "evidence": []}]
+    judge, summary, judg = _score_one_answer(tmp_path, monkeypatch, "KB", items)
+
+    assert len(judge.prompts) == 1 and "Guercino painted the altarpiece." in judge.prompts[0]
+    assert summary["citation_validity"] == {"n": 1, "mean": 1.0, "unresolved_disputes": 0}

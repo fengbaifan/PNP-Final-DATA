@@ -1,7 +1,7 @@
 """规则层评分入口：data/runs/<track>/<system>/<run_id>/ × 答案键目录 →
 data/output/scores/<version>/。
 
-仅计算金标无关可确定的部分（实体/关系/幻觉率/成本）；定位率需 --sources 提供
+仅计算金标无关可确定的部分（实体/关系/成本）；定位率需 --sources 提供
 源文目录（如 02-sources/02-Markdown）接真实解析器——缺省时 span_resolver 为
 None（桩），evidence_localization 键不写，避免占位值被当真。限定正确率待
 答案键限定接线后启用，gold 无 qualifiers 时同样不写。语义支持率与
@@ -109,7 +109,6 @@ def window_entity_groups(
 def score_run(
     run_dir: Path,
     gold: dict,
-    grounded_texts: list[str] | None = None,
     windows_dir: Path | None = None,
     compat_classes: set[frozenset] | None = None,
     symmetric_preds: set[str] | None = None,
@@ -208,20 +207,6 @@ def score_run(
         evidence = [e for e in b.evidence if e.get("item_id") in eval_rel_ids]
         result["evidence_localization"] = metrics.evidence_localization_rate(
             evidence, resolver=gold["span_resolver"])
-    grounded = set(gold["entities"]) | set(entities)
-    result["hallucinated_endpoints"] = metrics.hallucinated_endpoint_rate(sys_rels, grounded)
-    # refined 口径（ANALYSIS-PLAN 悬置①已决，2026-11-06）：grounded =
-    # 金标实体 ∪ {系统实体：confirmed 匹配金标 或 name.casefold() 见于章文本
-    # corpus.casefold()}——Onestep 幽灵实体由此入分母；raw 口径保留同报（gold∪自声明）。
-    if grounded_texts is not None:
-        corpus = "\n".join(grounded_texts).casefold()
-        matched_sys = {m["sys_id"] for m in matches}
-        name_grounded = {eid for eid, row in entities.items()
-                         if str(row.get("name", "")).strip()
-                         and str(row["name"]).strip().casefold() in corpus}
-        refined = set(gold["entities"]) | matched_sys | name_grounded
-        result["hallucinated_endpoints_refined"] = metrics.hallucinated_endpoint_rate(
-            sys_rels, refined)
     cost_log = b.cost_rows
     for row in cost_log:
         if row["system"] != run_dir.parent.name:
@@ -259,9 +244,6 @@ def main(argv: list[str] | None = None) -> None:
                     help="evidence.csv 的 source_file 相对哪个目录解析（cwd 相对）。Ours-* 协议规定 "
                          "source_file 相对仓库根，对应传 .；传 02-sources/02-Markdown 会全部解析失败、"
                          "定位率静默为 0。缺省=桩（不输出定位率）")
-    ap.add_argument("--grounded-refine", action="store_true",
-                    help="幻觉端点精化口径（悬置①）：端点须匹配金标或名称见于"
-                         "第 7/15 章文本；raw 口径保留同报。需 --sources")
     ap.add_argument("--windows", default=None,
                     help="可选：金标窗口目录（如 experiments/data/windows），启用窗口子图公平裁剪")
     ap.add_argument("--predicates", default=None,
@@ -276,12 +258,6 @@ def main(argv: list[str] | None = None) -> None:
         ap.error(f"--windows 目录不存在：{args.windows}")
     if args.predicates and not Path(args.predicates).is_file():
         ap.error(f"--predicates 文件不存在：{args.predicates}")
-    if args.grounded_refine and not args.sources:
-        ap.error("--grounded-refine 需要 --sources（章文本 = 冻结章 md 全文）")
-    grounded_texts = None
-    if args.grounded_refine:
-        grounded_texts = [inputs.chapter_markdown(ch).read_text(encoding="utf-8")
-                          for ch in (7, 15)]
     windows_dir = Path(args.windows) if args.windows else None
     compat_cls = None
     sym_preds = None
@@ -329,7 +305,7 @@ def main(argv: list[str] | None = None) -> None:
             if windows_dir is not None else None
         )
         scored = score_run(
-            ref.run_dir, gold, grounded_texts=grounded_texts,
+            ref.run_dir, gold,
             windows_dir=windows_dir,
             compat_classes=compat_cls,
             symmetric_preds=sym_preds,
