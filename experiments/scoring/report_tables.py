@@ -5,7 +5,7 @@ r"""ESWA 论文正式汇总表、成对统计检验（Bootstrap / McNemar / Holm
 
 1. 多轮聚合（均值 ± 标准差 + 轮间极差 $\Delta_{\text{noise}}$）并按 `configs/matrix.yaml` 阶梯排序、按模型轨分层；
 2. 接线 `expkit.analysis.stats`：
-   - E1 37 个窗口段上的 `paired_cluster_bootstrap` 95% CI 与双侧配对 p 值 + 指标族内 `holm` 步降校正；
+   - E1 各窗口段上的 `paired_cluster_bootstrap` 95% CI 与双侧配对 p 值 + 指标族内 `holm` 步降校正；
    - E3 固定 120 题上的 `mcnemar_exact` 配对检验 + `holm` 校正 + 上下文预算并列披露；
 3. M14 消融归因表：自动计算相对 `Ours-Full` 的 $\Delta$ 并判定是否越过 `Ours-Full` 多轮噪声极差门槛；
 4. 错误案例诊断单（`error_diagnosis.md`）：拆分实体类型误判、漏抽实体、关系三类未命中（端点未配对 / 漏边 / 谓词不符），
@@ -908,9 +908,9 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="生成 ESWA 论文汇总表、统计检验与错误诊断单")
     ap.add_argument("--scores", required=True, help="评分版本目录（如 experiments/data/output/scores/synth-draft）")
     ap.add_argument("--out", required=True, help="报告输出目录（如 experiments/data/output/reports/synth-draft）")
-    ap.add_argument("--runs", default="experiments/data/runs", help="runs 目录（用于计算 37 段成对 Bootstrap 与错误诊断）")
+    ap.add_argument("--runs", default="experiments/data/runs", help="runs 目录（用于计算段级成对 Bootstrap 与错误诊断）")
     ap.add_argument("--gold", default=None, help="金标/答案键目录（如 experiments/data/gold/pooled）")
-    ap.add_argument("--windows", default="experiments/data/drafting/windows", help="37 段窗口目录")
+    ap.add_argument("--windows", default="experiments/data/drafting/windows", help="窗口目录（如 experiments/data/drafting/windows）")
     ap.add_argument("--n-boot", type=int, default=1000, help="段级 Bootstrap 重采样次数（默认 1000）")
     args = ap.parse_args(argv)
 

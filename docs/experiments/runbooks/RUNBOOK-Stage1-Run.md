@@ -100,7 +100,7 @@ python -m experiments.expkit.synth.cli_synth calibration \
 
 ```bash
 python -m experiments e4-eval --version synth-draft --track glm
-# 等价底层原子命令（双轨下将 runs/Ours-Full 替换为 runs/<track>/Ours-Full）：
+# 等价底层原子命令（`Ours-Full` 按所在模型轨取 `runs/<track>/Ours-Full`）：
 python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 \
     --baseline experiments/data/runs/glm/Ours-Full/r1-<日期> \
     --out experiments/data/output/scores/synth-draft/e4/perturb-matches
@@ -118,6 +118,6 @@ python -m experiments.scoring.stability \
 
 ## 7 收口
 
-1. 开发迭代期执行 `python -m experiments.expkit.gate.stage1 --stage Stage1-Run` 全绿（退出码 0）；Stage2 正式双模型分层跑批收口执行 `python -m experiments.expkit.gate.stage1 --stage Stage2-Run` 全绿（自动核验 `deepseek`/`glm` 两轨轮次齐备、`_meta.json` 存在且同系统各轮快照一致）。各系统的 run 目录在这一步经 `runpack` 校验，`Ours-*` 目录自动按严格口径校验（旁路表、带原文的段表、书内对象的段落锚点、外部快照），不必再单独跑一遍 `runpack --strict-ours`；沙箱拷回前的那次强校验照旧。
+1. 收口执行 `python -m experiments.expkit.gate.stage1 --stage Stage2-Run --full` 全绿（退出码 0；自动核验 `deepseek`/`glm` 两轨轮次齐备、`_meta.json` 存在且同系统各轮快照一致，并检查问答作答、扰动沙箱、检索索引、审计表与两章窗口）。各系统的 run 目录在这一步经 `runpack` 校验，`Ours-*` 目录自动按严格口径校验（旁路表、带原文的段表、书内对象的段落锚点、外部快照），不必再单独跑一遍 `runpack --strict-ours`；沙箱拷回前的那次强校验照旧。
 2. `experiments/data/runs/` 冻结：此后任何重跑用新 `run_id`、旧目录不改。
 3. 成本台账汇总：作答/检索（`runs` 下 `cost.jsonl`）、裁判（`scores` 下 `judge-cost.jsonl`）、构建（`data/drafting/drafts` 下 `cost.jsonl` + 框架 `usage.json` 单列）三口径分列，计价货币 CNY。

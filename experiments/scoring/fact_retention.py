@@ -604,7 +604,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="E1 事实保留评分（原子事实保留率与认识论保真率）CLI")
     ap.add_argument("--runs", required=True, help="运行根目录（如 experiments/data/runs）")
     ap.add_argument("--gold", required=True, help="金标目录（含 statements.csv 与 entity_matches.csv）")
-    ap.add_argument("--windows", default=None, help="37 段窗口目录（启用纯书内窗口子图投影）")
+    ap.add_argument("--windows", default=None, help="窗口目录（启用纯书内窗口子图投影）")
     ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--judges", default="judge_a,judge_b", help="逗号分隔裁判角色")
     ap.add_argument("--models", default="experiments/configs/models.json")

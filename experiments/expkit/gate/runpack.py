@@ -1,7 +1,7 @@
 """运行产物的打包校验（协议见 experiments/protocols/agent-runs.md）。
 
-validate(run_dir, strict_ours=False) 检查 data/runs/<system>/<run_id>/ 布局的可打包性：
-errors 即 Stage1-Run 打包阻断，warnings 不阻断。与指标层的分工：
+validate(run_dir, strict_ours=False) 检查 run 目录（如 data/runs/<track>/<system>/<run_id>/）布局的可打包性：
+errors 即打包阻断，warnings 不阻断。与指标层的分工：
 
 - 关系端点未在 entities.csv 声明 → 仅 warnings。幻觉端点的最终裁决属
   rule_layer 的 hallucinated_endpoint_rate（grounded = 金标实体 ∪ run 自声明
@@ -305,7 +305,7 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="校验单个 run 目录布局与溯源契约")
-    ap.add_argument("run_dir", help="待验 run 目录路径（如 experiments/data/runs/Ours-Full/r1-20261126）")
+    ap.add_argument("run_dir", help="待验 run 目录路径（如 experiments/data/runs/glm/Ours-Full/r1-20261126）")
     ap.add_argument("--strict-ours", action="store_true",
                     help="启用 Ours-* 严格验收门槛（强制旁路表与带原文的段表、书内边段级溯源与外部快照闭合）")
     args = ap.parse_args(argv)

@@ -5,13 +5,13 @@
 稳定性实验（E4）回答：同一输入重复跑、文本做无害排版改动后跑，流水线的**最终书内交付物（实体与正式关系图谱）**有多稳定？它衡量**一致性**而非正确性——稳定地错也算稳定，且**全程限定书内对象（自动剔除动态外部扩展 `origin=external`）**以纯粹测量文本与协议稳定性，与正确性实验（E1 构建质量、E3 问答可用性）分开呈现、分开下结论。
 
 按 2026-11-27 审查整合方案（消除 M17/M18 并省出算力补入 `Ours-2Stage` ×3）：
-1. **最终交付物重复重跑稳定性（复用 E1 `Ours-Full` ×3）**：不再在 E4 单独重跑 3 轮只停在 S2/S3 中间表的 `E4/repeat`，而是直接对 E1 冻结的 3 轮完整交付物 `experiments/data/runs/Ours-Full/r1..r3`（`entities.csv` + `relations.csv` 书内子集）执行离线精确实体配对，两两计算 `entity_matched_fraction` 与映射后 `relations_jaccard` + 轮间对窗口金标的 F1 标准差；
+1. **最终交付物重复重跑稳定性（复用 E1 `Ours-Full` ×3）**：不再在 E4 单独重跑 3 轮只停在 S2/S3 中间表的 `E4/repeat`，而是直接对 E1 冻结的 3 轮完整交付物 `experiments/data/runs/<track>/Ours-Full/r1..r3`（`entities.csv` + `relations.csv` 书内子集）执行离线精确实体配对，两两计算 `entity_matched_fraction` 与映射后 `relations_jaccard` + 轮间对窗口金标的 F1 标准差；
 2. **排版中性扰动不变性（`perturb` ×6 隔离沙箱）**：由 `python -m experiments.runners.e4.prepare_e4` 组装 6 个第 7 章白名单隔离沙箱，以 `Ours-Full/r1` 自动切出的第 7 章书内子图为基线测定排版不变性；
 3. **跨模型协议驱动验证（并入 E1 双模型主表 6.D1）**：不再单设无金标锚点的 `E4/crossmodel` 中间候选 Jaccard，改由 E1 的 `DeepSeek-V4.1-Flash-1017` 与 `glm-5.3` 双模型轨 `Ours-Full` 在窗口金标上的同口径得分与交付物重叠度直接检验“方法由协议驱动而非模型特异”。
 
 ## 1 最终交付物重复稳定性（复用 E1 `Ours-Full` ×3）
 
-由 `scoring/stability.py --deliverable-runs experiments/data/runs/Ours-Full`（Stage2 双模型下传 `experiments/data/runs/glm/Ours-Full`）直接读取三轮书内 `entities.csv` 与 `relations.csv`：
+由 `scoring/stability.py --deliverable-runs experiments/data/runs/<track>/Ours-Full`（如 `experiments/data/runs/glm/Ours-Full`）直接读取三轮书内 `entities.csv` 与 `relations.csv`：
 - 两两轮次做离线 Tier 1 精确名称/别名实体一对一配对，报告 `entity_matched_fraction`（mean / min）；
 - 将后一轮关系端点映射至前一轮实体 ID 后计算三元组 `(subj, predicate, obj)` 的 `relations_jaccard`（mean / min；双空并集记 `null` 而非 `1.0`）；
 - 同步汇总三轮在 E1 窗口金标上的实体/关系 F1 均值、标准差与极差（`max - min`），作为单轮模块消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）宣称有效掉点的最小噪声基线门槛。
@@ -29,7 +29,7 @@
 产物落 `experiments/data/runs/E4/perturb/<变换名>-<p1|p2>/`：`entities.csv`、`relations.csv`、`cost.jsonl`（`system="E4-perturb"`）；`_meta.json` 记变换名、变体号与扰动文本哈希。
 
 扰动对比前先生成离线实体配对表（自动把两章合一基线裁剪至第 7 章书内实体）：
-`python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 --baseline experiments/data/runs/Ours-Full/<r1目录> --out experiments/data/output/scores/<版本>/e4/perturb-matches`。
+`python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 --baseline experiments/data/runs/<track>/Ours-Full/<r1目录> --out experiments/data/output/scores/<版本>/e4/perturb-matches`。
 
 ## 沙箱准备与冻结
 

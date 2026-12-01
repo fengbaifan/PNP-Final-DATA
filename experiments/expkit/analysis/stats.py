@@ -75,7 +75,7 @@ def cluster_bootstrap_counts(
 ) -> dict[str, tuple[float, float, float]]:
     """开放抽取段级块重采样 Bootstrap 95% CI（M15）。
 
-    `cluster_counts` 每项为一个重采样单元（如 37 个窗口段之一）上的 `(tp, fp, fn)` 贡献。
+    `cluster_counts` 每项为一个重采样单元（如一个窗口段）上的 `(tp, fp, fn)` 贡献。
     每次有放回抽取 `K = len(cluster_counts)` 个段，累加 `(tp, fp, fn)` 后重算 P / R / F1，
     完整保留系统假阳性波动与段内事实相关性。返回 `{"precision": (lo, hi, pt), "recall": ..., "f1": ...}`。
     """
@@ -125,7 +125,7 @@ def paired_cluster_bootstrap(
 ) -> dict:
     """通用段级成对块重采样 Bootstrap（支持跨段去重实体/关系图的 F1 CI 与两系统配对差值检验，M15）。
 
-    - `clusters`：重采样单元列表（如 37 个窗口 `segment_id`）；
+    - `clusters`：重采样单元列表（如各窗口的 `segment_id`）；
     - `eval_fn_a(sampled_clusters) -> float`：在重采样段列表上返回标量指标（如系统 A 的 F1）；
     - `eval_fn_b(sampled_clusters) -> float`（可选）：同批重采样段上返回系统 B 的指标；提供时额外返回
       成对差值 `diff = A - B` 的 `(lo, hi, point)` 与双侧经验 p 值 `p_two_sided`。

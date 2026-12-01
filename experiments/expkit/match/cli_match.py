@@ -357,7 +357,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument("--runs", required=True, help="运行产物根目录（如 experiments/data/runs）")
     ap.add_argument("--gold", required=True, help="答案键目录（如 experiments/data/drafting/adapted-synth-draft）")
-    ap.add_argument("--windows", default=None, help="可选：37 段金标窗口目录（如 experiments/data/drafting/windows）")
+    ap.add_argument("--windows", default=None, help="可选：金标窗口目录（如 experiments/data/drafting/windows）")
     ap.add_argument("--out", default=None, help="主匹配表输出路径（默认 <gold>/entity_matches.csv）")
     ap.add_argument("--ambiguity-out", default=None, help="歧义队列输出路径（默认 <gold>/entity_matches_ambiguity.csv）")
     ap.add_argument("--models", default="experiments/configs/models.json", help="模型配置文件路径")

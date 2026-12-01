@@ -13,7 +13,7 @@
 3. E2 audit_score 分层母体加权与双源零污染评分器：
    - 验证样本率、Wilson 95% CI、Cochran 分层母体反加权估计及 book/external 分口径统计。
 4. E3 纯书内 QA 生成与双模 KB 检索/引证分桶：
-   - qa.gen_single_hop / gen_multi_hop / gen_qualifier 拒绝 origin='external' 关系，gen_unsupported 仍排除 external 邻接对；
+   - qa.gen_single_hop / gen_multi_hop / gen_qualifier 拒绝 origin='external' 关系；
    - retrieval.serialize_kb_facts 的 kb_scope='book' vs 'all' 隔离，以及 qa_answer -> qa_rule 的引证定位透传与外部引证分桶。
 5. E4 prepare_e4 沙箱与 stability 扰动不变性汇总。
 """

@@ -2,11 +2,11 @@
 
 草稿审定链（`docs/experiments/runbooks/RUNBOOK-Stage1-Run.md` 第 2 步，cli_synth 串起）：
   audit/sheets（从建成知识表抽 1,250 行审计抽样表）→ synth/text_windows
-  （抄各章开头连续已复核段作原文窗口）→ synth/preannotate（双模型各跑一遍：
+  （从整章原文按自然页切出连续正文页块作原文窗口）→ synth/preannotate（双模型各跑一遍：
   审计行 LLM 裁决草稿 + 窗口穷尽抽取清单）→ synth/diff（比对两份草稿与并集审定表）→
   synth/calibration_set（挑 50 道校准题）→ synth/blind_pool（赛后单盲池化补漏）。
 
-matrix.py  声明式实验矩阵（configs/matrix.yaml）加载与跨配置（models.json / stage1-manifest.json）一致性校验
+matrix.py  声明式实验矩阵（configs/matrix.yaml）加载与跨配置（与 `models.json` 的角色定义）一致性校验
 runtime/   llm、claude_cli、agy_cli、cache、embed、envload、cost、jsonio——模型调用、SQLite 请求级断点缓存、计费、JSON IO
 entity_types.py  E1 目标实体类型词表常量（九类纯标签，单一来源；
           基线注入经 runners/common.py 再导出，金标草稿预标注直接消费）
@@ -21,5 +21,5 @@ match/     matching、cli_match、match_table、predicates——三级漏斗端�
 qa/        qa、qa_gen、qa_lint、retrieval——QA 题集生成、题面/别名质量审计清洗与书/KB 检索索引
 analysis/  metrics、stats、spans、reportgen——E1 指标、成对块 Bootstrap / McNemar / Holm 统计检验、跨度解析、分项报表
 stability/ perturb、perturb_match——E4 扰动文本（p1/p2）与扰动前后实体配对表
-gate/      runpack、stage1——运行包校验与 Stage1-Run / Stage1-Dryrun / Stage2-Run（双轨）完备性门槛
+gate/      runpack、stage1——运行包校验与 Stage1-Dryrun / Stage2-Run（双轨）完备性门槛
 """
