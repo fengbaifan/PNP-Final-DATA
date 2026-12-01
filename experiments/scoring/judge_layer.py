@@ -88,7 +88,7 @@ class JudgeRuntime:
     def build(cls, name: str, models_path="experiments/configs/models.json",
               resolver=None, *, cache_namespace: str | None = None):
         """真实路径：models.json 角色 → ChatClient → JudgeLLM → 全套指标。"""
-        from experiments.expkit.freeze import inputs
+        from experiments.expkit import inputs
         from experiments.expkit.runtime import llm
         models = llm.load_models(models_path)
         client = llm.client_for_role(models, name, cache_namespace=cache_namespace)
@@ -416,7 +416,7 @@ def main(argv: list[str] | None = None) -> None:
     import argparse
 
     from experiments.expkit.analysis import spans
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
     ap = argparse.ArgumentParser(description="裁判层评分入口（E3 问答 / E1 证据支持率）")
     ap.add_argument("--mode", choices=("e3", "e1"), default="e3",
                     help="评分模式：e3（问答裁判）/ e1（证据支持率）")

@@ -15,7 +15,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.audit.sampling import stratified_sample
 
 _ALLOWED_SPEC_KEYS = {"file", "id", "format", "filter", "strata", "n",

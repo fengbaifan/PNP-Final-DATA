@@ -1,7 +1,7 @@
 import os
 
 from experiments.expkit.runtime import envload, llm
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.runners import common
 
 

@@ -31,7 +31,7 @@ from collections import Counter
 from pathlib import Path
 
 from experiments.expkit import run_bundle
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.match import match_table, matching
 
 SCOPED_MAIN_HEADER = [

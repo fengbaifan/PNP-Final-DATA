@@ -21,7 +21,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 CASE_COLUMNS = (
     "case_id",

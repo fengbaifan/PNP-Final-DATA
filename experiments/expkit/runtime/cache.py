@@ -17,7 +17,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 DEFAULT_CACHE_PATH = inputs.REPO_ROOT / "experiments" / ".work" / "cache" / "llm_calls.sqlite3"
 

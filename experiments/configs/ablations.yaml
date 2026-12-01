@@ -1,16 +1,9 @@
 # Ours-* 完整系统与消融条件声明式定义（供 prepare_ours.py 与报告层统一读取）
-
-pin_commit: "0908338be8fa8364767387896bc167e5c5ba6b66"
+# 沙箱的规则与原书取自组装时的工作区，取哪些路径见下方 whitelist；不钉版本，版本以仓库的 tag 为准。
 
 whitelist:
   - ".agents"
   - "01-domain"
-  - "02-sources/02-Markdown/07_CHP-7.md"
-  - "02-sources/02-Markdown/15_CHP-15.md"
-
-sandbox_inputs:
-  - "01-domain/taxonomy-registry.md"
-  - "01-domain/relation-domain-range.yml"
   - "02-sources/02-Markdown/07_CHP-7.md"
   - "02-sources/02-Markdown/15_CHP-15.md"
 

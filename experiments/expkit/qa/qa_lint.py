@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 _SOCIAL_KEYWORDS = ("交往", "往来", "合作", "朋友", "师承", "书信", "受雇", "资助", "委托")
 

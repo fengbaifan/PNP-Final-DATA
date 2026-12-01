@@ -24,7 +24,7 @@ from pathlib import Path
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.analysis import metrics, stats
 from experiments.expkit.eval import window_scope
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.match import match_table
 from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 from experiments.scoring import qa_rule, rule_layer

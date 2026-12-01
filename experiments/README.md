@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TD
-    F["前置冻结：cli_freeze 校验哈希 + matrix.yaml 核验"] --> S1["① 抽取金标链：windows -> extract(draft_a/b) -> diff"]
+    F["配置核验：validate-matrix"] --> S1["① 抽取金标链：windows -> extract(draft_a/b) -> diff"]
     F --> E1R["③ E1 系统运行（10 条件 × deepseek/glm 双轨冻结至 data/runs/）"]
     S1 --> DRAFT["草稿适配 adapted-synth-draft（仅用于 Stage1-Dryrun 空跑验装置）"]
     S1 --> ADJ["人工审定分歧（keep/drop + 跨段共指簇）-> gold/adjudicated"]
@@ -38,6 +38,18 @@ flowchart TD
 | **④ E2 全书五层审计** | 建成知识库五层（`entities` 200 / `statements` 300 / `relations` 300 / `decisions` 200 / `fields` 250 = 1,250 行）母体加权 CI 与 `book`/`external` 跨源零污染率 | 仅裁决双模型分歧表 `disputes-<layer>.csv` 的空白 `human_<字段>` | `data/audit/`、`output/scores/<ver>/e2/` |
 | **⑤ E3 下游历史问答** | 120 题在 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 六条件下配对比较（第 7+15 章语料同源对齐） | 无（复用阶段 ② 核验题集与校准通过的双裁判） | `data/runs/qa/`、`output/reports/<ver>/e3_qa_table.md` |
 | **⑥ E4 稳定性** | 最终交付物轮间稳定性（复用 E1 `Ours-Full` ×3）+ 第 7 章 6 个排版中性扰动沙箱不变性（**稳定≠正确**） | 无（离线精确名称/别名配对） | `data/runs/E4/perturb/`、`output/scores/<ver>/e4/` |
+
+---
+
+### 版本、复现与数据入库
+
+装置在迭代期**不钉版本**：没有钉定提交，也没有冻结清单，沙箱与各命令一律使用当前工作区里的规则、配置和原文。需要指定一个版本时，按下面的做法：
+
+1. **版本只有一个，就是仓库的 tag。** 装置与项目进入不更新阶段后，在 GitHub 上给当时的提交打一个 tag；论文数字出自在这个 tag 上重跑的完整实验。tag 名称届时登记在这里（目前尚未打）。
+2. **运行目录记录实际用到的东西。** 每一轮运行在自己的目录里记下实际使用的模型（`_meta.json`）与代码提交。tag 管得到代码、规则、原文和配置，管不到模型服务端——同名模型可能被替换。
+3. **数据入库按能否重新生成划分。** 可再生的机器数据（草稿抽取、比对中间表、运行产物、索引、评分输出）迭代期不入库，定稿时随 tag 归档；人工成果（审定表的裁决、共指簇合并、匹配确认列、审计与池化裁决）从产生起入库。`experiments/data/` 目前仍整体忽略，到人工成果阶段再放开。
+
+本文档与其他手册里的“冻结”只指两件事，不是一套需要执行的流程：一轮实验内所有系统用同一份输入；运行产物落盘后不再改写，重跑换新的 `run_id`。
 
 ---
 
@@ -88,7 +100,6 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ```bash
 python -m experiments status                                      # 一屏查看六大阶段实时在盘进度与待审行数
 python -m experiments validate-matrix                             # 校验 matrix.yaml 与 models.json、layers.json 一致性
-python -m experiments.expkit.freeze.cli_freeze                    # 复验冻结输入文件 SHA-256 哈希
 python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒级输出单轮细粒度错例剖析
 ```
 
@@ -98,7 +109,7 @@ python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒�
 详细填表规范见 [RUNBOOK-Stage2-Gold-and-Eval.md §1 & §5](../docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md)。
 
 ```bash
-# [已完成并冻结哈希] 1) 直接从 02-sources/02-Markdown 切出第 7/15 章连续正文窗口（20+12=32 页块，零依赖 04-knowledge）并执行双模型抽取
+# [已完成] 1) 直接从 02-sources/02-Markdown 切出第 7/15 章连续正文窗口（20+12=32 页块，零依赖 04-knowledge）并执行双模型抽取
 python -m experiments.expkit.synth.cli_synth windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
     --out experiments/data/windows
@@ -166,7 +177,7 @@ python -m experiments lint-qa --qa experiments/data/gold/qa/qa.jsonl --gold expe
 3. **C 类：`Ours-*` 语义流水线闭卷沙箱**（`Ours-Full` ×3、`Ours-2Stage` ×3、其余三消融各 ×1）：
    ```bash
    # 生成带结构化消融裁剪的自包含沙箱 -> 独立代理会话按 protocols/agent-runs.md 闭卷运行 -> 强检零错误后拷回 runs/<track>/<Ours-*>/<run_id>
-   python -m experiments run --system Ours-Full --track glm --run-id r1-20261128 [--from-worktree]
+   python -m experiments run --system Ours-Full --track glm --run-id r1-20261128
    python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours
    ```
    收口门禁：`python -m experiments.expkit.gate.stage1 --stage Stage2-Run [--full]`；实体边界案例草表由 `python -m experiments.expkit.audit.boundary_cases extract` 抽取并经 `validate` 校验。

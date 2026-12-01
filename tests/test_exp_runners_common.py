@@ -1,7 +1,5 @@
 import json
 
-import pytest
-
 from experiments.runners import common
 
 
@@ -69,17 +67,3 @@ def test_sampling_record_cli_providers_are_all_covered():
     for provider in ("claude-cli", "agy-cli"):
         rec = common.sampling_record({"provider": provider})
         assert rec["temperature"] is None and rec["temperature_note"]
-
-
-def test_verify_inputs_manifest_clean_passes(monkeypatch):
-    from experiments.expkit.freeze import inputs
-    monkeypatch.setattr(inputs, "verify_manifest", lambda manifest, base=None: [])
-    common.verify_inputs_manifest()                     # 干净：不抛
-
-
-def test_verify_inputs_manifest_drift_raises(monkeypatch):
-    from experiments.expkit.freeze import inputs
-    monkeypatch.setattr(inputs, "verify_manifest",
-                        lambda manifest, base=None: ["07_CHP-7.md: sha256 mismatch"])
-    with pytest.raises(SystemExit, match="sha256 mismatch"):
-        common.verify_inputs_manifest()

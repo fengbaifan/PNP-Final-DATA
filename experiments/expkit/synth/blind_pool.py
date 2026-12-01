@@ -17,7 +17,7 @@ import unicodedata
 from pathlib import Path
 
 from experiments.expkit.eval import window_scope
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.match import match_table
 
 SHEET_HEADER = [

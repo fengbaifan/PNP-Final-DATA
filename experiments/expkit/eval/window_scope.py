@@ -30,7 +30,7 @@ import unicodedata
 from pathlib import Path
 
 from experiments.expkit import run_bundle
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 _SOFT_HYPHEN_RE = re.compile(r"\u00ad\s*")
 _PAGE_MARKER_RE = re.compile(r"\[Page\s+[^\]]+\]", flags=re.IGNORECASE)

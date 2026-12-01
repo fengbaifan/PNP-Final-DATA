@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 CONFIGS = inputs.REPO_ROOT / "experiments" / "configs"
 

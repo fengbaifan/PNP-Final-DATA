@@ -147,7 +147,7 @@ def write_outputs(rows: list[dict], condition: str, answer_role: str, out_dir,
 def main(argv: list[str] | None = None) -> None:
     import argparse
 
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
     ap = argparse.ArgumentParser(description="E3 规则层评分（联金标 + 引用提取）")
     ap.add_argument("--answers", required=True, help="<run>/answers.csv")
     ap.add_argument("--contexts", help="<run>/contexts.jsonl")

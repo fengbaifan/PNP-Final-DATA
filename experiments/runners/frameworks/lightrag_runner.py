@@ -540,7 +540,6 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     if args.chapter is None and not args.chapters:
         ap.error("须指定 --chapter 或 --chapters（如 --chapters 7,15）")
-    common.verify_inputs_manifest()
     models = llm.load_models(_MODELS_CFG)
     if args.chapters:
         ch_nums = [int(x.strip()) for x in args.chapters.split(",") if x.strip()]

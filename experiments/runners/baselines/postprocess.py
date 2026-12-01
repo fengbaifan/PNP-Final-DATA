@@ -204,7 +204,6 @@ def prepare_baseline_runtime(
 ) -> tuple[str, object, dict]:
     if args.chapter is None and not args.chapters:
         ap.error("须指定 --chapter 或 --chapters（如 --chapters 7,15）")
-    common.verify_inputs_manifest()
     models = llm.load_models(models_cfg_path)
     role_cfg = common.check_models(
         models,

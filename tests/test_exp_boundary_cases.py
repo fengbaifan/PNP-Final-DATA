@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from experiments.expkit.audit import boundary_cases
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.scoring import audit_score
 
 

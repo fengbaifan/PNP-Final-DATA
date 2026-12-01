@@ -1,4 +1,4 @@
-"""expkit 共享库：实验矩阵真源、运行产物协议与十个功能子包。
+"""expkit 共享库：实验矩阵真源、运行产物协议与九个功能子包。
 
 草稿审定链（`docs/experiments/runbooks/RUNBOOK-Stage1-Run.md` 第 2 步，cli_synth 串起）：
   audit/sheets（从建成知识表抽 1,250 行审计抽样表）→ synth/text_windows
@@ -14,7 +14,7 @@ entity_types.py  E1 目标实体类型词表常量（九类纯标签，单一来
 run_bundle.py  运行产物与统一双轨目录扫描（RunRef / iter_e1_runs）——打开一个 run 目录的唯一入口：契约文件名、
           列清单，以及“什么算外部”“快照是否背书”“书内对象有没有段级溯源”三条事实只在这里定义；gate/runpack 与各评分入口
           （eval/window_scope、scoring/*、match/cli_match、synth/blind_pool、stability/*）都从它取
-freeze/    inputs、cli_freeze——冻结输入读取、哈希与 manifest 校验
+inputs.py  仓库根、知识表目录与原书目录的位置，以及 csv / jsonl 读取、文件哈希、整章原书定位——全装置共用的路径与读法
 audit/     sampling、sheets、boundary_cases——E2 分层抽样、审计表与边界案例台账校验
 synth/     text_windows、grounding、preannotate、diff、deriver、calibration_set、blind_pool、cli_synth——草稿审定链
 eval/      window_scope——32 个整章自然页块窗口子图确定性裁剪（评分阶段只读 runs/，成员清单落 scores/）

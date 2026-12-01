@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from experiments.expkit.eval import window_scope
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.gate import runpack
 from experiments.runners import common
 from experiments.runners.ours import prepare_ours

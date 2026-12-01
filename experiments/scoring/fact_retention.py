@@ -611,7 +611,7 @@ def main(argv: list[str] | None = None) -> None:
     import argparse
     from experiments.expkit import run_bundle
     from experiments.expkit.eval import window_scope
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
     from experiments.expkit.match import match_table
     from experiments.scoring import judge_layer
 

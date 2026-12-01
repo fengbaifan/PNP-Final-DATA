@@ -96,7 +96,7 @@ def test_e4_sandboxes_follow_the_perturbations_declared_in_the_matrix(declared, 
     monkeypatch.setattr(prepare_e4, "E4_WORK", e4_work)
     monkeypatch.setattr(prepare_e4, "BASE", e4_work / "_base")
 
-    boxes = prepare_e4.assemble_all(date_tag="20261201", from_worktree=True)
+    boxes = prepare_e4.assemble_all(date_tag="20261201")
 
     assert sorted(box.name for box in boxes) == ["headers-p2", "reflow-p1"]
 

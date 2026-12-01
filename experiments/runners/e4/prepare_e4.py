@@ -1,12 +1,13 @@
 """E4 稳定性实验自包含沙箱组装脚本（与 prepare_ours.py 同构，落实 e4-runs.md）。
 
 用法（仓库根）：
-    python -m experiments.runners.e4.prepare_e4 [--from-worktree] [--date YYYYMMDD]
+    python -m experiments.runners.e4.prepare_e4 [--date YYYYMMDD]
 
 一键在 `experiments/.work/e4/perturb/` 下组装 6 个第 7 章排版中性扰动隔离沙箱：
 - `perturb/{reflow,headers,footnotes}-{p1,p2}`：调用 `expkit.stability.perturb.transform`
   生成确定性扰动版 `07_CHP-7.md` 写入沙箱（不放入原始未扰动文本，杜绝偷看原行号）；
-- 最终交付物重复稳定性直接复用 E1 `Ours-Full` ×3，跨模型一致性由 E1 双模型轨主表承载。
+- 规则与原书取自组装时的工作区，同 prepare_ours；
+- 最终交付物重复稳定性直接复用 E1 `Ours-Full` ×3，跨模型一致性由 E1 双模型主表承载。
 """
 from __future__ import annotations
 
@@ -14,10 +15,7 @@ import argparse
 import hashlib
 import json
 import shutil
-import subprocess
 import sys
-import tarfile
-import io
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,29 +39,19 @@ def _sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def _extract_base(from_worktree: bool) -> None:
+def _extract_base() -> None:
+    """把工作区里的规则与第 7 章原书拷到组装用的底座。"""
     if BASE.exists():
         shutil.rmtree(BASE)
-    if from_worktree:
-        BASE.mkdir(parents=True)
-        for rel in E4_WHITELIST:
-            src = REPO / rel
-            dst = BASE / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            if src.is_dir():
-                shutil.copytree(src, dst)
-            else:
-                shutil.copy2(src, dst)
-        return
-    r = subprocess.run(
-        ["git", "-C", str(REPO), "archive", prepare_ours.PIN, "--", *E4_WHITELIST],
-        capture_output=True,
-    )
-    if r.returncode != 0:
-        sys.exit(f"[abort] git archive 失败：{r.stderr.decode(errors='replace')}")
     BASE.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
-        tf.extractall(BASE, filter="data")
+    for rel in E4_WHITELIST:
+        src = REPO / rel
+        dst = BASE / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.is_dir():
+            shutil.copytree(src, dst)
+        else:
+            shutil.copy2(src, dst)
 
 
 def _agents_md(group: str, slot: str, cost_system: str, extra_task: str) -> str:
@@ -84,28 +72,16 @@ def _agents_md(group: str, slot: str, cost_system: str, extra_task: str) -> str:
 """
 
 
-def assemble_all(
-    *,
-    date_tag: str,
-    from_worktree: bool = False,
-) -> list[Path]:
-    full_manifest = json.loads(prepare_ours.FULL_MANIFEST.read_text(encoding="utf-8"))
-    expected_ch7 = next(
-        e["sha256"] for e in full_manifest["files"]
-        if e["path"] == "02-sources/02-Markdown/07_CHP-7.md"
-    )
-    _extract_base(from_worktree=from_worktree)
+def assemble_all(*, date_tag: str) -> list[Path]:
+    _extract_base()
     ch7_base = BASE / "02-sources/02-Markdown/07_CHP-7.md"
     raw_text = ch7_base.read_text(encoding="utf-8")
-    if prepare_ours.sha256_file(ch7_base) != expected_ch7:
-        shutil.rmtree(BASE, ignore_errors=True)
-        sys.exit("[abort] 07_CHP-7.md 哈希与 inputs-manifest.json 不符")
 
     created: list[Path] = []
     # 要组装哪些扰动沙箱由 matrix.yaml 的 e4_perturbations 决定，收口门禁按同一份清单核对。
     specs = matrix.e4_perturbations()
 
-    # 先算出全部扰动文本并逐个核对确实改动了原文，再拷贝沙箱：任何一种扰动对冻结原文是空操作时
+    # 先算出全部扰动文本并逐个核对确实改动了原文，再拷贝沙箱：任何一种扰动对原文是空操作时
     # 立即中止、不留半成品。否则对应沙箱照常生成，拿到的却是未扰动原文，白跑一轮还浑然不觉。
     perturbed_texts: dict[str, str] = {}
     for tname, ver in specs:
@@ -138,7 +114,8 @@ def assemble_all(
         (box / "AGENTS.md").write_text(_agents_md("perturb", slot, "E4-perturb", extra), encoding="utf-8")
         (box / "PROVENANCE.json").write_text(json.dumps({
             "group": "perturb", "transform": tname, "variant": ver,
-            "base_ch7_sha256": expected_ch7,
+            **prepare_ours.rules_record(),
+            "base_ch7_sha256": prepare_ours.sha256_file(ch7_base),
             "perturbed_ch7_sha256": _sha256_bytes(p_bytes),
             "prepared_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -150,13 +127,9 @@ def assemble_all(
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="组装 E4 第 7 章排版中性扰动 6 个隔离沙箱")
-    ap.add_argument("--from-worktree", action="store_true", help="从当前工作树而非 git archive 提取规则快照")
     ap.add_argument("--date", default=datetime.now().strftime("%Y%m%d"), help="轮次日期后缀 YYYYMMDD")
     args = ap.parse_args(argv)
-    boxes = assemble_all(
-        date_tag=args.date,
-        from_worktree=args.from_worktree,
-    )
+    boxes = assemble_all(date_tag=args.date)
     for b in boxes:
         print(f"ok  {b.relative_to(REPO)}")
     print(f"done ({len(boxes)} E4 sandboxes)")

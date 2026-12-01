@@ -1,6 +1,6 @@
 from collections import Counter
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.stability import perturb
 
 BASE = ("The Cardinal Barberini commissioned three paintings.\n"

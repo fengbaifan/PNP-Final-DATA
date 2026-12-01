@@ -153,6 +153,6 @@ def test_aborted_assembly_leaves_no_half_trimmed_sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(prepare_ours, "OURSRUNS", ours_runs)
 
     with pytest.raises(SystemExit):
-        prepare_ours.assemble("Ours-NoContext", "r1-x", {"files": [], "frozen_at": "2026-12-01"})
+        prepare_ours.assemble("Ours-NoContext", "r1-x")
 
     assert not (ours_runs / "Ours-NoContext" / "r1-x").exists()

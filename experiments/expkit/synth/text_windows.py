@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 GUIDE = "01-domain/taxonomy-registry.md"   # mentions 层类型边界指南（spec §4.1 裁决依据）
 DEFAULT_SOURCES_DIR = "02-sources/02-Markdown"

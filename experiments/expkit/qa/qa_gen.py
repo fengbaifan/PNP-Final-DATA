@@ -15,7 +15,7 @@ import random
 import re
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.qa import qa, retrieval
 from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 

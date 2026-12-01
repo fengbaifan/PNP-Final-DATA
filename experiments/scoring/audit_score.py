@@ -19,7 +19,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from experiments.expkit.analysis import reportgen, stats
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 DEFAULT_LAYERS_CFG = Path(__file__).resolve().parents[1] / "configs" / "layers.json"
 

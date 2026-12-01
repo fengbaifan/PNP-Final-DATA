@@ -5,23 +5,23 @@
    阶段行替换、要裁掉的小节与尾部结语锚点。本文件只留对各条件通用的拼装逻辑与沙箱入口模板（`agents_md`）；
 2. 裁剪按结构定位，定位不到或对不上就中止，不去搜中文原句、也不猜：
    - 对 `.agents/pipeline.md` 按 Markdown 阶段表的行（`| S3 ...` / `| S6 ...`）替换；
-   - 对 `01-domain/taxonomy-registry.md`（受冻结哈希保护，不改原文件）在沙箱副本上按二级标题 `## ...`
+   - 对 `01-domain/taxonomy-registry.md`（不改原文件）在沙箱副本上按二级标题 `## ...`
      裁掉语境小节，保留九类词表与尾部结语；
    - 对 `.agents/skills/*/SKILL.md` 在 YAML frontmatter 之后紧接注入醒目消融横幅（同时保留文末覆盖节），
      避免 Agent 先读完百行原规则再在文末看到冲突指令；
    - 中途中止时不留半裁剪的沙箱；
-3. 支持 `--out-root` / `--track`（如 `--track glm` 或 `--track deepseek`），使双模型轨沙箱与正式 `runs/<track>/` 对齐。
+3. 规则与原书取自组装时的工作区，不从 git 历史取：迭代期不钉版本，这一轮用的是哪一版规则，
+   由 PROVENANCE.json 记下的提交与有无未提交改动来说明；
+4. 支持 `--out-root` / `--track`（如 `--track glm` 或 `--track deepseek`），使双模型轨沙箱与正式 `runs/<track>/` 对齐。
 """
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import re
 import shutil
 import subprocess
 import sys
-import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,11 +35,7 @@ BASE = OURSRUNS / "_base"
 
 _RAW_ABL = yaml.safe_load(ABLATIONS_YAML.read_text(encoding="utf-8")) or {}
 
-PIN: str = str(_RAW_ABL["pin_commit"])
 WHITELIST: list[str] = list(_RAW_ABL["whitelist"])
-SANDBOX_INPUTS: list[str] = list(_RAW_ABL["sandbox_inputs"])
-
-FULL_MANIFEST = CONFIGS_DIR / "inputs-manifest.json"
 PROTO_SRC = REPO / "experiments" / "protocols" / "agent-runs.md"
 
 _COND_SPECS: dict[str, dict] = dict(_RAW_ABL.get("conditions") or {})
@@ -57,6 +53,27 @@ EVIDENCE_CLAUSE: dict[str, str] = {
 
 def sha256_file(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _git(*args: str) -> str | None:
+    """跑一条 git 命令并返回输出；不在 git 仓库里（例如下载的源码包）或命令失败时返回 None。"""
+    try:
+        r = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def rules_record() -> dict:
+    """这一轮沙箱的规则取自组装时的工作区。工作区本身不是一个可追溯的版本号，
+    所以记下它所在的提交，以及白名单路径下有无未提交的改动——这两样合起来才是这一轮实际用的规则。
+    不在 git 仓库里时两样都无从得知：提交记空串、未提交改动记 None，与运行元数据里 git_commit 的记法一致，不因此拒绝组装。"""
+    head = _git("rev-parse", "HEAD")
+    status = _git("status", "--porcelain", "--", *WHITELIST)
+    if head is None or status is None:
+        return {"rules_commit": "", "rules_dirty": None}
+    return {"rules_commit": head.strip(), "rules_dirty": bool(status.strip())}
 
 
 def override_section(cond: str) -> str:
@@ -212,9 +229,9 @@ def agents_md(cond: str, run_id: str, *, track: str = "") -> str:
 ## 边界（硬约束）
 
 1. 本地文件系统只读本目录内的文件，不得访问本目录外任何本地路径（包括主仓库 `04-knowledge/`、`experiments/data/gold/` 与兄弟沙箱）。
-2. 原书输入只有：`02-sources/02-Markdown/07_CHP-7.md`、`02-sources/02-Markdown/15_CHP-15.md`
-   （冻结哈希见 `manifest.sandbox.json`，组装时已复验），以及 `.agents/`、`01-domain/`
-   规则快照（钉定 commit 与裁剪清单见 `PROVENANCE.json`）。全书表、金标、其余章节、原书索引一概不存在；S1 候选完全来自两章阅读本身。
+2. 原书输入只有：`02-sources/02-Markdown/07_CHP-7.md`、`02-sources/02-Markdown/15_CHP-15.md`，
+   以及 `.agents/`、`01-domain/` 规则快照（取自组装时的工作区，所在的提交与裁剪清单见 `PROVENANCE.json`）。
+   全书表、金标、其余章节、原书索引一概不存在；S1 候选完全来自两章阅读本身。
 {ext_rule}
 4. 双视图分源与可复现快照铁律：
    - 凡两章原文直接提及的实体与原书陈述支持的关系标 `origin=book`，`entity_meta.csv` 与 `relation_meta.csv` 的 `description`（实体描述与关系描述）**严格只写两章书内陈述**（两者都会进入事实保留评分的邻域上下文，防外部文本泄漏）；书内与外部证据同时支持一条关系时记 `origin=book`，外部证据以 `prov_ids` 附在该行；
@@ -240,7 +257,7 @@ def ablation_md(cond: str) -> str:
         "本运行与完整流水线**无差异**：完整执行 S0–S7（限于第 7/15 章）。规则快照未做任何裁剪。"
         if cond == "Ours-Full"
         else f"与完整流水线的差异：{ABLATION_DEF[cond]}\n\n具体裁剪见 `ablation.patch`；"
-             "被裁规则的位置以主仓库钉定快照（PROVENANCE.json 的 pin_commit）为准。"
+             "被裁规则的位置以组装时工作区里的规则为准（所在的提交见 PROVENANCE.json 的 rules_commit）。"
     )
     return f"""# {cond} 消融定义
 
@@ -266,52 +283,32 @@ def make_diff(cond: str, box: Path) -> None:
     (box / "ablation.patch").write_text("".join(parts) if parts else "", encoding="utf-8")
 
 
-def extract_base(from_worktree: bool = False) -> None:
+def extract_base() -> None:
+    """把工作区里的规则与原书拷到组装用的底座。"""
     if BASE.exists():
         shutil.rmtree(BASE)
-    if from_worktree:
-        BASE.mkdir(parents=True)
-        for rel in WHITELIST:
-            src = REPO / rel
-            dst = BASE / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            if src.is_dir():
-                shutil.copytree(src, dst)
-            else:
-                shutil.copy2(src, dst)
-        return
-    r = subprocess.run(["git", "-C", str(REPO), "archive", PIN, "--", *WHITELIST], capture_output=True)
-    if r.returncode != 0:
-        sys.exit(f"[abort] git archive 失败：{r.stderr.decode(errors='replace')}")
     BASE.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
-        tf.extractall(BASE, filter="data")
+    for rel in WHITELIST:
+        src = REPO / rel
+        dst = BASE / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.is_dir():
+            shutil.copytree(src, dst)
+        else:
+            shutil.copy2(src, dst)
 
 
-def verify_inputs(box: Path, full: dict) -> None:
-    problems = []
-    for entry in full["files"]:
-        if entry["path"] not in SANDBOX_INPUTS:
-            continue
-        p = box / entry["path"]
-        if not p.exists() or sha256_file(p) != entry["sha256"]:
-            problems.append(entry["path"])
-    if problems:
-        sys.exit(f"[abort] 冻结哈希不符：{problems}")
-
-
-def assemble(cond: str, run_id: str, full: dict, *, track: str = "", out_root: Path | None = None) -> Path:
+def assemble(cond: str, run_id: str, *, track: str = "", out_root: Path | None = None) -> Path:
     root = Path(out_root) if out_root is not None else (OURSRUNS / track if track else OURSRUNS)
     box = root / cond / run_id
     if box.exists():
         sys.exit(f"[abort] 已存在：{box}（重跑用新 run_id）")
     shutil.copytree(BASE, box)
     try:
-        verify_inputs(box, full)
         trimmed = apply_trim(cond, box)
         make_diff(cond, box)
     except BaseException:
-        # 哈希不符、规则快照的结构对不上裁剪锚点而中止时，把已经拷出来的目录删掉：
+        # 规则快照的结构对不上裁剪锚点而中止时，把已经拷出来的目录删掉：
         # 留着就是一份半裁剪的沙箱，下一次组装还会报“已存在”，看起来像已经有一轮成品。
         shutil.rmtree(box, ignore_errors=True)
         raise
@@ -320,38 +317,16 @@ def assemble(cond: str, run_id: str, full: dict, *, track: str = "", out_root: P
     (box / "AGENTS.md").write_text(agents_md(cond, run_id, track=track), encoding="utf-8")
     shutil.copy(PROTO_SRC, box / "PROTOCOL.md")
     (box / "ABLATION.md").write_text(ablation_md(cond), encoding="utf-8")
-    shutil.copy(FULL_MANIFEST, box / "inputs-manifest.json")
-    (box / "manifest.sandbox.json").write_text(
-        json.dumps(
-            {
-                "frozen_at": full["frozen_at"],
-                "note": "仅含沙箱内文件的冻结子清单；全量登记见 inputs-manifest.json",
-                "files": [e for e in full["files"] if e["path"] in SANDBOX_INPUTS],
-            },
-            ensure_ascii=False, indent=2,
-        ) + "\n",
-        encoding="utf-8",
-    )
 
     (box / "PROVENANCE.json").write_text(
         json.dumps(
             {
                 "run": {"condition": cond, "run_id": run_id, "track": track},
-                "pin_commit": PIN,
-                "pin_status": (
-                    "provisional——正式钉定以 main 打 exp-v1.0 tag 为准；"
-                    "tag 后若白名单路径哈希不同须重建沙箱"
-                ),
-                "extracted_from": "git archive <pin> -- " + " ".join(WHITELIST),
+                **rules_record(),
                 "protocol_copy": {
                     "source": "experiments/protocols/agent-runs.md",
                     "sha256": sha256_file(PROTO_SRC),
                 },
-                "full_manifest_copy": {
-                    "source": "experiments/configs/inputs-manifest.json",
-                    "sha256": sha256_file(FULL_MANIFEST),
-                },
-                "sandbox_inputs_verified": SANDBOX_INPUTS,
                 "trims": trimmed,
                 "prepared_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             },
@@ -372,24 +347,22 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("run_id", nargs="?", help="可选：指定 run_id（如 r1-20261201）")
     ap.add_argument("--track", default="glm", choices=("glm", "deepseek"), help="模型轨子目录（默认 glm）")
     ap.add_argument("--out-root", default=None, help="可选：自定义沙箱输出根目录")
-    ap.add_argument("--from-worktree", action="store_true", help="从当前工作树而非 git archive 提取规则快照")
     args = ap.parse_args(argv)
 
     if (args.condition is None) != (args.run_id is None):
         ap.error("指定单个沙箱时须同时提供 <condition> 与 <run_id>")
 
-    full = json.loads(FULL_MANIFEST.read_text(encoding="utf-8"))
     today = datetime.now().strftime("%Y%m%d")
     if args.condition is None:
         plan = [(c, f"r1-{today}") for c in CONDITIONS]
     else:
         plan = [(args.condition, args.run_id)]
 
-    extract_base(from_worktree=args.from_worktree)
+    extract_base()
     try:
         for cond, run_id in plan:
             box = assemble(
-                cond, run_id, full,
+                cond, run_id,
                 track=args.track,
                 out_root=Path(args.out_root) if args.out_root else None,
             )

@@ -1,6 +1,6 @@
-import json
+from experiments.expkit import inputs
 
-from experiments.expkit.freeze import inputs
+
 def test_read_csv_strips_bom(tmp_path):
     f = tmp_path / "t.csv"
     f.write_bytes("﻿id,name\n1,a\n".encode("utf-8"))
@@ -36,29 +36,3 @@ def test_chapter_markdown_exact_file(tmp_path, monkeypatch):
     except FileNotFoundError:
         raised = True
     assert raised
-
-
-def test_build_and_verify_manifest_roundtrip(tmp_path):
-    src = tmp_path / "src.csv"
-    src.write_text("id\n1\n", encoding="utf-8")
-    manifest = inputs.build_manifest([src], frozen_at="2026-10-30T00:00:00")
-    assert manifest["files"][0]["path"].endswith("src.csv")
-    assert "/" in manifest["files"][0]["path"]
-    assert "\\" not in manifest["files"][0]["path"]
-    assert manifest["files"][0]["sha256"] == inputs.sha256_file(src)
-    assert inputs.verify_manifest(manifest, base=tmp_path) == []
-    src.write_text("id\n2\n", encoding="utf-8")  # 内容变化
-    diffs = inputs.verify_manifest(manifest, base=tmp_path)
-    assert len(diffs) == 1 and "sha256" in diffs[0]
-
-
-def test_manifest_repo_relative_branch_and_missing(tmp_path, monkeypatch):
-    src = tmp_path / "t.csv"
-    src.write_text("id\n1\n", encoding="utf-8")
-    monkeypatch.setattr(inputs, "REPO_ROOT", tmp_path)
-    manifest = inputs.build_manifest([src], frozen_at="2026-10-30T00:00:00")
-    assert manifest["files"][0]["path"] == "t.csv"   # 相对 posix 路径
-    assert inputs.verify_manifest(manifest, base=tmp_path) == []
-    src.unlink()
-    diffs = inputs.verify_manifest(manifest, base=tmp_path)
-    assert diffs == ["t.csv: missing"]

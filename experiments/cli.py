@@ -65,7 +65,7 @@ def _count_pending_window_actions(csv_path: Path) -> tuple[int, int]:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
 
     data_root = Path(args.data_root)
     runs_root = Path(args.runs) if args.runs else data_root / "runs"
@@ -181,10 +181,7 @@ def build_run_command(args: argparse.Namespace) -> list[str]:
     if eff_track not in spec.tracks:
         raise SystemExit(f"系统 {args.system} 不支持模型轨 {eff_track!r}（支持：{list(spec.tracks)}）")
     if spec.is_ours:
-        cmd = [sys.executable, "-m", spec.runner_module, args.system, args.run_id, "--track", eff_track]
-        if args.from_worktree:
-            cmd.append("--from-worktree")
-        return cmd
+        return [sys.executable, "-m", spec.runner_module, args.system, args.run_id, "--track", eff_track]
 
     role = args.role or spec.tracks[eff_track].role
     out_root = str(Path(args.out_root) / eff_track)
@@ -225,7 +222,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
     scores_ver = Path(args.scores_root) / args.version
     reports_ver = Path(args.reports_root) / args.version
 
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
     from experiments.expkit.match import cli_match
     from experiments.scoring import report_tables, rule_layer
 
@@ -651,7 +648,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--no-cache", action="store_true")
     p_run.add_argument("--dump-prompts", default=None)
     p_run.add_argument("--limit-chunks", type=int, default=None)
-    p_run.add_argument("--from-worktree", action="store_true", help="Ours-* 组装时从当前工作树取材")
     p_run.add_argument("--dry-cmd", action="store_true", help="仅打印解析出的底层命令，不实际执行")
     p_run.set_defaults(func=cmd_run)
 

@@ -12,4 +12,4 @@
 | `output/scores/` | **评分装置**的输出，按答案键版本（`synth-draft` / `adjudicated` / `pooled`）分目录（gitignored，可重生成） | ❌ |
 | `output/reports/` | **评分装置**的输出：论文表图，由 `runs+scores` 重生成 | ❌ |
 
-两条内线：上半层（`gold/`、`windows/`、`drafting/`、`audit/`）是**人裁答案**及其依据的工作台，全部 git 跟踪；`runs/` 是被评系统产物、`output/` 是评分装置产物——谁产出的就归谁，两者分开住。各子目录语义详见其 README（`gold/`、`drafting/`、`audit/`）。
+两条内线：上半层（`gold/`、`windows/`、`drafting/`、`audit/`）是**人裁答案**及其依据的工作台；`runs/` 是被评系统产物、`output/` 是评分装置产物——谁产出的就归谁，两者分开住。入库规则按能否重新生成划分（见 [`../README.md`](../README.md)「版本、复现与数据入库」）：可再生的机器数据迭代期不入库，人工成果从产生起入库。目前整个 `data/` 仍被 `.gitignore` 忽略，只有 `audit/` 的抽样表、`windows/` 与 `gold/qa/` 已显式入库，`drafting/` 下除本说明外都还没入库——到人工成果阶段再放开。各子目录语义详见其 README（`gold/`、`drafting/`、`audit/`）。

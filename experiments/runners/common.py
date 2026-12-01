@@ -13,7 +13,7 @@ from pathlib import Path
 
 from experiments.expkit import run_bundle
 from experiments.expkit.runtime import envload
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 # E1 目标词表（spec §5.1/§5.2 公平性控制，2026-11-20）：GraphRAG/LightRAG 框架索引
 # 注入与 Twostage 同源的九类纯标签（01-domain/taxonomy-registry.md 的 type 键），
 # 直接替换框架默认词表（graphrag 3.3.0 默认 organization/person/geo/event、
@@ -186,21 +186,6 @@ def write_run_meta(run_dir: Path, *, system: str, run_id: str,
 
 def load_chapter_text(chapter: int) -> str:
     return inputs.chapter_markdown(chapter).read_text(encoding="utf-8-sig")
-
-
-def verify_inputs_manifest() -> None:
-    """CLI 入口预检：冻结 manifest 与当前输入文件一致才放行真实运行。
-
-    Ours-*协议第 1 条强制 verify_manifest，四基线 CLI 对齐同一口径（终审 Issue 6）；不一致即 SystemExit——输入漂移必须显式处置（核明改动
-    后重跑 cli_freeze 冻结新版），不得静默带过。
-    """
-    manifest = json.loads((inputs.REPO_ROOT / "experiments" / "configs"
-                           / "inputs-manifest.json").read_text(encoding="utf-8"))
-    problems = inputs.verify_manifest(manifest)
-    if problems:
-        raise SystemExit("输入 manifest 校验失败（源文件已变化）："
-                         + "; ".join(problems)
-                         + "——先核明改动再重跑 cli_freeze 冻结")
 
 
 def json_object_snippet(text: str) -> dict | None:

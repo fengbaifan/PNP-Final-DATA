@@ -9,7 +9,7 @@ import csv
 import json
 
 from experiments.expkit.audit import sheets
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 CONFIGS = inputs.REPO_ROOT / "experiments" / "configs"
 AUDIT = inputs.REPO_ROOT / "experiments" / "data" / "audit"

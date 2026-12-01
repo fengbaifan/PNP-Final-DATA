@@ -117,7 +117,7 @@ python -m experiments eval --version adjudicated
 ## 4 阶段 ④：E2 建成知识库五层抽样审计与合表闭环
 
 > [!WARNING]
-> `audit_score.py` 强制校验 `data/audit/*.csv` 与 `data/audit/_meta.json` 母体分层计数同源。若主库 `04-knowledge/tables/` 在抽样后发生变动并重打了 `exp-v1.0` 快照，须先用 `python -m experiments.expkit.audit.sheets` 重新生成五张抽样表，再启动下方预标注，避免 1,250 行白审。
+> `audit_score.py` 强制校验 `data/audit/*.csv` 与 `data/audit/_meta.json` 母体分层计数同源。若主库 `04-knowledge/tables/` 在抽样后发生变动，须先用 `python -m experiments.expkit.audit.sheets` 重新生成五张抽样表，再启动下方预标注，避免 1,250 行白审。
 
 ```bash
 # 1) 双模型（draft_a / draft_b）独立预填五层审计表（断点续跑恒开）

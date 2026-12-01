@@ -26,7 +26,7 @@ from experiments.expkit import matrix, run_bundle
 from experiments.expkit.eval import window_scope
 from experiments.expkit.match import match_table
 from experiments.expkit.runtime import cost
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.expkit.analysis import metrics, reportgen, spans
 
 def is_schema_constrained_system(system_name: str) -> bool:

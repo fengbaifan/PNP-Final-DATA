@@ -21,8 +21,7 @@
    `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 claude --bare -p --output-format json --tools "" --strict-mcp-config --no-session-persistence --model glm-5.3 "只输出 JSON: {\"ok\": true}"`，确认认证通、stdout 的 `result`/`usage` 字段在（`judge_a` 同理将 `--model` 换为 `glm-5.4` 试连一次）。
 3. 验 Antigravity CLI 通道（`judge_b`）：
    `agy --output-format json --model gemini-4-hydrogen -p "只输出 JSON: {\"ok\": true}"`，确认 `status == "SUCCESS"` 且 `response`、`usage` 字段正常返回。
-4. 在 `main` 分支打 `exp-v1.0` 标签：钉住全书知识表快照基线。
-5. 复验输入冻结：`python -m experiments.expkit.freeze.cli_freeze`——重算输入文件哈希并与 manifest 比对，一致才继续。
+4. 版本不在这里处理：迭代期不钉版本，需要指定版本时在 GitHub 上打 tag，做法见 [experiments/README.md](../../experiments/README.md)「版本、复现与数据入库」。
 
 ## 2 草稿审定链（`draft_a` / `draft_b` 双模型独立预标注）
 
@@ -67,9 +66,9 @@ python -m experiments.expkit.synth.cli_synth calibration \
 - **书索引**（供 `BookRAG` / `BookPlusKB` 检索，严格限定第 7+15 章并自动去重分节文件）：
   `python -m experiments.expkit.qa.retrieval --mode book --chapters 7,15 --inputs 02-sources/02-Markdown --out experiments/.work/index/book.npz`
 - **KB 纯书内事实索引**（供主条件 `KB` / `BookPlusKB` 同源公平检索，限定第 7+15 章且默认 `--kb-scope book`）：
-  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --chapters 7,15 --inputs <快照 tables> --out experiments/.work/index/kb.npz`
+  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope book --chapters 7,15 --inputs 04-knowledge/tables --out experiments/.work/index/kb.npz`
 - **KB 含外部补足扩展索引**（可选，供扩展对照 `KB-Enriched` 验证第 7+15 章合入外部补足不损伤书内问答与拒答率）：
-  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --chapters 7,15 --inputs <快照 tables> --out experiments/.work/index/kb_enriched.npz`
+  `python -m experiments.expkit.qa.retrieval --mode kb --kb-scope all --chapters 7,15 --inputs 04-knowledge/tables --out experiments/.work/index/kb_enriched.npz`
 - **`GraphRAG` / `LightRAG` 全章索引**：第 7+15 两章合一一次索引，同时充当 E1 基线产物与 E3 检索条件（`GraphRAG` / `LightRAG`），使六种问答条件的底层原书语料范围 100% 对齐。
 
 ## 4 系统构建运行（E1 方法对照与消融：双模型分层矩阵）

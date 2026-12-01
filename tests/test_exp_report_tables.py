@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from experiments.expkit.analysis import stats
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 from experiments.runners import common
 from experiments.scoring import report_tables, rule_layer
 

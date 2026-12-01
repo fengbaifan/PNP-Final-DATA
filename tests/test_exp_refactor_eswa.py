@@ -488,7 +488,7 @@ def test_entity_strict_prf_penalizes_type_errors_and_triplet_gold_n_is_invariant
 
 def test_cli_match_embed_flag_and_predicate_count_docs_sync(tmp_path: Path, monkeypatch):
     """核验修复 #6（cli_match --embed 向量召回不崩溃）与修复 #7（文档谓词数与 predicates.json 81 项一致）。"""
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
     from experiments.expkit.runtime import embed as embed_mod
 
     monkeypatch.setenv("EMB_API_KEY", "dummy")

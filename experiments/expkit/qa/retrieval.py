@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 _SPLIT_CHAPTER_RE = re.compile(r"^(\d+_CHP-\d+)_(.+)\.md$", flags=re.IGNORECASE)
 _CHP_NUM_RE = re.compile(r"(?:^|/)0*(\d+)_CHP-(\d+)(?:_|\.)", flags=re.IGNORECASE)

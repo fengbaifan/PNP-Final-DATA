@@ -31,10 +31,10 @@
 扰动对比前先生成离线实体配对表（自动把两章合一基线裁剪至第 7 章书内实体）：
 `python -m experiments.expkit.stability.perturb_match --runs experiments/data/runs/E4 --baseline experiments/data/runs/<track>/Ours-Full/<r1目录> --out experiments/data/output/scores/<版本>/e4/perturb-matches`。
 
-## 沙箱准备与冻结
+## 沙箱准备
 
 ```bash
-python -m experiments.runners.e4.prepare_e4 [--from-worktree]   # 一键生成 perturb×6 隔离沙箱
+python -m experiments.runners.e4.prepare_e4   # 一键生成 perturb×6 隔离沙箱
 ```
 
 `prepare_e4` 在拷贝任何沙箱之前先核对六种扰动都确实改动了第 7 章文本；哪一种是空操作就中止、不生成沙箱。校验通过后拷入 `experiments/data/runs/E4/perturb/` 冻结，目录不再修改。

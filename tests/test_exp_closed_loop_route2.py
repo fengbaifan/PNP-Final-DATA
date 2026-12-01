@@ -329,7 +329,7 @@ def test_e4_prepare_sandboxes_and_perturb_invariance_cli(tmp_path: Path, monkeyp
     e4_work = tmp_path / "e4_sandboxes"
     monkeypatch.setattr(prepare_e4, "E4_WORK", e4_work)
     monkeypatch.setattr(prepare_e4, "BASE", e4_work / "_base")
-    boxes = prepare_e4.assemble_all(date_tag="20261126", from_worktree=True)
+    boxes = prepare_e4.assemble_all(date_tag="20261126")
     assert len(boxes) == 6  # 全局减负整合版默认仅生成 6 个排版中性扰动沙箱
     raw_ch7 = (prepare_e4.REPO / "02-sources/02-Markdown/07_CHP-7.md").read_text(encoding="utf-8")
     pert_ch7 = (e4_work / "perturb/headers-p1/02-sources/02-Markdown/07_CHP-7.md").read_text(encoding="utf-8")

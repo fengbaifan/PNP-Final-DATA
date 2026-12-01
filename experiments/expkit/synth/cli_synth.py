@@ -165,7 +165,7 @@ def cmd_build_gold(args) -> None:
 
 def cmd_calibration(args) -> None:
     from experiments.expkit.analysis import spans
-    from experiments.expkit.freeze import inputs
+    from experiments.expkit import inputs
 
     src_root = Path(args.sources) if getattr(args, "sources", None) else inputs.REPO_ROOT
     resolver = spans.make_resolver(src_root)

@@ -23,7 +23,7 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
-from experiments.expkit.freeze import inputs
+from experiments.expkit import inputs
 
 # 十个契约文件的名字：七张 CSV 表，三个逐行 JSONL。
 ENTITIES_FILE = "entities.csv"
@@ -278,7 +278,7 @@ def split_ids(val) -> list[str]:
 
 
 def _read_csv(path: Path) -> tuple[list[str], list[dict]]:
-    """与 freeze.inputs.read_csv_rows 同一读法（utf-8-sig、DictReader），另返回表头。"""
+    """与 inputs.read_csv_rows 同一读法（utf-8-sig、DictReader），另返回表头。"""
     with open(path, newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         rows = list(reader)
