@@ -1,7 +1,8 @@
-"""声明式实验矩阵（experiments/configs/matrix.yaml）读取与一致性校验。
+"""声明式实验矩阵（experiments/configs/matrix.yaml）唯一读取入口与角色对账校验。
 
-将散落在 models.json、stage1-manifest.json、rule_layer.py 与 prepare_ours.py 中的
-参评系统、模型轨、轮次期待、受控词表契约与行级证据契约收敛至单一真源。
+参评系统、双模型轨（deepseek / glm）、轮次配额、受控词表契约、行级证据契约、
+E3 问答条件、E4 扰动变体与 E2 审计层均以 `matrix.yaml` 为唯一真源；
+`models.json` 仅负责具体模型角色的端点、单价与快照版本。
 """
 from __future__ import annotations
 
@@ -15,7 +16,6 @@ import yaml
 CONFIGS_DIR = Path(__file__).resolve().parents[1] / "configs"
 MATRIX_PATH = CONFIGS_DIR / "matrix.yaml"
 MODELS_PATH = CONFIGS_DIR / "models.json"
-STAGE1_MANIFEST_PATH = CONFIGS_DIR / "stage1-manifest.json"
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,6 @@ class SystemSpec:
     schema_constrained: bool
     line_evidence: bool
     is_ours: bool
-    stage1_rounds: int
     ablation_of: str | None
     tracks: dict[str, SystemTrackSpec]
 
@@ -80,7 +79,6 @@ def load_systems(path: Path | str = MATRIX_PATH) -> dict[str, SystemSpec]:
             schema_constrained=bool(sdict.get("schema_constrained", True)),
             line_evidence=bool(sdict.get("line_evidence", False)),
             is_ours=bool(sdict.get("is_ours", name.startswith("Ours-"))),
-            stage1_rounds=int(sdict.get("stage1_rounds", 0)),
             ablation_of=sdict.get("ablation_of"),
             tracks=tspecs,
         )
@@ -99,7 +97,6 @@ def schema_free_systems(path: Path | str = MATRIX_PATH) -> frozenset[str]:
 
 
 def is_schema_constrained(system_name: str, path: Path | str = MATRIX_PATH) -> bool:
-    # 支持带 track 前缀的键（如 "glm/Onestep"）
     clean = system_name.split("/", 1)[-1] if "/" in system_name else system_name
     systems = load_systems(path)
     if clean in systems:
@@ -119,8 +116,8 @@ def ours_conditions(path: Path | str = MATRIX_PATH) -> list[str]:
     return [name for name, spec in load_systems(path).items() if spec.is_ours]
 
 
-def expected_stage2_rounds(track: str, path: Path | str = MATRIX_PATH) -> dict[str, int]:
-    """返回指定模型轨（deepseek 或 glm）在 Stage2 正式评测中期待的 (系统 -> 轮次数)。"""
+def expected_rounds(track: str, path: Path | str = MATRIX_PATH) -> dict[str, int]:
+    """返回指定模型轨（deepseek 或 glm）在正式评测中期待的 (系统 -> 轮次数)。"""
     out: dict[str, int] = {}
     for name, spec in load_systems(path).items():
         ts = spec.tracks.get(track)
@@ -132,16 +129,13 @@ def expected_stage2_rounds(track: str, path: Path | str = MATRIX_PATH) -> dict[s
 def validate_matrix_consistency(
     matrix_path: Path | str = MATRIX_PATH,
     models_path: Path | str = MODELS_PATH,
-    stage1_path: Path | str = STAGE1_MANIFEST_PATH,
 ) -> list[str]:
-    """校验 matrix.yaml 与 models.json、stage1-manifest.json 的交叉一致性，返回错误列表。"""
+    """校验 matrix.yaml 与 models.json 角色定义的交叉一致性，返回错误列表。"""
     errors: list[str] = []
     raw = load_raw_matrix(Path(matrix_path).resolve())
     systems = load_systems(matrix_path)
     models = json.loads(Path(models_path).read_text(encoding="utf-8"))
     roles = models.get("roles") or {}
-    d1 = models.get("d1_matrix") or {}
-    stage1 = json.loads(Path(stage1_path).read_text(encoding="utf-8"))
 
     tracks = raw.get("tracks") or {}
     if not tracks:
@@ -162,26 +156,9 @@ def validate_matrix_consistency(
                         f"matrix.yaml: {sys_name}/{tname} 角色 {ts.role!r} 的 model_track={m_track!r} 不一致"
                     )
 
-    # 与 models.json d1_matrix 对账
-    d1_tracks = ((d1.get("formal_main_table") or {}).get("model_tracks") or {})
-    for tname, tblock in d1_tracks.items():
-        for sys_name, role_name in (tblock.get("system_roles") or {}).items():
-            if sys_name not in systems:
-                errors.append(f"models.json d1_matrix: 系统 {sys_name!r} 未在 matrix.yaml 声明")
-                continue
-            ts = systems[sys_name].tracks.get(tname)
-            if ts is None or ts.role != role_name:
-                errors.append(
-                    f"matrix.yaml 与 models.json d1_matrix 角色不一致: {tname}/{sys_name} "
-                    f"({getattr(ts, 'role', None)!r} vs {role_name!r})"
-                )
-
-    # 与 stage1-manifest.json Stage1-Run.system_rounds 对账
-    s1_rounds = ((stage1.get("Stage1-Run") or {}).get("system_rounds") or {})
-    matrix_s1 = {k: v.stage1_rounds for k, v in systems.items() if v.stage1_rounds > 0}
-    if s1_rounds != matrix_s1:
-        errors.append(
-            f"matrix.yaml stage1_rounds 与 stage1-manifest.json 不一致: {matrix_s1} vs {s1_rounds}"
-        )
+    for cond, cdict in (raw.get("qa_conditions") or {}).items():
+        qrole = cdict.get("role")
+        if qrole not in roles:
+            errors.append(f"matrix.yaml: qa_conditions.{cond} 角色 {qrole!r} 不在 models.json roles 中")
 
     return errors

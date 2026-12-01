@@ -123,14 +123,8 @@ def cmd_diff(args) -> None:
             for layer, m in res.items():
                 print(f"windows-ch{ch}/{layer}: agreed={m['agreed']} "
                       f"only_a={m['only_a']} only_b={m['only_b']}")
-    print(f"自查：{args.out}/merged-*.csv（一致项=合成草稿 v0 分母）、"
+    print(f"自查：{args.out}/merged-*.csv（一致项=合成草稿分母）、"
           f"disputes-*.csv（分歧优先队列，Stage2-Gold 人工先看）")
-
-
-def cmd_derive(args) -> None:
-    counts = deriver.derive_relations(args.dir, args.out)
-    print("自查：同目录 derive-meta.json（关系/属性/端点无效/unmapped 计数——"
-          "链接损耗披露）；unmapped 行 pred 留空、pred_free 保留，Stage2-Gold 优先处理")
 
 
 def cmd_build_gold(args) -> None:
@@ -263,12 +257,6 @@ def main(argv=None) -> None:
                    help="all=五层审计+窗口都比（Stage1-Run 全量口径）；windows=只比窗口"
                         "抽取（金标推进先行，审计侧后补后重跑全量）；audit=只比五层")
     p.set_defaults(fn=cmd_diff)
-
-    p = sub.add_parser("derive", help="从单章窗口 statements 派生段级关系视图（离线，损耗检查）")
-    p.add_argument("--dir", required=True,
-                   help="窗口抽取目录（含 mentions.csv 与 statements.csv）")
-    p.add_argument("--out", required=True, help="派生关系 CSV 输出路径")
-    p.set_defaults(fn=cmd_derive)
 
     p = sub.add_parser(
         "build-gold",

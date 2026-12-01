@@ -6,7 +6,7 @@
 
 按 2026-11-27 审查整合方案（消除 M17/M18 并省出算力补入 `Ours-2Stage` ×3）：
 1. **最终交付物重复重跑稳定性（复用 E1 `Ours-Full` ×3）**：不再在 E4 单独重跑 3 轮只停在 S2/S3 中间表的 `E4/repeat`，而是直接对 E1 冻结的 3 轮完整交付物 `experiments/data/runs/Ours-Full/r1..r3`（`entities.csv` + `relations.csv` 书内子集）执行离线精确实体配对，两两计算 `entity_matched_fraction` 与映射后 `relations_jaccard` + 轮间对窗口金标的 F1 标准差；
-2. **排版中性扰动不变性（`perturb` ×6 隔离沙箱）**：由 `python -m experiments.runners.prepare_e4` 组装 6 个第 7 章白名单隔离沙箱，以 `Ours-Full/r1` 自动切出的第 7 章书内子图为基线测定排版不变性；
+2. **排版中性扰动不变性（`perturb` ×6 隔离沙箱）**：由 `python -m experiments.runners.e4.prepare_e4` 组装 6 个第 7 章白名单隔离沙箱，以 `Ours-Full/r1` 自动切出的第 7 章书内子图为基线测定排版不变性；
 3. **跨模型协议驱动验证（并入 E1 双模型主表 6.D1）**：不再单设无金标锚点的 `E4/crossmodel` 中间候选 Jaccard，改由 E1 的 `DeepSeek-V4.1-Flash-1017` 与 `glm-5.3` 双模型轨 `Ours-Full` 在窗口金标上的同口径得分与交付物重叠度直接检验“方法由协议驱动而非模型特异”。
 
 ## 1 最终交付物重复稳定性（复用 E1 `Ours-Full` ×3）
@@ -34,7 +34,7 @@
 ## 沙箱准备与冻结
 
 ```bash
-python -m experiments.runners.prepare_e4 [--from-worktree]   # 默认一键生成 perturb×6 隔离沙箱（兼容旧中间表加 --include-legacy-groups）
+python -m experiments.runners.e4.prepare_e4 [--from-worktree]   # 一键生成 perturb×6 隔离沙箱
 ```
 
 `prepare_e4` 在拷贝任何沙箱之前先核对六种扰动都确实改动了第 7 章文本；哪一种是空操作就中止、不生成沙箱。校验通过后拷入 `experiments/data/runs/E4/perturb/` 冻结，目录不再修改。

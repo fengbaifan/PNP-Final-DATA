@@ -276,9 +276,9 @@ def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
     (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
 
     # 两轮使用完全相同的 sys_id="ent-1"，但在 r1 指向 Guercino、在 r2 指向 Salvator Rosa
-    r1 = tmp_path / "runs" / "Onestep" / "r1"
-    r2 = tmp_path / "runs" / "Onestep" / "r2"
-    e4 = tmp_path / "runs" / "E4" / "repeat" / "r1"
+    r1 = tmp_path / "deepseek" / "Onestep" / "r1"
+    r2 = tmp_path / "deepseek" / "Onestep" / "r2"
+    e4 = tmp_path / "deepseek" / "E4" / "perturb" / "reflow-p1"
     r1.mkdir(parents=True)
     r2.mkdir(parents=True)
     e4.mkdir(parents=True)
@@ -289,7 +289,7 @@ def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
     (e4 / "mentions.csv").write_text("name\nX\n", encoding="utf-8-sig")
 
     cli_match.main([
-        "--runs", str(tmp_path / "runs"),
+        "--runs", str(tmp_path / "deepseek"),
         "--gold", str(gold),
         "--no-llm",
         "--auto-confirm",
@@ -319,7 +319,7 @@ def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
     )
     (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
     common.write_run_dir(
-        tmp_path / "runs" / "Ours-Full" / "r1",
+        tmp_path / "glm" / "Ours-Full" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
                   {"entity_id": "e-ext", "name": "External Lord", "type": "person"}],
         relations=[], qualifiers=[], evidence=[], cost_rows=[],
@@ -329,7 +329,7 @@ def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
         external_provenance=[{"prov_id": "prov-1", "target_id": "e-ext"}],
     )
 
-    cli_match.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold), "--no-llm", "--auto-confirm"])
+    cli_match.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold), "--no-llm", "--auto-confirm"])
 
     with open(gold / "entity_matches.csv", encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh))
@@ -374,7 +374,7 @@ def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(
         encoding="utf-8-sig",
     )
 
-    rdir = tmp_path / "runs" / "Ours-Full" / "r1"
+    rdir = tmp_path / "glm" / "Ours-Full" / "r1"
     common.write_run_dir(
         rdir,
         entities=[
@@ -414,7 +414,7 @@ def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(
     )
 
     meta = cli_match.match_all_runs(
-        tmp_path / "runs", gold, windows_dir=wdir, auto_confirm=True
+        tmp_path / "glm", gold, windows_dir=wdir, auto_confirm=True
     )
     assert meta["window_grouping"] == "per_chapter"
     assert meta["total_confirmed"] == 4
@@ -426,7 +426,7 @@ def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(
         "matches": list(csv.DictReader(open(gold / "entity_matches.csv", encoding="utf-8-sig"))),
         "span_resolver": None,
     }
-    scored = rule_layer.score_run(rdir, g_dict, windows_dir=wdir)
+    scored = rule_layer.score_run(rdir, g_dict, windows_dir=wdir, track="glm")
     assert scored["entity"]["tp"] == 4 and scored["entity"]["fp"] == 0 and scored["entity"]["fn"] == 0
     assert scored["entity"]["f1"] == 1.0
     assert scored["relation"]["endpoint_pair"]["f1"] == 1.0

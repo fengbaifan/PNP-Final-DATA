@@ -107,22 +107,6 @@ def test_cmd_preannotate(tmp_path, monkeypatch):
     assert fake.n == 2 * 5                            # 2 角色 × 5 层各 1 行
 
 
-def test_cmd_derive(tmp_path):
-    src = tmp_path / "windows-ch7"; src.mkdir(parents=True)
-    (src / "mentions.csv").write_text(
-        "segment_id,mention_text,mention_type,entity_group,span\n"
-        "s1,X,person,E1,L1-L1\ns1,Y,person,E2,L1-L1\n", encoding="utf-8")
-    (src / "statements.csv").write_text(
-        "segment_id,text,subj,obj,pred,pred_free,qualifiers,span\n"
-        "s1,X knew Y,E1,E2,friend_of,,{},L1-L1\n"
-        "s1,X was old,E1,old,unmapped,was old,{},L1-L1\n", encoding="utf-8")
-    out = tmp_path / "derived.csv"
-    cli_synth.main(["derive", "--dir", str(src), "--out", str(out)])
-    rows = list(csv.DictReader(open(out, encoding="utf-8-sig")))
-    assert len(rows) == 1 and rows[0]["pred"] == "friend_of"   # 只派生关系主张
-    assert (tmp_path / "derive-meta.json").exists()
-
-
 def test_cmd_diff(tmp_path):
     layers_cfg = tmp_path / "layers.json"
     layers_cfg.write_text(json.dumps({"layers": {

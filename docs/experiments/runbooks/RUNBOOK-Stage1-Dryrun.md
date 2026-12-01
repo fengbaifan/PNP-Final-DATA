@@ -67,8 +67,7 @@ python -m experiments.scoring.judge_layer --mode e1 \
     --runs experiments/data/runs --windows experiments/data/drafting/windows \
     --judges judge_a --out experiments/data/output/scores/synth-draft/e1
 
-# 注：按 2026-11-27 审查决策 6.D2，关系轨改为"无向端点对主表 + 同契约三元组补充表 + 结构有效性属性栏"，
-# 不做全量自由谓词映射（judge_layer --mode map-predicates 已退出正式评分流程，防判官映射误差混入系统得分）。
+# 注：按 2026-11-27 审查决策 6.D2，关系轨采用"无向端点对主表 + 同契约三元组补充表 + 结构有效性属性栏"，不做自由谓词映射。
 
 # E1 事实保留评分：原子事实保留率与认识论保真率（纯书内窗口子图）
 python -m experiments.scoring.fact_retention \

@@ -28,7 +28,9 @@ from experiments.expkit.eval import window_scope
 from experiments.expkit.gate import runpack
 from experiments.expkit.qa import qa, retrieval
 from experiments.expkit.synth import blind_pool
-from experiments.runners import common, prepare_e4, qa_answer
+from experiments.runners import common
+from experiments.runners.e4 import prepare_e4
+from experiments.runners.qa import qa_answer
 from experiments.scoring import audit_score, qa_rule, rule_layer, stability
 
 
@@ -288,10 +290,6 @@ def test_e3_qa_excludes_external_and_retrieval_kb_scopes(tmp_path: Path):
     quals = qa.gen_qualifier(rels, names, n=5, seed=7)
     assert [q["provenance"]["kb_refs"] for q in quals] == [["r_book"]]
 
-    # 但 unsupported 题必须把 r_ext 也算作已有边，不将 (w1, g2) 误选为无据题
-    mentions = [{"segment_id": "s1", "candidate_id": "c-w1"}, {"segment_id": "s2", "candidate_id": "c-g2"}]
-    assert qa.gen_unsupported(rels, mentions, {"units/works/w1": "c-w1", "units/persons/g2": "c-g2"}, names, 5, 7) == []
-
     # KB 序列化双口径与引证透传
     td = tmp_path / "tables"
     td.mkdir()
@@ -330,31 +328,31 @@ def test_e4_prepare_sandboxes_and_perturb_invariance_cli(tmp_path: Path, monkeyp
     pert_ch7 = (e4_work / "perturb/headers-p1/02-sources/02-Markdown/07_CHP-7.md").read_text(encoding="utf-8")
     assert pert_ch7 != raw_ch7 and "〔page-header〕" in pert_ch7
 
-    # 验证 stability CLI 一次跑通四集 Jaccard（显式列名）+ perturb_invariance
+    # 验证 stability CLI 一次跑通交付物轮间稳定性 + perturb_invariance
     e4_runs = tmp_path / "runs_e4"
-    bdir = e4_runs / "repeat" / "r1"
+    bdir = tmp_path / "Ours-Full" / "r1"
+    bdir2 = tmp_path / "Ours-Full" / "r2"
     pdir = e4_runs / "perturb" / "reflow-p1"
-    for d in (bdir, pdir):
+    for d in (bdir, bdir2, pdir):
         d.mkdir(parents=True)
         (d / "entities.csv").write_text("entity_id,name,type\ne1,Guercino,person\n", encoding="utf-8")
         (d / "relations.csv").write_text(
             "relation_id,subject_id,object_id,predicate,direction,origin\nr1,e1,e1,friend_of,<->,book\n",
             encoding="utf-8",
         )
-    for fn, col in stability.ARTIFACT_KEYS.items():
-        (bdir / fn).write_text(f"{col}\nx1\n", encoding="utf-8")
-    (bdir / "cost.jsonl").write_text('{"system":"E4-repeat","usd":0.1}\n', encoding="utf-8")
+        (d / "cost.jsonl").write_text('{"system":"Ours-Full","usd":0.1}\n', encoding="utf-8")
     mdir = tmp_path / "pmatches"
     mdir.mkdir()
     (mdir / "reflow-p1.csv").write_text("gold_id,sys_id,confirmed\ne1,e1,true\n", encoding="utf-8")
     out_s = tmp_path / "stab_out"
     stability.main([
         "--runs", str(e4_runs),
+        "--deliverable-runs", str(tmp_path / "Ours-Full"),
         "--out", str(out_s),
-        "--groups", "repeat/*",
         "--perturb-baseline", str(bdir),
         "--perturb-matches-dir", str(mdir),
     ])
     sjson = json.loads((out_s / "stability.json").read_text(encoding="utf-8"))
+    assert sjson["deliverable_repeat"]["entity_matched_mean"] == 1.0
     assert sjson["perturb_invariance"]["reflow-p1"]["entity_matched_fraction"] == 1.0
     assert sjson["perturb_invariance"]["reflow-p1"]["relations_jaccard"] == 1.0

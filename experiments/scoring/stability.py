@@ -1,11 +1,10 @@
-"""E4 稳定性评分（spec §9 + 2026-11-27 全局减负整合 M17/M18/m1）：交付物稳定性 + 扰动不变性 + 兼容中间四集。稳定≠正确。
+"""E4 稳定性评分：最终交付物轮间稳定性 + 第 7 章排版中性扰动不变性。稳定≠正确。
 
-- deliverable_stability（主口径，M18）：直接对最终交付物 `entities.csv` + `relations.csv`（如 E1 `Ours-Full` ×3
-  轮次或双模型轨 `Ours-Full`）离线执行精确名称/别名实体配对，两两计算 `entity_matched_fraction` 与映射后
-  `relations_jaccard` + 成本波动；空并集返回 `None`（不伪装为 1.0 完全稳定）；
-- invariance：排版中性扰动不变性（支持从两章合一 `Ours-Full/r1` 按 `baseline_chapter=7` 自动切出第 7 章书内基线，
-  无需额外单跑 `E4/repeat`；匹配表由 `python -m experiments.expkit.stability.perturb_match` 生成）；
-- compare_rounds（兼容接口，m1 修复）：按 `ARTIFACT_KEYS` 显式校验表头列名取键，缺列即抛 `ValueError`。
+- deliverable_stability：直接对最终交付物 `entities.csv` + `relations.csv`（复用 E1 `Ours-Full` ×3）
+  离线执行精确名称/别名实体配对，两两计算 `entity_matched_fraction` 与映射后 `relations_jaccard` + 成本波动；
+  空并集返回 `None`（不伪装为 1.0 完全稳定）；
+- invariance：排版中性扰动不变性（从两章合一 `Ours-Full/r1` 按 `baseline_chapter=7` 自动切出第 7 章书内基线；
+  匹配表由 `python -m experiments.expkit.stability.perturb_match` 生成）。
 """
 from __future__ import annotations
 
@@ -20,12 +19,9 @@ from pathlib import Path
 
 from experiments.expkit import run_bundle
 
-ARTIFACT_KEYS = {"mentions.csv": "name", "statements.csv": "statement_id",
-                 "identity-groups.csv": "group_key", "relation-candidates.csv": "cand_key"}
-
 
 def _column_keys(csv_path: Path, key_col: str) -> set[str]:
-    """m1 修复：按显式表头列名读取唯一键集合，缺列立即抛 ValueError，防止列序变动静默失真。"""
+    """按显式表头列名读取唯一键集合，缺列立即抛 ValueError，防止列序变动静默失真。"""
     if not csv_path.exists():
         return set()
     with open(csv_path, encoding="utf-8-sig", newline="") as fh:
@@ -40,17 +36,8 @@ def _column_keys(csv_path: Path, key_col: str) -> set[str]:
         return {str(row.get(key_col) or "").strip() for row in reader if str(row.get(key_col) or "").strip()}
 
 
-def _sets(runs: list[Path]) -> dict[str, dict[Path, set[str]]]:
-    """每 run 按规定列名读键集合：{artifact: {run: 键集合}}。"""
-    out: dict[str, dict[Path, set[str]]] = {a: {} for a in ARTIFACT_KEYS}
-    for run in runs:
-        for artifact, key_col in ARTIFACT_KEYS.items():
-            out[artifact][run] = _column_keys(run / artifact, key_col)
-    return out
-
-
 def jaccard(a: set, b: set) -> float | None:
-    """M18 修复：两集合均为空（并集为空）时返回 None，严禁将空输出判为 1.0 完全稳定。"""
+    """两集合均为空（并集为空）时返回 None，严禁将空输出判为 1.0 完全稳定。"""
     union = a | b
     return (len(a & b) / len(union)) if union else None
 
@@ -66,32 +53,6 @@ def _run_usd(run: Path) -> float:
             if line:
                 total += float(json.loads(line).get("usd", 0.0))
     return total
-
-
-def compare_rounds(e4_root, groups=("*",)) -> dict:
-    e4_root = Path(e4_root)
-    runs: list[Path] = []
-    for pattern in groups:
-        runs.extend(sorted(p for p in e4_root.glob(pattern) if p.is_dir()))
-    runs = list(dict.fromkeys(runs))   # 组间保持 groups 给定顺序（pair 方向可读）
-    rel = {run: run.relative_to(e4_root).as_posix() for run in runs}
-
-    res: dict = {}
-    all_sets = _sets(runs)
-    for artifact in ARTIFACT_KEYS:
-        sets = all_sets[artifact]
-        pairs: dict[tuple[str, str], float | None] = {}
-        for a, b in combinations(runs, 2):
-            pairs[(rel[a], rel[b])] = jaccard(sets[a], sets[b])
-        vals = [v for v in pairs.values() if v is not None]
-        res[artifact] = {"pairs": pairs,
-                         "mean": statistics.fmean(vals) if vals else None,
-                         "min": min(vals) if vals else None}
-    usds = [_run_usd(run) for run in runs]
-    res["cost"] = {"n": len(usds),
-                   "mean": round(statistics.fmean(usds), 6) if usds else None,
-                   "std": round(statistics.pstdev(usds), 6) if len(usds) > 1 else 0.0}
-    return res
 
 
 def _unit_matches_chapter(unit_id: str, chapter: int) -> bool:
@@ -235,27 +196,12 @@ def deliverable_stability(run_dirs: list[Path | str], *, threshold: float = 0.8)
 def write_outputs(res: dict, out_dir) -> None:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    serial = {}
-    for k, v in res.items():
-        if k in ("cost", "perturb_invariance", "deliverable_repeat"):
-            serial[k] = v
-        elif isinstance(v, dict) and "pairs" in v:
-            serial[k] = {**v, "pairs": {f"{a}|{b}": j for (a, b), j in v["pairs"].items()}}
-        else:
-            serial[k] = v
     (out_dir / "stability.json").write_text(
-        json.dumps(serial, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = ["# E4 稳定性草表（稳定≠正确）", ""]
-    if any(a in res for a in ARTIFACT_KEYS):
-        lines += ["| 集合 | mean Jaccard | min Jaccard |", "|---|---|---|"]
-        for artifact in ARTIFACT_KEYS:
-            if artifact in res:
-                v = res[artifact]
-                lines.append(f"| {artifact} | {v['mean']} | {v['min']} |")
+        json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    lines = ["# E4 稳定性汇总（稳定≠正确）", ""]
     if res.get("deliverable_repeat"):
         dr = res["deliverable_repeat"]
         lines += [
-            "",
             "## 最终交付物轮间稳定性（entities.csv + relations.csv）",
             "",
             f"- 轮次数：{dr['n_runs']}；实体配对率 mean={dr['entity_matched_mean']}，min={dr['entity_matched_min']}",
@@ -349,44 +295,33 @@ def _resolve_deliverable_dirs(spec: str) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="E4 稳定性评分（交付物轮间稳定性 + 扰动不变性 + 兼容四集 Jaccard）")
-    ap.add_argument("--runs", default=None, help="E4 根目录（runs/E4，含 perturb/ 或可选 repeat/）")
+    ap = argparse.ArgumentParser(description="E4 稳定性评分（交付物轮间稳定性 + 第 7 章排版扰动不变性）")
+    ap.add_argument("--runs", default=None, help="E4 根目录（runs/E4，含 perturb/）")
     ap.add_argument("--deliverable-runs", default=None,
-                    help="可选：最终交付物多轮目录（如 experiments/data/runs/Ours-Full 或逗号分隔轮次目录，M18）")
+                    help="可选：最终交付物多轮目录（如 experiments/data/runs/glm/Ours-Full 或逗号分隔轮次目录）")
     ap.add_argument("--out", required=True, help="输出目录")
-    ap.add_argument("--groups", default="repeat/*,crossmodel/*",
-                    help="逗号分隔的中间表 glob（相对 E4 根，存在时计算）")
     ap.add_argument("--perturb-baseline", default=None,
-                    help="可选：扰动对比基线目录（如 experiments/data/runs/Ours-Full/r1-<日期>），须与 --perturb-matches-dir 同给")
+                    help="可选：扰动对比基线目录（如 experiments/data/runs/glm/Ours-Full/r1-<日期>），须与 --perturb-matches-dir 同给")
     ap.add_argument("--perturb-matches-dir", default=None,
                     help="可选：匹配表目录（每变体一张 <变体>.csv），由 "
                          "python -m experiments.expkit.stability.perturb_match 生成；须与 --perturb-baseline 同给")
     ap.add_argument("--baseline-chapter", type=int, default=7,
                     help="当基线为两章合一目录时裁剪到的章节号（默认 7，匹配 E4 第 7 章扰动沙箱）")
     args = ap.parse_args(argv)
-    if not args.runs and not args.deliverable_runs:
-        ap.error("须至少提供 --runs 或 --deliverable-runs 之一")
+    if not args.deliverable_runs and not args.perturb_baseline:
+        ap.error("须至少提供 --deliverable-runs 或 --perturb-baseline 之一")
     if bool(args.perturb_baseline) != bool(args.perturb_matches_dir):
         ap.error("--perturb-baseline 与 --perturb-matches-dir 须同时提供（匹配表由 "
                  "python -m experiments.expkit.stability.perturb_match 生成）")
 
     res: dict = {}
-    if args.runs and Path(args.runs).is_dir():
-        grp_patterns = tuple(x.strip() for x in args.groups.split(",") if x.strip())
-        has_grp_dirs = any(
-            p.is_dir() for pat in grp_patterns for p in Path(args.runs).glob(pat)
-        )
-        if has_grp_dirs:
-            res.update(compare_rounds(args.runs, groups=grp_patterns))
-
     if args.deliverable_runs:
         ddirs = _resolve_deliverable_dirs(args.deliverable_runs)
         if len(ddirs) < 2:
             ap.error(f"--deliverable-runs 至少需解析出 2 个有效 run 目录，实际 {len(ddirs)} 个")
         dr = deliverable_stability(ddirs)
         res["deliverable_repeat"] = dr
-        if "cost" not in res:
-            res["cost"] = dr["cost"]
+        res["cost"] = dr["cost"]
 
     if args.perturb_baseline:
         if not args.runs:

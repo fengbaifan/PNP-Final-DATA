@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> None:
         rr = embed_mod.RerankClient(models["roles"]["rerank_unified"])
         deps.kb_retriever = _npz_retriever(args.kb_index, emb, rr, k_embed=k_embed, k_final=args.top_k)
     if args.condition in ("GraphRAG", "LightRAG"):
-        from experiments.runners import framework_retrieval as fr
+        from experiments.runners.frameworks import framework_retrieval as fr
         if args.condition == "GraphRAG":
             if not args.graphrag_index_dir:
                 raise SystemExit("条件 GraphRAG 需要 --graphrag-index-dir")

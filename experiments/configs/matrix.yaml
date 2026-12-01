@@ -34,7 +34,6 @@ systems:
     schema_constrained: false
     line_evidence: false
     is_ours: false
-    stage1_rounds: 3
     tracks:
       deepseek: { role: "onestep_main", rounds: 3, in_main_table: true }
       glm:      { role: "onestep_glm",  rounds: 3, in_main_table: true }
@@ -48,7 +47,6 @@ systems:
     schema_constrained: true
     line_evidence: false
     is_ours: false
-    stage1_rounds: 0
     tracks:
       deepseek: { role: "singleshot_contract_deepseek", rounds: 0, in_main_table: false, optional: true }
       glm:      { role: "singleshot_contract_main",     rounds: 3, in_main_table: false, in_ablation_bridge: true }
@@ -62,7 +60,6 @@ systems:
     schema_constrained: true
     line_evidence: false
     is_ours: false
-    stage1_rounds: 3
     tracks:
       deepseek: { role: "twostage_main", rounds: 3, in_main_table: true }
       glm:      { role: "twostage_glm",  rounds: 3, in_main_table: true }
@@ -76,7 +73,6 @@ systems:
     schema_constrained: false
     line_evidence: false
     is_ours: false
-    stage1_rounds: 1
     tracks:
       deepseek: { role: "graphrag_index", rounds: 1, in_main_table: true }
       glm:      { role: "graphrag_glm",   rounds: 1, in_main_table: true }
@@ -90,7 +86,6 @@ systems:
     schema_constrained: false
     line_evidence: false
     is_ours: false
-    stage1_rounds: 1
     tracks:
       deepseek: { role: "lightrag_index", rounds: 1, in_main_table: true }
       glm:      { role: "lightrag_glm",   rounds: 1, in_main_table: true }
@@ -104,7 +99,6 @@ systems:
     schema_constrained: true
     line_evidence: true
     is_ours: true
-    stage1_rounds: 3
     tracks:
       deepseek: { role: "ours_deepseek", rounds: 3, in_main_table: true }
       glm:      { role: "ours_main",     rounds: 3, in_main_table: true, in_ablation_anchor: true }
@@ -119,7 +113,6 @@ systems:
     line_evidence: true
     is_ours: true
     ablation_of: "Ours-Full"
-    stage1_rounds: 3
     tracks:
       glm: { role: "ours_main", rounds: 3, in_main_table: false, in_ablation_table: true }
 
@@ -133,7 +126,6 @@ systems:
     line_evidence: true
     is_ours: true
     ablation_of: "Ours-Full"
-    stage1_rounds: 1
     tracks:
       glm: { role: "ours_main", rounds: 1, in_main_table: false, in_ablation_table: true }
 
@@ -147,7 +139,6 @@ systems:
     line_evidence: false
     is_ours: true
     ablation_of: "Ours-Full"
-    stage1_rounds: 1
     tracks:
       glm: { role: "ours_main", rounds: 1, in_main_table: false, in_ablation_table: true }
 
@@ -161,7 +152,6 @@ systems:
     line_evidence: true
     is_ours: true
     ablation_of: "Ours-Full"
-    stage1_rounds: 1
     tracks:
       glm: { role: "ours_main", rounds: 1, in_main_table: false, in_ablation_table: true }
 
@@ -173,6 +163,10 @@ qa_conditions:
   GraphRAG:    { role: "answer_open",   order: 50, requires_context: true, span_degraded: true }
   LightRAG:    { role: "answer_open",   order: 60, requires_context: true, span_degraded: true }
   KB-Enriched: { role: "answer_open",   order: 70, requires_context: true, optional: true }
+
+e3_indexes:
+  - "book.npz"
+  - "kb.npz"
 
 e4_perturbations:
   - "reflow-p1"
@@ -188,3 +182,15 @@ audit_layers:
   - "relations"
   - "decisions"
   - "fields"
+
+dryrun_score_files:
+  - "e1/rule_layer.json"
+  - "e1/evidence-support.csv"
+  - "e3/judge/ClosedBook/summary.json"
+  - "e3/judge/BookRAG/summary.json"
+  - "e3/judge/KB/summary.json"
+  - "e3/judge/BookPlusKB/summary.json"
+  - "e3/judge/GraphRAG/summary.json"
+  - "e3/judge/LightRAG/summary.json"
+  - "calibration/judge_a/agreement.json"
+  - "calibration/judge_b/agreement.json"

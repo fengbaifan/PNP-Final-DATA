@@ -396,20 +396,17 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     return rows
 
 
-def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
-    """零 API 成本离线补投：从已完成的 graphrag workdir/output/*.parquet 提取
-    entity_type、text_unit_ids 与描述信息，为既有 runs/GraphRAG/<run_id> 回填
-    entities.csv 的小写 type 列并写入旁路溯源表 entity_meta.csv /
-    relation_meta.csv（标 undirected=true）/ source_units.jsonl，
-    不动既有 entities.csv 的 id/name 与行序、relations.csv 及 cost.jsonl。"""
-    import csv as _csv
-    import pandas as pd
-
-    workdir = Path(workdir).resolve()
-    run_dir = Path(run_dir)
-    out = workdir / "output"
+def _collect_sidecars(
+    workdir: Path,
+    ents: list[dict],
+    rels: list[dict],
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """从 graphrag workdir/output/*.parquet 提取旁路溯源信息，供 write_run_dir 单次落盘。"""
+    out = Path(workdir).resolve() / "output"
     if not ((out / "entities.parquet").is_file() and (out / "relationships.parquet").is_file()):
-        return {"reprojected": False, "reason": "missing parquet"}
+        return [], [], []
+
+    import pandas as pd
 
     ent_df = pd.read_parquet(out / "entities.parquet")
     rel_df = pd.read_parquet(out / "relationships.parquet")
@@ -428,29 +425,35 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
             return ""
         return str(val).strip()
 
-    id_to_type: dict[str, str] = {}
+    ent_by_id = {str(row["id"]): row for _, row in ent_df.iterrows()}
     entity_meta = []
-    for _, row in ent_df.iterrows():
-        eid = str(row["id"])
-        id_to_type[eid] = _norm_type(row.get("type"))
-        t_units = _to_id_list(row.get("text_unit_ids"))
+    for e in ents:
+        eid = e["entity_id"]
+        row = ent_by_id.get(eid)
+        t_units = _to_id_list(row.get("text_unit_ids")) if row is not None else []
+        desc = _clean_str(row.get("description")) if row is not None else ""
+        title = _clean_str(row.get("title")) if row is not None else e.get("name", "")
         entity_meta.append({
             "entity_id": eid,
-            "name_en": _clean_str(row.get("title")),
+            "name_en": title,
             "name_zh": "",
             "aliases": "",
             "source_units": ";".join(t_units),
-            "description": _clean_str(row.get("description")),
+            "description": desc,
         })
 
+    rel_by_id = {str(row["id"]): row for _, row in rel_df.iterrows()}
     relation_meta = []
-    for _, row in rel_df.iterrows():
-        t_units = _to_id_list(row.get("text_unit_ids"))
+    for r in rels:
+        rid = r["relation_id"]
+        row = rel_by_id.get(rid)
+        t_units = _to_id_list(row.get("text_unit_ids")) if row is not None else []
+        desc = _clean_str(row.get("description")) if row is not None else r.get("predicate", "")
         relation_meta.append({
-            "relation_id": str(row["id"]),
+            "relation_id": rid,
             "undirected": "true",
             "source_units": ";".join(t_units),
-            "description": _clean_str(row.get("description")),
+            "description": desc,
         })
 
     source_units = []
@@ -461,54 +464,13 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
                 "unit_id": str(row["id"]),
                 "text": _clean_str(row.get("text")),
             })
-
-    run_dir.mkdir(parents=True, exist_ok=True)
-    types_backfilled = 0
-    ent_csv = run_dir / "entities.csv"
-    if ent_csv.is_file():
-        with open(ent_csv, encoding="utf-8-sig", newline="") as fh:
-            existing_ents = list(_csv.DictReader(fh))
-        updated_ents = []
-        for row in existing_ents:
-            eid = str(row.get("entity_id", ""))
-            new_type = id_to_type.get(eid, _norm_type(row.get("type")))
-            if row.get("type", "") != new_type:
-                types_backfilled += 1
-            updated_ents.append({
-                "entity_id": eid,
-                "name": row.get("name", ""),
-                "type": new_type,
-            })
-        with open(ent_csv, "w", newline="", encoding="utf-8") as fh:
-            w = _csv.DictWriter(fh, fieldnames=["entity_id", "name", "type"])
-            w.writeheader()
-            w.writerows(updated_ents)
-
-    with open(run_dir / run_bundle.ENTITY_META_FILE, "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=list(run_bundle.COLUMNS[run_bundle.ENTITY_META_FILE]))
-        w.writeheader()
-        w.writerows(entity_meta)
-    with open(run_dir / run_bundle.RELATION_META_FILE, "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=list(run_bundle.COLUMNS[run_bundle.RELATION_META_FILE]))
-        w.writeheader()
-        w.writerows(relation_meta)
-    if source_units:
-        with open(run_dir / run_bundle.SOURCE_UNITS_FILE, "w", encoding="utf-8") as fh:
-            for u in source_units:
-                fh.write(json.dumps(u, ensure_ascii=False) + "\n")
-    return {
-        "reprojected": True,
-        "entities": len(entity_meta),
-        "types_backfilled": types_backfilled,
-        "relations": len(relation_meta),
-        "source_units": len(source_units),
-    }
+    return entity_meta, relation_meta, source_units
 
 
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None,
         *, role: str = _CHAT_ROLE, require_pinned_snapshot: bool = False) -> Path:
-    """框架索引 → adapt → 写 experiments/data/runs/GraphRAG/<run_id>；返回 run 目录。"""
+    """框架索引 → adapt + 旁路溯源提取 → 单次写盘并返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
     if require_pinned_snapshot:
@@ -522,13 +484,22 @@ def run(chapter_text: str, out_root: Path, run_id: str,
         except TypeError:
             entities, edges, notes = _build_index(chapter_text, workdir, models_cfg)
     ents, rels = adapt(entities, edges)
+    entity_meta, relation_meta, source_units = _collect_sidecars(workdir, ents, rels)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
                               seconds=t.seconds, chat_role=role)
     if notes:
         cost_rows[0]["note"] += f"; tolerated: {notes}"
-    out_run_dir = common.write_run_dir(Path(out_root) / "GraphRAG" / run_id, ents, rels,
-                                       [], [], cost_rows)
-    reproject_workdir(workdir, out_run_dir)
+    out_run_dir = common.write_run_dir(
+        Path(out_root) / "GraphRAG" / run_id,
+        ents,
+        rels,
+        [],
+        [],
+        cost_rows,
+        entity_meta=entity_meta or None,
+        relation_meta=relation_meta or None,
+        source_units=source_units or None,
+    )
     fw_cfg = (
         json.loads((_CONFIGS / "frameworks.json").read_text(encoding="utf-8"))
         if (_CONFIGS / "frameworks.json").is_file() else {}

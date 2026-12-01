@@ -395,19 +395,18 @@ def _extract_cost(workdir: Path, models_cfg: dict, run_id: str,
     return rows
 
 
-def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
-    """零 API 成本离线补投：从已完成的 LightRAG workdir 提取 kv_store_text_chunks.json、
-    kv_store_entity_chunks.json、kv_store_relation_chunks.json 与 graphml 描述，
-    为既有 runs/LightRAG/<run_id> 补写旁路溯源表 entity_meta.csv / relation_meta.csv（标 undirected=true）
-    / source_units.jsonl，不动既有 entities.csv / relations.csv / cost.jsonl。"""
-    import csv as _csv
+def _collect_sidecars(
+    workdir: Path,
+    ents: list[dict],
+    rels: list[dict],
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """从 LightRAG workdir 提取块级溯源与 graphml 描述，供 write_run_dir 单次落盘。"""
     import xml.etree.ElementTree as ET
 
     workdir = Path(workdir).resolve()
-    run_dir = Path(run_dir)
     tc_path = workdir / "kv_store_text_chunks.json"
-    if not tc_path.is_file() or not (run_dir / "entities.csv").is_file():
-        return {"reprojected": False, "reason": "missing kv_store_text_chunks or entities.csv"}
+    if not tc_path.is_file():
+        return [], [], []
 
     text_chunks = json.loads(tc_path.read_text(encoding="utf-8"))
     ent_chunks = (
@@ -419,7 +418,6 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
         if (workdir / "kv_store_relation_chunks.json").is_file() else {}
     )
 
-    # 从 graphml 提取实体与关系的完整 description（供事实保留评分）
     ent_desc: dict[str, str] = {}
     rel_desc: dict[tuple[str, str], str] = {}
     gml_path = workdir / "graph_chunk_entity_relation.graphml"
@@ -442,11 +440,6 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
                 if key_names.get(d.attrib.get("key", "")) == "description" and d.text:
                     rel_desc[(s, t)] = d.text.strip()
                     rel_desc[(t, s)] = d.text.strip()
-
-    with open(run_dir / "entities.csv", encoding="utf-8-sig", newline="") as fh:
-        ents = list(_csv.DictReader(fh))
-    with open(run_dir / "relations.csv", encoding="utf-8-sig", newline="") as fh:
-        rels = list(_csv.DictReader(fh))
 
     entity_meta = []
     for e in ents:
@@ -484,30 +477,13 @@ def reproject_workdir(workdir: Path | str, run_dir: Path | str) -> dict:
             text_chunks.items(), key=lambda kv: int(kv[1].get("chunk_order_index", 0))
         )
     ]
-
-    with open(run_dir / run_bundle.ENTITY_META_FILE, "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=list(run_bundle.COLUMNS[run_bundle.ENTITY_META_FILE]))
-        w.writeheader()
-        w.writerows(entity_meta)
-    with open(run_dir / run_bundle.RELATION_META_FILE, "w", newline="", encoding="utf-8") as fh:
-        w = _csv.DictWriter(fh, fieldnames=list(run_bundle.COLUMNS[run_bundle.RELATION_META_FILE]))
-        w.writeheader()
-        w.writerows(relation_meta)
-    with open(run_dir / run_bundle.SOURCE_UNITS_FILE, "w", encoding="utf-8") as fh:
-        for u in source_units:
-            fh.write(json.dumps(u, ensure_ascii=False) + "\n")
-    return {
-        "reprojected": True,
-        "entities": len(entity_meta),
-        "relations": len(relation_meta),
-        "source_units": len(source_units),
-    }
+    return entity_meta, relation_meta, source_units
 
 
 def run(chapter_text: str, out_root: Path, run_id: str,
         workdir: Path | str | None = None, models_cfg: dict | None = None,
         *, role: str = _CHAT_ROLE, require_pinned_snapshot: bool = False) -> Path:
-    """框架索引 → adapt → 写 experiments/data/runs/LightRAG/<run_id>；返回 run 目录。"""
+    """框架索引 → adapt + 旁路溯源提取 → 单次写盘并返回 run 目录。"""
     if models_cfg is None:
         models_cfg = llm.load_models(_MODELS_CFG)
     if require_pinned_snapshot:
@@ -521,11 +497,20 @@ def run(chapter_text: str, out_root: Path, run_id: str,
         except TypeError:
             entities, edges = _build_index(chapter_text, workdir, models_cfg)
     ents, rels = adapt(entities, edges)
+    entity_meta, relation_meta, source_units = _collect_sidecars(workdir, ents, rels)
     cost_rows = _extract_cost(workdir, models_cfg, run_id=run_id,
                               seconds=t.seconds, chat_role=role)
-    out_run_dir = common.write_run_dir(Path(out_root) / "LightRAG" / run_id, ents, rels,
-                                       [], [], cost_rows)
-    reproject_workdir(workdir, out_run_dir)
+    out_run_dir = common.write_run_dir(
+        Path(out_root) / "LightRAG" / run_id,
+        ents,
+        rels,
+        [],
+        [],
+        cost_rows,
+        entity_meta=entity_meta or None,
+        relation_meta=relation_meta or None,
+        source_units=source_units or None,
+    )
     fw_cfg = (
         json.loads((_CONFIGS / "frameworks.json").read_text(encoding="utf-8"))
         if (_CONFIGS / "frameworks.json").is_file() else {}

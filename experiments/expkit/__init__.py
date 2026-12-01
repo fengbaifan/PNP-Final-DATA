@@ -16,8 +16,8 @@ run_bundle.py  运行产物与统一双轨目录扫描（RunRef / iter_e1_runs�
 freeze/    inputs、cli_freeze——冻结输入读取、哈希与 manifest 校验
 audit/     sampling、sheets、boundary_cases——E2 分层抽样、审计表与边界案例台账校验
 synth/     text_windows、grounding、preannotate、diff、deriver、calibration_set、blind_pool、cli_synth——草稿审定链
-eval/      window_scope——37 段金标窗口子图确定性裁剪（评分阶段只读 runs/，成员清单落 scores/）
-match/     matching、cli_match、match_table、goldadapt、predicates——三级漏斗端点匹配（支持双轨隔离与增量 upsert）及读方
+eval/      window_scope——32 个整章自然页块窗口子图确定性裁剪（评分阶段只读 runs/，成员清单落 scores/）
+match/     matching、cli_match、match_table、predicates——三级漏斗端点匹配（支持双轨隔离与增量 upsert）及读方
 qa/        qa、qa_gen、qa_lint、retrieval——QA 题集生成、题面/别名质量审计清洗与书/KB 检索索引
 analysis/  metrics、stats、spans、reportgen——E1 指标、成对块 Bootstrap / McNemar / Holm 统计检验、跨度解析、分项报表
 stability/ perturb、perturb_match——E4 扰动文本（p1/p2）与扰动前后实体配对表

@@ -1,12 +1,10 @@
-"""关系与跨段实体金标派生器（Schema v3，2026-11-24）：
-1. derive_relations：保持向后兼容（从单章或合并窗口目录的 mentions.csv + statements.csv
-   按段内组引用或全局 gold_id 派生关系边并输出损耗计数 derive-meta.json）；
-2. derive_gold_v3：消费审定后的窗口 mentions.csv（带跨段 gold_id 或结合 cluster-draft.csv）
-   与 statements.csv，一次性构建 `gold/adjudicated/` 所需的四张标准答案表：
-   - entities.csv（跨段/跨章共指簇，带 canonical_name、type、aliases_in_window、segment_ids）
-   - mentions.csv（逐字字符偏移接地提及，绑定 gold_id）
-   - statements.csv（绑定 subj_gold_id / obj_gold_id 的原子历史主张，驱动事实保留评分）
-   - relations.csv（按全局 gold_id 簇去重聚合的正式关系答案键，携带双层受控限定与 symmetric 标记）
+"""跨段实体与关系金标派生器（Schema v3）：
+消费审定后的窗口 mentions.csv（带跨段 gold_id 或结合 cluster-draft.csv）
+与 statements.csv，一次性构建 `gold/adjudicated/`（或空跑 `adapted-synth-draft/`）所需的四张标准答案表：
+- entities.csv（跨段/跨章共指簇，带 canonical_name、type、aliases_in_window、segment_ids）
+- mentions.csv（逐字字符偏移接地提及，绑定 gold_id）
+- statements.csv（绑定 subj_gold_id / obj_gold_id 的原子历史主张，驱动事实保留评分）
+- relations.csv（按全局 gold_id 簇去重聚合的正式关系答案键，携带双层受控限定与 symmetric 标记）
 """
 from __future__ import annotations
 
@@ -20,11 +18,6 @@ from experiments.expkit.match.predicates import symmetric_predicates
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 
-RELATION_COLUMNS = [
-    "segment_id", "subj_group", "subj_text", "pred",
-    "pred_free", "obj_group", "obj_text", "qualifiers", "span",
-]
-
 GOLD_ENTITY_COLUMNS = [
     "gold_id", "canonical_name", "type", "aliases_in_window", "segment_ids",
 ]
@@ -36,76 +29,6 @@ GOLD_RELATION_COLUMNS = [
 ]
 
 _GROUP_OR_GOLD_RE = re.compile(r"^(?:(?:B_)?E\d+|G\d+|[A-Za-z0-9_-]+:G\d+)$")
-
-
-def derive_relations(in_dir, out_csv) -> dict:
-    """从窗口抽取目录派生段级关系视图 CSV；返回披露计数 dict。"""
-    in_dir, out_csv = Path(in_dir), Path(out_csv)
-    with open(in_dir / "mentions.csv", encoding="utf-8-sig", newline="") as fh:
-        mentions = list(csv.DictReader(fh))
-    with open(in_dir / "statements.csv", encoding="utf-8-sig", newline="") as fh:
-        statements = list(csv.DictReader(fh))
-
-    # 支持多段目录：优先按 (segment_id, entity_group) 精确取首提及，同时兜底单段键
-    first_text_seg: dict[tuple[str, str], str] = {}
-    first_text_any: dict[str, str] = {}
-    for m in mentions:
-        seg = str(m.get("segment_id", ""))
-        g = str(m.get("gold_id") or m.get("entity_group") or "")
-        txt = str(m.get("mention_text", ""))
-        if g:
-            first_text_seg.setdefault((seg, g), txt)
-            first_text_any.setdefault(g, txt)
-
-    rows: list[dict] = []
-    counts = {
-        "statements": len(statements),
-        "relation_edges": 0,
-        "attribute_claims": 0,
-        "invalid_endpoint": 0,
-        "unmapped_relations": 0,
-    }
-    for st in statements:
-        seg = str(st.get("segment_id", ""))
-        s = str(st.get("subj", ""))
-        o = str(st.get("obj", ""))
-        s_txt = first_text_seg.get((seg, s)) or first_text_any.get(s)
-        o_txt = first_text_seg.get((seg, o)) or first_text_any.get(o)
-
-        if not (_GROUP_OR_GOLD_RE.fullmatch(s) and s_txt is not None):
-            counts["invalid_endpoint"] += 1
-            continue
-        if _GROUP_OR_GOLD_RE.fullmatch(o) and o_txt is not None:
-            pred, pf = str(st.get("pred", "")), str(st.get("pred_free", ""))
-            if pred == "unmapped":
-                pred = ""
-                counts["unmapped_relations"] += 1
-            rows.append({
-                "segment_id": seg,
-                "subj_group": s,
-                "subj_text": s_txt,
-                "pred": pred,
-                "pred_free": pf,
-                "obj_group": o,
-                "obj_text": o_txt,
-                "qualifiers": st.get("qualifiers", ""),
-                "span": st.get("span", ""),
-            })
-            counts["relation_edges"] += 1
-        elif o.strip():
-            counts["attribute_claims"] += 1
-        else:
-            counts["invalid_endpoint"] += 1
-
-    out_csv.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_csv, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=RELATION_COLUMNS)
-        w.writeheader()
-        w.writerows(rows)
-    (out_csv.parent / "derive-meta.json").write_text(
-        json.dumps(counts, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"derive: {counts}")
-    return counts
 
 
 def derive_gold_v3(

@@ -49,13 +49,14 @@ def test_models_cfg_qa_judge_roles():
     assert rr["prices"] == {"in_per_1m": 0.0, "out_per_1m": 0.0}
 
 
-def test_models_cfg_draft_and_cross_roles():
+def test_models_cfg_draft_roles():
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
-    for role in ("draft_a", "e4_cross"):
-        r = cfg["roles"][role]
-        assert r["model"] == "deepseek-flash"
-        assert r["api_key_env"] == "DEEPSEEK_API_KEY"
-        assert r["prices"]["in_per_1m"] == 2.0
+    assert "e4_cross" not in cfg["roles"]
+    assert "d1_matrix" not in cfg
+    r = cfg["roles"]["draft_a"]
+    assert r["model"] == "deepseek-flash"
+    assert r["api_key_env"] == "DEEPSEEK_API_KEY"
+    assert r["prices"]["in_per_1m"] == 2.0
     db = cfg["roles"]["draft_b"]
     assert db["provider"] == "claude-cli" and db["model"] == "glm-5.3"
     assert "api_key_env" not in db and "base_url" not in db
@@ -105,35 +106,34 @@ def test_readme_mentions_every_api_key_env():
 
 
 def test_d1_dual_model_matrix_and_snapshot_guard(monkeypatch):
+    from experiments.expkit import matrix
     from experiments.runners import common
     import pytest
 
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
-    d1 = cfg["d1_matrix"]
-    assert d1["formal_main_table"]["stratification"] == "per_model_track_no_cross_model_diff"
-    assert set(d1["formal_main_table"]["systems"]) == {
-        "Onestep", "Twostage", "GraphRAG", "LightRAG", "Ours-Full"
+    systems = matrix.load_systems()
+    assert set(matrix.known_tracks()) == {"deepseek", "glm"}
+    main_sys = {
+        name for name, spec in systems.items()
+        if any(ts.in_main_table for ts in spec.tracks.values())
     }
-    tracks = d1["formal_main_table"]["model_tracks"]
-    assert set(tracks) == {"deepseek", "glm"}
-    for track_name, tspec in tracks.items():
-        for sys_name, role_name in tspec["system_roles"].items():
-            assert role_name in cfg["roles"], f"{track_name}/{sys_name} -> {role_name}"
-            assert cfg["roles"][role_name]["model_track"] == track_name
+    assert main_sys == {"Onestep", "Twostage", "GraphRAG", "LightRAG", "Ours-Full"}
+    for sys_name, spec in systems.items():
+        for track_name, tspec in spec.tracks.items():
+            assert tspec.role in cfg["roles"], f"{track_name}/{sys_name} -> {tspec.role}"
+            assert cfg["roles"][tspec.role]["model_track"] == track_name
 
-    abls = d1["formal_ablations_glm_only"]
-    assert abls["interaction_bridge_baseline"] == {"SingleShot-Contract": "singleshot_contract_main"}
-    assert "Ours-2Stage" in abls["conditions"]
+    assert systems["SingleShot-Contract"].tracks["glm"].role == "singleshot_contract_main"
+    assert "Ours-2Stage" in systems
 
-    # 快照门禁（2026-11-28 更正）：只查"是否声明确切版本"，不按 id 形状判断。
-    # glm-5.3 是该提供方的版本代号本身（非浮动别名），必须通过；
-    # 占位标记才拒绝。
     monkeypatch.setenv("ONESTEP_DEEPSEEK_API_KEY", "dummy-key")
-    monkeypatch.setenv("GLM_API_KEY", "dummy-key")   # 框架索引角色走 HTTP，守卫查密钥存在性
+    monkeypatch.setenv("GLM_API_KEY", "dummy-key")
     checked = common.check_models(cfg, ("onestep_main",), "Onestep", require_pinned_snapshot=True)
     assert checked["onestep_main"]["snapshot_id"] == "DeepSeek-V4.1-Flash-1017"
 
-    glm_roles = tuple(tracks["glm"]["system_roles"].values())
+    glm_roles = tuple(
+        spec.tracks["glm"].role for spec in systems.values() if "glm" in spec.tracks
+    )
     passed = common.check_models(cfg, glm_roles, "GLM", require_pinned_snapshot=True)
     assert all(passed[r]["snapshot_id"] == "glm-5.3" for r in glm_roles)
 
@@ -144,15 +144,13 @@ def test_d1_dual_model_matrix_and_snapshot_guard(monkeypatch):
                             require_pinned_snapshot=True)
 
 
-def _participant_roles(cfg: dict) -> set[str]:
-    """d1_matrix 定义的参评角色（两轨 system_roles + 消融 + 交互桥基线）。"""
-    d1 = cfg["d1_matrix"]
+def _participant_roles() -> set[str]:
+    from experiments.expkit import matrix
+
     roles: set[str] = set()
-    for tspec in d1["formal_main_table"]["model_tracks"].values():
-        roles.update(tspec["system_roles"].values())
-    abls = d1["formal_ablations_glm_only"]
-    roles.add(abls["role"])
-    roles.update(abls["interaction_bridge_baseline"].values())
+    for spec in matrix.load_systems().values():
+        for ts in spec.tracks.values():
+            roles.add(ts.role)
     return roles
 
 
@@ -160,7 +158,7 @@ def test_thinking_policy_is_channel_uniform():
     """通道级 thinking 裁定（2026-11-28）：走 CLI 的参评系统保持默认（不注入），
     走 API 的一律 disabled。GraphRAG/LightRAG 只能走 API，属结构性通道差异。"""
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
-    for role in sorted(_participant_roles(cfg)):
+    for role in sorted(_participant_roles()):
         entry = cfg["roles"][role]
         if entry["provider"] in ("claude-cli", "agy-cli"):
             assert "thinking" not in entry, f"CLI 角色 {role} 不得注入 thinking（应保持通道默认）"

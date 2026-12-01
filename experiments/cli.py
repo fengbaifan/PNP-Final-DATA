@@ -2,7 +2,7 @@
 
 围绕「抽取金标 -> 问答金标 -> E1 -> E2 -> E3 -> E4」六大执行阶段收敛全链路命令：
 - `status`          一屏展示配置校验 + 六大阶段（抽取金标/问答金标/E1/E2/E3/E4）实时在盘进度
-- `validate-matrix` 校验 `matrix.yaml`、`models.json`、`stage1-manifest.json` 交叉一致性
+- `validate-matrix` 校验 `matrix.yaml` 与 `models.json` 交叉一致性
 - `run`             按 `matrix.yaml` 运行任一 E1 基线（自动双轨隔离框架 workdir）或组装 `Ours-*` 沙箱
 - `eval`            按固定依赖顺序串起 E1 `cli_match -> rule_layer -> [fact_retention / judge_layer] -> report_tables`
 - `e2-eval`         汇总 E2 全书五层抽样审计（母体加权 CI + book/external 零污染检验）
@@ -43,7 +43,7 @@ def cmd_validate_matrix(_args: argparse.Namespace) -> int:
         return 1
     systems = matrix.load_systems()
     tracks = matrix.known_tracks()
-    print(f"OK: matrix.yaml consistent with models.json & stage1-manifest.json "
+    print(f"OK: matrix.yaml consistent with models.json "
           f"({len(systems)} systems across tracks {list(tracks)})")
     return 0
 
@@ -65,7 +65,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     data_root = runs_root.parent
     errs = matrix.validate_matrix_consistency()
     print("=== 0. 实验配置健康度 ===")
-    print("  matrix/models/manifest 一致性:", "PASS" if not errs else f"FAIL ({len(errs)} 项异常)")
+    print("  matrix/models 一致性:", "PASS" if not errs else f"FAIL ({len(errs)} 项异常)")
     for e in errs:
         print(f"    - {e}")
 
@@ -98,34 +98,21 @@ def cmd_status(args: argparse.Namespace) -> int:
         print("  qa.jsonl: MISSING")
 
     print("\n=== ③ E1 构建对照与消融 ===")
-    refs, multi_track = (
+    refs, _ = (
         run_bundle.iter_e1_runs(runs_root, strict_rounds=False)
-        if runs_root.is_dir() else ([], False)
+        if runs_root.is_dir() else ([], True)
     )
     by_trk_sys: dict[tuple[str, str], list[run_bundle.RunRef]] = {}
     for r in refs:
         by_trk_sys.setdefault((r.track, r.system), []).append(r)
 
-    systems = matrix.load_systems()
-    if multi_track:
-        for trk in matrix.known_tracks():
-            print(f"  [Track: {trk}]")
-            expected = matrix.expected_stage2_rounds(trk)
-            for sname, need in expected.items():
-                got = by_trk_sys.get((trk, sname), [])
-                meta_n = sum(1 for x in got if (x.run_dir / "_meta.json").is_file())
-                tag = "OK" if len(got) >= need else "PENDING"
-                rids = ", ".join(x.run_id for x in got) or "none"
-                print(f"    {tag:7s} {sname:20s} rounds={len(got)}/{need}  _meta={meta_n}/{len(got)}  [{rids}]")
-    else:
-        print("  [当前 runs 目录为单层布局（Stage2 正式跑批将落入 runs/deepseek 与 runs/glm）]")
-        for sname, spec in systems.items():
-            got = by_trk_sys.get(("", sname), [])
-            need = spec.stage1_rounds
-            if not got and need == 0:
-                continue
+    for trk in matrix.known_tracks():
+        print(f"  [Track: {trk}]")
+        expected = matrix.expected_rounds(trk)
+        for sname, need in expected.items():
+            got = by_trk_sys.get((trk, sname), [])
             meta_n = sum(1 for x in got if (x.run_dir / "_meta.json").is_file())
-            tag = "OK" if len(got) >= max(1, need) else "PENDING"
+            tag = "OK" if len(got) >= need else "PENDING"
             rids = ", ".join(x.run_id for x in got) or "none"
             print(f"    {tag:7s} {sname:20s} rounds={len(got)}/{need}  _meta={meta_n}/{len(got)}  [{rids}]")
 
@@ -166,20 +153,17 @@ def build_run_command(args: argparse.Namespace) -> list[str]:
     if args.system not in systems:
         raise SystemExit(f"未知系统 {args.system!r}（可选：{list(systems)}）")
     spec = systems[args.system]
-    track = args.track or ""
+    eff_track = args.track or ("glm" if "glm" in spec.tracks and "deepseek" not in spec.tracks else "deepseek")
+    if eff_track not in spec.tracks:
+        raise SystemExit(f"系统 {args.system} 不支持模型轨 {eff_track!r}（支持：{list(spec.tracks)}）")
     if spec.is_ours:
-        cmd = [sys.executable, "-m", spec.runner_module, args.system, args.run_id]
-        if track:
-            cmd += ["--track", track]
+        cmd = [sys.executable, "-m", spec.runner_module, args.system, args.run_id, "--track", eff_track]
         if args.from_worktree:
             cmd.append("--from-worktree")
         return cmd
 
-    eff_track = track or ("glm" if "glm" in spec.tracks and "deepseek" not in spec.tracks else "deepseek")
-    if eff_track not in spec.tracks:
-        raise SystemExit(f"系统 {args.system} 不支持模型轨 {eff_track!r}（支持：{list(spec.tracks)}）")
     role = args.role or spec.tracks[eff_track].role
-    out_root = str(Path(args.out_root) / track) if track else args.out_root
+    out_root = str(Path(args.out_root) / eff_track)
 
     cmd = [
         sys.executable, "-m", spec.runner_module,
@@ -187,17 +171,12 @@ def build_run_command(args: argparse.Namespace) -> list[str]:
         "--run-id", args.run_id,
         "--role", role,
         "--out-root", out_root,
+        "--require-pinned-snapshot",
     ]
     if spec.execution_mode == "framework":
         fw_slug = "graphrag" if args.system == "GraphRAG" else "lightrag"
-        wdir = getattr(args, "workdir", None) or (
-            str(Path("experiments/.work") / fw_slug / track / args.run_id)
-            if track else None
-        )
-        if wdir:
-            cmd += ["--workdir", wdir]
-    if args.require_pinned_snapshot or track:
-        cmd.append("--require-pinned-snapshot")
+        wdir = getattr(args, "workdir", None) or str(Path("experiments/.work") / fw_slug / eff_track / args.run_id)
+        cmd += ["--workdir", wdir]
     if args.no_cache and spec.execution_mode == "script":
         cmd.append("--no-cache")
     if args.dump_prompts and spec.execution_mode == "script":
@@ -373,7 +352,7 @@ def cmd_e3_run(args: argparse.Namespace) -> int:
     for cond in conds:
         role = args.answer_role or ("answer_closed" if cond == "ClosedBook" else "answer_open")
         cmd = [
-            sys.executable, "-m", "experiments.runners.qa_answer",
+            sys.executable, "-m", "experiments.runners.qa.qa_answer",
             "--qa", args.qa,
             "--condition", cond,
             "--answer-role", role,
@@ -483,11 +462,10 @@ def cmd_e4_eval(args: argparse.Namespace) -> int:
     from experiments.scoring import stability
 
     runs_root = Path(args.runs)
-    # 自动兼容双轨 runs/<track>/Ours-Full 与单层 runs/Ours-Full
     cand_ours = (
         [runs_root / args.track / "Ours-Full"]
         if args.track
-        else [runs_root / "glm" / "Ours-Full", runs_root / "deepseek" / "Ours-Full", runs_root / "Ours-Full"]
+        else [runs_root / "glm" / "Ours-Full", runs_root / "deepseek" / "Ours-Full"]
     )
     ours_dir = next((p for p in cand_ours if p.is_dir()), None)
     if ours_dir is None:
@@ -557,15 +535,23 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     from experiments.scoring import report_tables
 
     rroot = Path(args.runs)
-    run_dir = (rroot / args.track / args.system / args.run_id) if args.track else (rroot / args.system / args.run_id)
-    if not run_dir.is_dir():
-        parent = (rroot / args.track / args.system) if args.track else (rroot / args.system)
+    tracks_to_try = [args.track] if args.track else list(matrix.known_tracks())
+    chosen_dir = None
+    chosen_track = args.track
+    for trk in tracks_to_try:
+        parent = rroot / trk / args.system
+        exact = parent / args.run_id
+        if exact.is_dir():
+            chosen_dir, chosen_track = exact, trk
+            break
         cands = sorted(parent.glob(f"{args.run_id}*")) if parent.is_dir() else []
-        if not cands:
-            raise SystemExit(f"找不到运行目录：{run_dir}")
-        run_dir = cands[0]
+        if cands:
+            chosen_dir, chosen_track = cands[0], trk
+            break
+    if chosen_dir is None:
+        raise SystemExit(f"找不到运行目录：{rroot}/<{'|'.join(tracks_to_try)}>/{args.system}/{args.run_id}*")
     diag = report_tables.diagnose_run_errors(
-        run_dir, args.gold, args.windows, track=args.track, max_examples=args.max_examples
+        chosen_dir, args.gold, args.windows, track=chosen_track, max_examples=args.max_examples
     )
     print(report_tables.render_diagnosis_markdown([diag]))
     return 0
@@ -597,12 +583,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--scores", default="experiments/data/output/scores")
     p_st.set_defaults(func=cmd_status)
 
-    p_vm = sub.add_parser("validate-matrix", help="校验 matrix.yaml、models.json 与 stage1-manifest.json 一致性")
+    p_vm = sub.add_parser("validate-matrix", help="校验 matrix.yaml 与 models.json 一致性")
     p_vm.set_defaults(func=cmd_validate_matrix)
 
     p_run = sub.add_parser("run", help="按 matrix.yaml 运行指定 E1 基线或组装 Ours-* 沙箱")
     p_run.add_argument("--system", required=True, help="系统名（如 Onestep / SingleShot-Contract / Twostage / GraphRAG / LightRAG / Ours-Full）")
-    p_run.add_argument("--track", default="", choices=("", "deepseek", "glm"), help="模型轨（双轨正式跑批必传 deepseek 或 glm）")
+    p_run.add_argument("--track", default="", choices=("", "deepseek", "glm"), help="模型轨（deepseek 或 glm；缺省按系统默认轨解析）")
     p_run.add_argument("--run-id", default="r1", help="运行标识（如 r1-20261128）")
     p_run.add_argument("--chapters", default="7,15")
     p_run.add_argument("--role", default=None, help="可选：手动覆盖角色名")
@@ -675,9 +661,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_e3e.add_argument("--skip-judges", action="store_true", help="仅重跑零成本规则层评分并刷新报表")
     p_e3e.set_defaults(func=cmd_e3_eval)
 
-    p_e4 = sub.add_parser("e4-eval", help="执行 E4 交付物轮间稳定性 + 第 7 章排版扰动不变性（自动兼容双轨目录）")
+    p_e4 = sub.add_parser("e4-eval", help="执行 E4 交付物轮间稳定性 + 第 7 章排版扰动不变性")
     p_e4.add_argument("--version", default="adjudicated")
-    p_e4.add_argument("--track", default="", choices=("", "deepseek", "glm"), help="指定 Ours-Full 所在模型轨（缺省自动探测 glm -> deepseek -> 平铺）")
+    p_e4.add_argument("--track", default="", choices=("", "deepseek", "glm"), help="指定 Ours-Full 所在模型轨（缺省按 glm -> deepseek 查找）")
     p_e4.add_argument("--baseline-run-id", default="r1", help="扰动对比所用的 Ours-Full 基线轮前缀（默认 r1）")
     p_e4.add_argument("--runs", default="experiments/data/runs")
     p_e4.add_argument("--e4-runs", default="experiments/data/runs/E4")

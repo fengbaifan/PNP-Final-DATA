@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from experiments.runners import onestep
+from experiments.runners.baselines import onestep
 
 
 class FakeClient:

@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 from experiments.expkit.eval import window_scope
-from experiments.runners import onestep, prepare_ours, singleshot_contract
+from experiments.runners.baselines import onestep, singleshot_contract
+from experiments.runners.ours import prepare_ours
 
 
 class FakeClient:

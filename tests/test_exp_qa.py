@@ -43,21 +43,6 @@ def test_gen_single_hop_seeded_deterministic(tmp_path):
     assert not any("unknown_pred" in str(q["provenance"]) for q in a)  # 无模板跳过
 
 
-def test_gen_unsupported_from_nonadjacent_pairs(tmp_path):
-    # w1-g1 有边；g2-w1 有边；w1 与 g2 无直接边、无同段共现 → 无据题
-    mentions = [{"segment_id": "s1", "candidate_id": "c-w1"},
-                {"segment_id": "s2", "candidate_id": "c-g2"}]
-    seg_of_cand = {"units/works/w1": "c-w1", "units/persons/g2": "c-g2"}
-    rels = [_rel("r1", "units/works/w1", "units/persons/g1", "created_by")]
-    out = qa.gen_unsupported(rels, mentions, seg_of_cand, NAMES, n=1, seed=3)
-    assert len(out) == 1 and out[0]["qtype"] == "unsupported"
-    assert out[0]["gold_answer"] == "书内无据" and out[0]["gold_evidence"] == []
-    # 有同段共现的对不得入选
-    mentions2 = mentions + [{"segment_id": "s1", "candidate_id": "c-g2"}]
-    out2 = qa.gen_unsupported(rels, mentions2, seg_of_cand, NAMES, n=1, seed=3)
-    assert out2 == []
-
-
 def test_score_single_match_variants():
     gold = ["Guercino", "桂尔奇诺"]
     assert qa.score_single("Guercino", gold) == 1

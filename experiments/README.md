@@ -50,7 +50,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 │   └── prompts/                   # 提示词模板（onestep.md、singleshot_contract.md、twostage_*.md、qa_answer*.md 等）
 ├── expkit/                        # 共享核心库（matrix / run_bundle / eval / match / qa / synth / audit / stability / gate / runtime）
 ├── protocols/                     # 运行时代理闭卷规程（由 prepare_ours/prepare_e4 注入沙箱，属实验本体）
-├── runners/                       # 分层运行器（baselines/、frameworks/、ours/、qa/、e4/ + 顶层兼容模块别名）
+├── runners/                       # 分层运行器（baselines/、frameworks/、ours/、qa/、e4/ + common.py）
 ├── scoring/                       # 评分层与 ESWA 统计制表/错误诊断器（rule_layer / fact_retention / judge_layer / audit_score / stability / report_tables）
 ├── data/                          # 实验数据产物（gold/ 金标、drafting/ 预标注草稿、audit/ E2 抽样表、runs/ 冻结运行、output/ 分数与论文表）
 ├── .work/                         # 本机 SQLite 调用缓存、向量索引、框架工作目录与沙箱（gitignored）
@@ -72,7 +72,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ### 当前在盘真实状态（随时可跑 `python -m experiments status` 实时核查）
 - **① 抽取金标**：直接从 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md` 按自然页顺序切出的 **32 个连续正文页块**（第 7 章前 20 页 `p.169–188` + 第 15 章全章 12 页 `p.361–372`，零依赖 `04-knowledge`）的 `draft_a` 与 `draft_b` 双通道抽取、`diff` 对齐、顺读工作台 `review-windows.md` 及空跑草稿 `adapted-synth-draft` **均已就绪**；待人工在 `review-windows-{mentions,statements}.csv` 裁决分歧行并生成 `gold/adjudicated`。
 - **② 问答金标**：120 题在盘，但当前绑定草稿源 `adapted-synth-draft`，待 `gold/adjudicated` 建成后重生成并核验 20 道无据题。
-- **③ E1 / ④ E2 / ⑤ E3 / ⑥ E4**：开发期单层四基线（`Onestep` ×3、`Twostage` ×3、`GraphRAG` ×1、`LightRAG` ×1）已在盘，空跑统计表已生成于 `data/output/reports/synth-draft/`；待 Stage2 双轨跑齐 `SingleShot-Contract` 与 `Ours-*`、E2 执行 `preannotate` 与合表、E3 执行六条件作答、E4 执行 6 个第 7 章扰动沙箱。
+- **③ E1 / ④ E2 / ⑤ E3 / ⑥ E4**：待按双模型轨（`runs/deepseek/` 与 `runs/glm/`）跑齐全部 E1 参评条件、E2 执行 `preannotate` 与合表、E3 执行六条件作答、E4 执行 6 个第 7 章扰动沙箱（早期无 `_meta.json` 的单层开发试跑已清理，不背历史包袱）。
 
 ### 核心方法学与公平性护栏
 - **v12 单向规范关系词表 + 窗口 Schema v3**：存储态采用 **81 个单向规范谓词**（73 个展示反向名归入 `inverse_display_only`）；窗口预标注仅让 LLM 输出逐字原文子串与同段 `occurrence`，由 `grounding.py` 确定性反算 `[start_char, end_char)`，从根源杜绝行号幻觉。
@@ -87,9 +87,9 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ### 4.0 日常总控与单轮诊断（`python -m experiments`）
 ```bash
 python -m experiments status                                      # 一屏查看六大阶段实时在盘进度与待审行数
-python -m experiments validate-matrix                             # 校验 matrix.yaml、models.json 与 stage1-manifest.json 一致性
+python -m experiments validate-matrix                             # 校验 matrix.yaml 与 models.json 一致性
 python -m experiments.expkit.freeze.cli_freeze                    # 复验冻结输入文件 SHA-256 哈希
-python -m experiments diagnose --system Twostage --run-id r1      # 秒级输出单轮细粒度错例剖析（类型误判/漏实体/漏边/错谓词）
+python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒级输出单轮细粒度错例剖析
 ```
 
 ---
@@ -167,7 +167,7 @@ python -m experiments lint-qa --qa experiments/data/gold/qa/qa.jsonl --gold expe
    python -m experiments run --system Ours-Full --track glm --run-id r1-20261128 [--from-worktree]
    python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours
    ```
-   收口门禁：`python -m experiments.expkit.gate.stage1 --stage Stage2-Run`（开发期单层传 `--stage Stage1-Run`）；实体边界案例草表由 `python -m experiments.expkit.audit.boundary_cases extract` 抽取并经 `validate` 校验。
+   收口门禁：`python -m experiments.expkit.gate.stage1 --stage Stage2-Run [--full]`；实体边界案例草表由 `python -m experiments.expkit.audit.boundary_cases extract` 抽取并经 `validate` 校验。
 
 #### 3.2 裁判校准与 E1 评分制表
 正式跑双裁判前，先在 `calibration-set.jsonl` 填妥人工 0/1 分并通过校准门禁（`agreement >= 0.85`）：
@@ -223,11 +223,11 @@ python -m experiments e3-eval --version pooled --run-id r1-20261128 [--skip-judg
 
 ```bash
 # 1) 组装第 7 章 6 个排版中性扰动沙箱（reflow / headers / footnotes × p1 / p2）
-python -m experiments.runners.prepare_e4
+python -m experiments.runners.e4.prepare_e4
 
 # 2) [代理会话动作] 按 protocols/e4-runs.md 在 6 个沙箱内独立闭卷跑完第 7 章，产物拷回 experiments/data/runs/E4/perturb/<变体>/
 
-# 3) 自动定位单轨/双轨 Ours-Full，离线生成扰动实体配对表并汇总三轮交付物稳定性 + 扰动不变性
+# 3) 自动定位双轨 Ours-Full，离线生成扰动实体配对表并汇总三轮交付物稳定性 + 扰动不变性
 python -m experiments e4-eval --version pooled --track glm [--force]
 ```
 
@@ -236,7 +236,7 @@ python -m experiments e4-eval --version pooled --track glm [--force]
 ## 5. 密钥、模型绑定与验证测试
 
 LLM 经 OpenAI 兼容接口或本机 CLI 代理调用，密钥只走环境变量（角色→变量见 [configs/models.json](configs/models.json) 的 `api_key_env`；自动装载 `experiments/configs/.env`，真实环境变量优先，`.env` 已 gitignored 严禁入库）：
-- **DeepSeek 侧按批计费隔离**：`Onestep` / `SingleShot-Contract`（DeepSeek 轨）使用 `ONESTEP_DEEPSEEK_API_KEY`，`Twostage` 使用 `TWO_STEP_DEEPSEEK_API_KEY`，`GraphRAG` 使用 `GRAPHRAG_DEEPSEEK_API_KEY`，`LightRAG` 使用 `LIGHTRAG_DEEPSEEK_API_KEY`；`draft_a` / `e4_cross` / `match_assist` / `ours_deepseek` 共用 `DEEPSEEK_API_KEY`。
+- **DeepSeek 侧按批计费隔离**：`Onestep` / `SingleShot-Contract`（DeepSeek 轨）使用 `ONESTEP_DEEPSEEK_API_KEY`，`Twostage` 使用 `TWO_STEP_DEEPSEEK_API_KEY`，`GraphRAG` 使用 `GRAPHRAG_DEEPSEEK_API_KEY`，`LightRAG` 使用 `LIGHTRAG_DEEPSEEK_API_KEY`；`draft_a` / `match_assist` / `ours_deepseek` 共用 `DEEPSEEK_API_KEY`。
 - **GLM 与向量侧**：两个第三方框架索引角色（`graphrag_glm` / `lightrag_glm`）使用 `GLM_API_KEY`；向量与重排（本机 `bge`）使用 `EMB_API_KEY`。
 - **本机 CLI 免 `api_key_env` 角色**：`ours_main` / `singleshot_contract_main` / `onestep_glm` / `twostage_glm` / `answer_open` / `answer_closed` / `draft_b` / `judge_a` 走本机 `claude -p`；异源裁判 `judge_b` 走本机 Antigravity CLI（`agy -p` `gemini-4-hydrogen`）。
 

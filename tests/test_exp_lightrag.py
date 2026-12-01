@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from experiments.runners import lightrag_runner
+from experiments.runners.frameworks import lightrag_runner
 
 
 def test_adapt_entities_with_type_passthrough():

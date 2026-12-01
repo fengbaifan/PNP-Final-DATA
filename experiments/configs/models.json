@@ -1,62 +1,5 @@
 {
-  "comment": "模型与计价当前配置（roles 为全装置唯一模型切换点，密钥只走环境变量，价格单位统一为 CNY ¥/1M tokens；历史演进与裁决依据归档于 experiments/log.md）。按 2026-11-27 审查决策 6.D1 分两阶段推进：Stage1 开发迭代期保持默认角色不变以验证流程（产物不进论文）；Stage2 正式产出论文主表采用 2 模型轨（deepseek: DeepSeek-V4.1-Flash-1017；glm: glm-5.3 带快照标识）× 5 系统全矩阵按模型分层独立评分与汇报，并在 glm 轨单列同契约单发基线 SingleShot-Contract（闭合多轮交互与契约缺口）及四消融（Ours-2Stage / Ours-NoAlign / Ours-NoEvidence / Ours-NoContext）。双裁判为 judge_a（claude -p 执行 glm-5.4，与 glm-5.3 同族故主表严禁跨模型直接比绝对分差）与 judge_b（agy -p 执行 gemini-4-hydrogen）。标识口径（2026-11-28 更正）：snapshot_id 记提供方版本代号本身即可——glm-5.3 就是唯一版本代号、不是浮动别名，不需要日期后缀；model 必须填提供方 API 接受的 id（DeepSeek 侧唯一 id 为 deepseek-flash，其显示名为 DeepSeek-V4.1-Flash）。通道级 thinking 按用户裁定统一：走 CLI 的参评系统一律保持默认（不注入、不禁用），走 API 的一律 thinking=disabled；GraphRAG/LightRAG 为业界框架、只能走 API，其与 CLI 系统的通道差异作为结构性差异声明，不作系统对比缺陷处理。",
-  "d1_matrix": {
-    "policy": "two_phase_stratified",
-    "dev_stage": {
-      "note": "Stage1-Dryrun 开发迭代期沿用各运行器默认角色，产物仅验流程可运行，不进入论文数字"
-    },
-    "formal_main_table": {
-      "stratification": "per_model_track_no_cross_model_diff",
-      "judge_homogeneity_note": "judge_a (glm-5.4) 与 glm-5.3 同族，主表按 deepseek / glm 分层独立汇报，只检验层内系统排序一致性，不跨模型比较绝对增益幅度",
-      "systems": [
-        "Onestep",
-        "Twostage",
-        "GraphRAG",
-        "LightRAG",
-        "Ours-Full"
-      ],
-      "model_tracks": {
-        "deepseek": {
-          "canonical_model": "DeepSeek-V4.1-Flash-1017",
-          "runs_subdir": "deepseek",
-          "system_roles": {
-            "Onestep": "onestep_main",
-            "SingleShot-Contract": "singleshot_contract_deepseek",
-            "Twostage": "twostage_main",
-            "GraphRAG": "graphrag_index",
-            "LightRAG": "lightrag_index",
-            "Ours-Full": "ours_deepseek"
-          }
-        },
-        "glm": {
-          "canonical_model": "glm-5.3",
-          "runs_subdir": "glm",
-          "requires_pinned_snapshot": true,
-          "system_roles": {
-            "Onestep": "onestep_glm",
-            "SingleShot-Contract": "singleshot_contract_main",
-            "Twostage": "twostage_glm",
-            "GraphRAG": "graphrag_glm",
-            "LightRAG": "lightrag_glm",
-            "Ours-Full": "ours_main"
-          }
-        }
-      }
-    },
-    "formal_ablations_glm_only": {
-      "model_track": "glm",
-      "role": "ours_main",
-      "interaction_bridge_baseline": {
-        "SingleShot-Contract": "singleshot_contract_main"
-      },
-      "conditions": [
-        "Ours-2Stage",
-        "Ours-NoAlign",
-        "Ours-NoEvidence",
-        "Ours-NoContext"
-      ]
-    }
-  },
+  "comment": "模型角色、服务端点、快照标识与计价唯一真源（实验系统矩阵、模型轨分工与轮次配额见 experiments/configs/matrix.yaml；密钥只走环境变量，价格单位统一为 CNY ¥/1M tokens）。通道级 thinking 规则：走本机 CLI 的参评系统保持通道默认（不注入、不禁用），走 HTTP API 的角色统一设 thinking=disabled。",
   "fill_at_freeze": [
     "roles.onestep_main.model",
     "roles.onestep_main.prices.in_per_1m",
@@ -88,9 +31,6 @@
     "roles.answer_closed.model",
     "roles.answer_closed.prices.in_per_1m",
     "roles.answer_closed.prices.out_per_1m",
-    "roles.e4_cross.model",
-    "roles.e4_cross.prices.in_per_1m",
-    "roles.e4_cross.prices.out_per_1m",
     "roles.rerank_unified.model",
     "roles.rerank_unified.prices.in_per_1m",
     "roles.rerank_unified.prices.out_per_1m",
@@ -248,16 +188,6 @@
       "prices": {
         "in_per_1m": 8.0,
         "out_per_1m": 28.0
-      }
-    },
-    "e4_cross": {
-      "provider": "deepseek",
-      "base_url": "https://api.deepseek.com/v1",
-      "api_key_env": "DEEPSEEK_API_KEY",
-      "model": "deepseek-flash",
-      "prices": {
-        "in_per_1m": 2.0,
-        "out_per_1m": 8.0
       }
     },
     "rerank_unified": {

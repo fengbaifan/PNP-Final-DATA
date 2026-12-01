@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument("condition", nargs="?", choices=CONDITIONS, help="可选：单个条件名（缺省组装全部条件）")
     ap.add_argument("run_id", nargs="?", help="可选：指定 run_id（如 r1-20261201）")
-    ap.add_argument("--track", default="", help="可选：模型轨子目录（如 glm 或 deepseek）")
+    ap.add_argument("--track", default="glm", choices=("glm", "deepseek"), help="模型轨子目录（默认 glm）")
     ap.add_argument("--out-root", default=None, help="可选：自定义沙箱输出根目录")
     ap.add_argument("--from-worktree", action="store_true", help="从当前工作树而非 git archive 提取规则快照")
     args = ap.parse_args(argv)

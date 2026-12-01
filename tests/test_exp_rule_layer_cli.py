@@ -53,7 +53,7 @@ def _run_cli(tmp_path: Path, gold: Path, sources: Path | None = None):
     # 子进程 stderr 编码钉死为 UTF-8（避免宿主 locale 如 GBK 下中文报错信息乱码），父进程同口径解码
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     cmd = [sys.executable, "-m", "experiments.scoring.rule_layer",
-           "--runs", str(tmp_path / "runs"), "--gold", str(gold), "--out", str(out)]
+           "--runs", str(tmp_path / "glm"), "--gold", str(gold), "--out", str(out)]
     if sources is not None:
         cmd += ["--sources", str(sources)]
     r = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
@@ -61,7 +61,7 @@ def _run_cli(tmp_path: Path, gold: Path, sources: Path | None = None):
 
 
 def test_rule_layer_end_to_end(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, out = _run_cli(tmp_path, gold)
@@ -78,7 +78,7 @@ def test_rule_layer_end_to_end(tmp_path):
 
 
 def test_rule_layer_sources_localizes_evidence(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     sources = tmp_path / "sources"
@@ -92,7 +92,7 @@ def test_rule_layer_sources_localizes_evidence(tmp_path):
 
 
 def test_rule_layer_sources_unresolvable_span_rate_zero(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1", source_span="无行号")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1", source_span="无行号")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     sources = tmp_path / "sources"
@@ -106,7 +106,7 @@ def test_rule_layer_sources_unresolvable_span_rate_zero(tmp_path):
 
 
 def test_rule_layer_sources_dir_must_exist(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, _ = _run_cli(tmp_path, gold, sources=tmp_path / "no-such-dir")
@@ -115,8 +115,8 @@ def test_rule_layer_sources_dir_must_exist(tmp_path):
 
 
 def test_rule_layer_keeps_every_run(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r2")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r2")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, out = _run_cli(tmp_path, gold)
@@ -127,7 +127,7 @@ def test_rule_layer_keeps_every_run(tmp_path):
 
 
 def test_rule_layer_cost_system_mismatch_rejected(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1", cost_system="WRONG")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1", cost_system="WRONG")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     r, _ = _run_cli(tmp_path, gold)
@@ -136,7 +136,7 @@ def test_rule_layer_cost_system_mismatch_rejected(tmp_path):
 
 
 def test_rule_layer_missing_entities_rejected(tmp_path):
-    run = tmp_path / "runs" / "Ours-Full" / "r1"
+    run = tmp_path / "glm" / "Ours-Full" / "r1"
     _write_run(run)
     (run / "entities.csv").unlink()
     gold = tmp_path / "gold" / "fixture"
@@ -151,7 +151,7 @@ def test_rule_layer_missing_entities_rejected(tmp_path):
 def _mk_unit_run(tmp_path, entities, relations):
     """单元式 run 目录（不走 CLI 子进程）：gold dict 形状参照 rule_layer.main
     组装——{"entities": {id: row}, "relations": [...], "matches": [...]}。"""
-    run = tmp_path / "runs" / "Ours-Full" / "r1"
+    run = tmp_path / "glm" / "Ours-Full" / "r1"
     _write(run / "entities.csv", ["entity_id", "name", "type"],
            [{"entity_id": eid, "name": name, "type": typ}
             for eid, name, typ in entities])
@@ -186,7 +186,7 @@ def test_grounded_refine(tmp_path):
 
 
 def test_rule_layer_missing_entity_matches_rejected(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     (gold / "entity_matches.csv").unlink()
@@ -196,7 +196,7 @@ def test_rule_layer_missing_entity_matches_rejected(tmp_path):
 
 
 def test_rule_layer_unconfirmed_matches_rejected(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write_gold(gold)
     _write(
@@ -210,7 +210,7 @@ def test_rule_layer_unconfirmed_matches_rejected(tmp_path):
 
 
 def test_rule_layer_predicates_and_json_string_qualifiers(tmp_path):
-    _write_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_run(tmp_path / "glm" / "Ours-Full" / "r1")
     gold = tmp_path / "gold" / "fixture"
     _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
@@ -242,7 +242,7 @@ def test_rule_layer_predicates_and_json_string_qualifiers(tmp_path):
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     cmd = [
         sys.executable, "-m", "experiments.scoring.rule_layer",
-        "--runs", str(tmp_path / "runs"),
+        "--runs", str(tmp_path / "glm"),
         "--gold", str(gold),
         "--out", str(out),
         "--predicates", str(pred_json),
@@ -258,8 +258,8 @@ def test_rule_layer_predicates_and_json_string_qualifiers(tmp_path):
 
 def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
     # r1 与 r2 拥有完全相同的实体 ID 集合 {s1, s2}，但 r2 仅确认 s2->g2（s1 为误报）
-    _write_run(tmp_path / "runs" / "Onestep" / "r1", cost_system="Onestep")
-    _write_run(tmp_path / "runs" / "Onestep" / "r2", cost_system="Onestep")
+    _write_run(tmp_path / "glm" / "Onestep" / "r1", cost_system="Onestep")
+    _write_run(tmp_path / "glm" / "Onestep" / "r2", cost_system="Onestep")
     gold = tmp_path / "gold" / "scoped"
     _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
@@ -284,7 +284,7 @@ def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
     assert data["Onestep"]["r2"]["relation"]["strict"] is None   # 6.D2：无词表基线三元组显式置 None（n/a）
 
     # 新增未对齐的 r3 时必须显式报错，不能静默算 0
-    _write_run(tmp_path / "runs" / "Onestep" / "r3", cost_system="Onestep")
+    _write_run(tmp_path / "glm" / "Onestep" / "r3", cost_system="Onestep")
     r_bad, _ = _run_cli(tmp_path, gold)
     assert r_bad.returncode != 0
     assert "Onestep/r3" in r_bad.stderr
@@ -292,8 +292,8 @@ def test_rule_layer_scoped_matches_do_not_bleed_across_rounds(tmp_path):
 
 def test_rule_layer_refuses_a_round_whose_candidates_are_all_unconfirmed(tmp_path):
     # Onestep r2 在匹配表里有候选，但没有一条确认：不能把它算成 tp=0 照常出分
-    _write_run(tmp_path / "runs" / "Onestep" / "r1", cost_system="Onestep")
-    _write_run(tmp_path / "runs" / "Onestep" / "r2", cost_system="Onestep")
+    _write_run(tmp_path / "glm" / "Onestep" / "r1", cost_system="Onestep")
+    _write_run(tmp_path / "glm" / "Onestep" / "r2", cost_system="Onestep")
     gold = tmp_path / "gold" / "scoped"
     _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])
@@ -315,8 +315,8 @@ def test_rule_layer_refuses_a_round_whose_candidates_are_all_unconfirmed(tmp_pat
 
 
 def test_rule_layer_writes_relations_d2_and_gates_schema_free_vs_contract(tmp_path):
-    _write_run(tmp_path / "runs" / "GraphRAG" / "r1", cost_system="GraphRAG")
-    _write_run(tmp_path / "runs" / "SingleShot-Contract" / "r1", cost_system="SingleShot-Contract")
+    _write_run(tmp_path / "glm" / "GraphRAG" / "r1", cost_system="GraphRAG")
+    _write_run(tmp_path / "glm" / "SingleShot-Contract" / "r1", cost_system="SingleShot-Contract")
     gold = tmp_path / "gold" / "d2"
     _write(gold / "entities.csv", ["gold_id", "type"],
            [{"gold_id": "g1", "type": "person"}, {"gold_id": "g2", "type": "work"}])

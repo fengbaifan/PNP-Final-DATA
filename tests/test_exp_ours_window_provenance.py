@@ -19,7 +19,8 @@ import pytest
 from experiments.expkit.eval import window_scope
 from experiments.expkit.freeze import inputs
 from experiments.expkit.gate import runpack
-from experiments.runners import common, prepare_ours
+from experiments.runners import common
+from experiments.runners.ours import prepare_ours
 from experiments.scoring import rule_layer
 
 WINDOW_ID = "chp-7:07_CHP-7_sec_i:l205-213"          # 金标侧：分节文件里切出来的段
@@ -331,7 +332,7 @@ def _write_fixture_gold(gold: Path) -> None:
 
 def _run_rule_layer(tmp_path: Path, sources: Path):
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    cmd = [sys.executable, "-m", "experiments.scoring.rule_layer", "--runs", str(tmp_path / "runs"),
+    cmd = [sys.executable, "-m", "experiments.scoring.rule_layer", "--runs", str(tmp_path / "glm"),
            "--gold", str(tmp_path / "gold"), "--out", str(tmp_path / "scores"), "--sources", str(sources)]
     r = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
     data = json.loads((tmp_path / "scores" / "rule_layer.json").read_text(encoding="utf-8"))
@@ -339,7 +340,7 @@ def _run_rule_layer(tmp_path: Path, sources: Path):
 
 
 def test_rule_layer_cli_warns_when_no_evidence_row_resolves(tmp_path: Path):
-    _write_fixture_run(tmp_path / "runs" / "Ours-Full" / "r1")
+    _write_fixture_run(tmp_path / "glm" / "Ours-Full" / "r1")
     _write_fixture_gold(tmp_path / "gold")
     md = tmp_path / "base" / "02-sources" / "02-Markdown" / "a.md"
     md.parent.mkdir(parents=True)

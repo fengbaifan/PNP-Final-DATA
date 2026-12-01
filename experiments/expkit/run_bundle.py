@@ -81,17 +81,17 @@ DEFAULT_TRACKS = ("deepseek", "glm")
 
 @dataclass(frozen=True)
 class RunRef:
-    """统一运行目录定位引用：兼容平铺 runs/<System>/<run_id> 与双轨分层 runs/<track>/<System>/<run_id>。"""
+    """统一运行目录定位引用（标准双轨分层 runs/<track>/<System>/<run_id>）。"""
 
     track: str
     system: str
     run_id: str
     run_dir: Path
 
-    def system_key(self, multi_track: bool = False) -> str:
+    def system_key(self, multi_track: bool = True) -> str:
         return f"{self.track}/{self.system}" if (multi_track and self.track) else self.system
 
-    def round_key(self, multi_track: bool = False) -> str:
+    def round_key(self, multi_track: bool = True) -> str:
         return f"{self.system_key(multi_track)}/{self.run_id}"
 
 #: 契约文件 → 运行产物上存放其原始行的字段（rows_of 用）
@@ -200,15 +200,13 @@ def iter_e1_runs(
     strict_rounds: bool = False,
     known_tracks: tuple[str, ...] | None = None,
 ) -> tuple[list[RunRef], bool]:
-    """统一扫描 E1 运行轮次，返回 (RunRef 列表, 是否含模型轨子目录层级)。
+    """扫描标准双轨 E1 运行轮次，返回 (RunRef 列表, 是否以双轨总根传入)。
 
-    支持三种目录传入形态：
+    仅接受两种规范目录形态（拒绝无模型轨的单层平铺目录）：
     1. 双轨总根 `--runs experiments/data/runs`（下含 `deepseek/<Sys>/<rid>`、`glm/<Sys>/<rid>`）：
-       返回 `has_track_subdirs=True`，自动带 `track` 隔离，不再将 `deepseek` 误判为系统名报错或静默跳过；
-    2. 单轨子根 `--runs experiments/data/runs/glm`（目录名本身即已知 track）：
-       返回 `has_track_subdirs=False`，每条 `RunRef.track='glm'`；
-    3. 平铺目录 `--runs tmp/runs`（下含 `<Sys>/<rid>`，兼容 Stage1 与全部既有单测）：
-       返回 `has_track_subdirs=False`，每条 `RunRef.track=''`。
+       返回 `has_track_subdirs=True`；
+    2. 单轨子根 `--runs experiments/data/runs/glm`（目录名本身属于 `known_tracks`）：
+       返回 `has_track_subdirs=False`，每条 `RunRef.track='glm'`。
 
     `strict_rounds=True`（供 `rule_layer` 使用）：系统目录下的任何非 `_` 子目录均视为一轮返回，
     缺 `entities.csv` 时交由下游抛 `RunBundleError`；`False` 时仅收集 `is_run_dir` 为真的目录。
@@ -254,19 +252,19 @@ def iter_e1_runs(
         return refs, False
 
     for d in top_dirs:
-        if d.name in track_set and not is_run_dir(d):
-            if tracks is not None and d.name not in tracks:
+        if d.name not in track_set or is_run_dir(d):
+            raise ValueError(
+                f"{root}: 非法顶层运行子目录 {d.name!r}；E1 运行产物必须按模型轨归入 "
+                f"{root}/<{'|'.join(known_tracks)}>/<System>/<run_id>"
+            )
+        if tracks is not None and d.name not in tracks:
+            continue
+        for sdir in sorted(d.iterdir()):
+            if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in NON_E1_DIRS:
                 continue
-            for sdir in sorted(d.iterdir()):
-                if not sdir.is_dir() or sdir.name.startswith("_") or sdir.name in NON_E1_DIRS:
-                    continue
-                _collect_under_system(sdir, d.name, refs)
-        else:
-            if tracks is not None and "" not in tracks:
-                continue
-            _collect_under_system(d, "", refs)
+            _collect_under_system(sdir, d.name, refs)
 
-    return refs, has_child_tracks
+    return refs, True
 
 
 def is_external(val) -> bool:

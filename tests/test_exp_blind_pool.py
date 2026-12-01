@@ -23,7 +23,7 @@ def test_blind_pool_strips_system_labels_and_merges_v1_1(tmp_path):
         encoding="utf-8-sig",
     )
 
-    run_b2 = tmp_path / "runs" / "GraphRAG" / "r1"
+    run_b2 = tmp_path / "glm" / "GraphRAG" / "r1"
     common.write_run_dir(
         run_b2,
         entities=[
@@ -38,7 +38,7 @@ def test_blind_pool_strips_system_labels_and_merges_v1_1(tmp_path):
         qualifiers=[], evidence=[], cost_rows=[],
     )
 
-    run_s = tmp_path / "runs" / "Ours-Full" / "r1"
+    run_s = tmp_path / "glm" / "Ours-Full" / "r1"
     common.write_run_dir(
         run_s,
         entities=[
@@ -110,7 +110,7 @@ def test_blind_pool_scoped_matches_prevent_cross_system_suppression(tmp_path):
         "Twostage,r1,g1,e1,exact,tier1_exact,true,init\n",
         encoding="utf-8-sig",
     )
-    run_os = tmp_path / "runs" / "Onestep" / "r1"
+    run_os = tmp_path / "glm" / "Onestep" / "r1"
     common.write_run_dir(
         run_os,
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
@@ -118,7 +118,7 @@ def test_blind_pool_scoped_matches_prevent_cross_system_suppression(tmp_path):
         relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2", "predicate": "active_at", "direction": "->", "origin": "book"}],
         qualifiers=[], evidence=[], cost_rows=[],
     )
-    run_ts = tmp_path / "runs" / "Twostage" / "r1"
+    run_ts = tmp_path / "glm" / "Twostage" / "r1"
     common.write_run_dir(
         run_ts,
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
@@ -160,7 +160,7 @@ def test_main_build_reads_each_system_round_without_a_window(tmp_path):
         "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\ng2,e2,exact,true,init\n",
         encoding="utf-8-sig")
     common.write_run_dir(
-        tmp_path / "runs" / "Twostage" / "r1",
+        tmp_path / "glm" / "Twostage" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
                   {"entity_id": "e2", "name": "Rome", "type": "place"},
                   {"entity_id": "e3", "name": "Cento", "type": "place"}],
@@ -174,7 +174,7 @@ def test_main_build_reads_each_system_round_without_a_window(tmp_path):
     )
 
     out = tmp_path / "pool"
-    blind_pool.main(["build", "--runs", str(tmp_path / "runs"), "--gold", str(gold), "--out", str(out)])
+    blind_pool.main(["build", "--runs", str(tmp_path / "glm"), "--gold", str(gold), "--out", str(out)])
 
     with open(out / "blind_pool_sheet.csv", encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh))
@@ -182,7 +182,7 @@ def test_main_build_reads_each_system_round_without_a_window(tmp_path):
         ("Guercino", "born_in", "Cento", "Guercino was born in Cento.")]
     secret = json.loads((out / "pool_key_secret.json").read_text(encoding="utf-8"))
     assert secret["items"][rows[0]["pool_id"]]["contributors"] == [
-        {"system": "Twostage", "run_dir": str(tmp_path / "runs" / "Twostage" / "r1"),
+        {"system": "Twostage", "run_dir": str(tmp_path / "glm" / "Twostage" / "r1"),
          "relation_id": "r2", "subject_id": "e1", "object_id": "e3"}]
 
 
@@ -195,7 +195,7 @@ def test_blind_pool_without_a_window_leaves_out_external_objects(tmp_path):
     (gold / "entity_matches.csv").write_text(
         "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\n", encoding="utf-8-sig")
     common.write_run_dir(
-        tmp_path / "runs" / "Ours-Full" / "r1",
+        tmp_path / "glm" / "Ours-Full" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
                   {"entity_id": "e2", "name": "Cento", "type": "place"},
                   {"entity_id": "e3", "name": "Bologna", "type": "place"}],
@@ -206,7 +206,7 @@ def test_blind_pool_without_a_window_leaves_out_external_objects(tmp_path):
         qualifiers=[], evidence=[], cost_rows=[])
 
     meta = blind_pool.build_blind_pool(
-        {"Ours-Full": tmp_path / "runs" / "Ours-Full" / "r1"},
+        {"Ours-Full": tmp_path / "glm" / "Ours-Full" / "r1"},
         gold_dir=gold, windows_dir=None, out_dir=tmp_path / "pool")
 
     assert meta["pool_size"] == 1
@@ -229,7 +229,7 @@ def test_build_stops_when_no_confirmed_pair_reaches_a_system_s_round(tmp_path):
         encoding="utf-8-sig")
     runs = {}
     for system in ("Onestep", "Twostage"):
-        runs[system] = tmp_path / "runs" / system / "r1"
+        runs[system] = tmp_path / "glm" / system / "r1"
         common.write_run_dir(
             runs[system],
             entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
@@ -255,7 +255,7 @@ def test_apply_blind_pool_propagates_new_entity_match_to_unsampled_systems(tmp_p
         "GraphRAG,r1,g1,gr_e1,exact,tier1_exact,true,init\n",
         encoding="utf-8-sig",
     )
-    run_os = tmp_path / "runs" / "Onestep" / "r1"
+    run_os = tmp_path / "glm" / "Onestep" / "r1"
     common.write_run_dir(
         run_os,
         entities=[{"entity_id": "os_e1", "name": "Guercino", "type": "person"},
@@ -274,7 +274,7 @@ def test_apply_blind_pool_propagates_new_entity_match_to_unsampled_systems(tmp_p
         gr_ents.append({"entity_id": nid, "name": f"Noise {i}", "type": "person"})
         gr_rels.append({"relation_id": f"gr_r{i}", "subject_id": "gr_e1", "object_id": nid,
                         "predicate": "mentioned with", "direction": "->", "origin": "framework"})
-    run_gr = tmp_path / "runs" / "GraphRAG" / "r1"
+    run_gr = tmp_path / "glm" / "GraphRAG" / "r1"
     common.write_run_dir(run_gr, entities=gr_ents, relations=gr_rels, qualifiers=[], evidence=[], cost_rows=[])
 
     pool_dir = tmp_path / "pool"

@@ -13,7 +13,8 @@ from experiments.expkit.gate import stage1
 from experiments.expkit.match import cli_match
 from experiments.expkit.qa import qa, qa_lint
 from experiments.expkit.runtime import cache as cache_mod
-from experiments.runners import common, prepare_ours
+from experiments.runners import common
+from experiments.runners.ours import prepare_ours
 from experiments.scoring import fact_retention, judge_layer, report_tables, rule_layer
 
 
@@ -505,6 +506,11 @@ def test_cli_match_embed_flag_and_predicate_count_docs_sync(tmp_path: Path, monk
     _make_minimal_run(runs / "deepseek" / "Onestep" / "r1", "Onestep", "Farsetti")
     cli_match.main(["--runs", str(runs), "--gold", str(gold), "--no-llm", "--embed", "--auto-confirm"])
     assert (gold / "entity_matches.csv").is_file()
+
+    # 护栏：禁止在 runs/ 顶层平铺无 track 的系统目录
+    _make_minimal_run(tmp_path / "bad_flat_runs" / "Onestep" / "r1", "Onestep", "Farsetti")
+    with pytest.raises(ValueError, match="非法顶层运行子目录"):
+        run_bundle.iter_e1_runs(tmp_path / "bad_flat_runs")
 
     pred_cfg = json.loads((inputs.REPO_ROOT / "experiments/configs/predicates.json").read_text(encoding="utf-8"))
     assert len(pred_cfg["domain_range"]) == 81

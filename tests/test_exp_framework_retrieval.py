@@ -1,6 +1,6 @@
 import pytest
 
-from experiments.runners import framework_retrieval as fr
+from experiments.runners.frameworks import framework_retrieval as fr
 
 
 def test_make_lightrag_context_invokes_only_need_context(tmp_path, monkeypatch):

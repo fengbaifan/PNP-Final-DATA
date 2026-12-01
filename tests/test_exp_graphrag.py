@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from experiments.runners import graphrag_runner
+from experiments.runners.frameworks import graphrag_runner
 
 
 def test_adapt_artifacts_to_runs_layout():
@@ -317,7 +317,7 @@ def test_run_merges_tolerance_note_into_cost_line(tmp_path, monkeypatch):
     assert [e["type"] for e in ents] == ["person", "place"]
 
 
-def test_reproject_workdir_backfills_types_and_writes_sidecars(tmp_path):
+def test_run_collects_parquet_sidecars_in_single_pass(tmp_path, monkeypatch):
     import pandas as pd
 
     workdir = tmp_path / "work"
@@ -338,33 +338,27 @@ def test_reproject_workdir_backfills_types_and_writes_sidecars(tmp_path):
         {"id": "tu2", "text": "Later letters"},
     ]).to_parquet(out / "text_units.parquet")
 
-    run_dir = tmp_path / "GraphRAG" / "r1-20261121"
-    run_dir.mkdir(parents=True)
-    # 模拟此前被硬编码置空 type 的冻结 entities.csv
-    (run_dir / "entities.csv").write_text(
-        "entity_id,name,type\ne1,SALVATOR ROSA,\ne2,ROME,\n", encoding="utf-8"
+    entities = [
+        {"id": "e1", "name": "SALVATOR ROSA", "type": "person"},
+        {"id": "e2", "name": "ROME", "type": "place"},
+    ]
+    edges = [
+        {"id": "r1", "source": "e1", "target": "e2", "predicate": "complained about patrons in"},
+    ]
+    monkeypatch.setattr(
+        graphrag_runner, "_build_index",
+        lambda text, wdir, models_cfg, chat_role="graphrag_index": (entities, edges, None),
     )
-    orig_rels = "relation_id,subject_id,object_id,predicate,direction,origin\nr1,e1,e2,complained,->,framework\n"
-    orig_cost = '{"system": "GraphRAG", "run_id": "r1-20261121", "stage": "index-llm"}\n'
-    (run_dir / "relations.csv").write_text(orig_rels, encoding="utf-8")
-    (run_dir / "cost.jsonl").write_text(orig_cost, encoding="utf-8")
-
-    summary = graphrag_runner.reproject_workdir(workdir, run_dir)
-    assert summary == {
-        "reprojected": True,
-        "entities": 2,
-        "types_backfilled": 2,
-        "relations": 1,
-        "source_units": 2,
-    }
+    run_dir = graphrag_runner.run(
+        chapter_text="CH7", out_root=tmp_path, run_id="r1-single", workdir=workdir
+    )
     ents = list(csv.DictReader(open(run_dir / "entities.csv", encoding="utf-8")))
     assert ents == [
         {"entity_id": "e1", "name": "SALVATOR ROSA", "type": "person"},
         {"entity_id": "e2", "name": "ROME", "type": "place"},
     ]
-    # relations.csv 与 cost.jsonl 一字不改
-    assert (run_dir / "relations.csv").read_text(encoding="utf-8") == orig_rels
-    assert (run_dir / "cost.jsonl").read_text(encoding="utf-8") == orig_cost
     rmeta = list(csv.DictReader(open(run_dir / "relation_meta.csv", encoding="utf-8")))
     assert rmeta[0]["undirected"] == "true"
     assert rmeta[0]["source_units"] == "tu1"
+    sunits = [json.loads(ln) for ln in (run_dir / "source_units.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(sunits) == 2 and sunits[0]["unit_id"] == "tu1"

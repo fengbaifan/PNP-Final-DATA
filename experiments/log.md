@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-11-29：清除历史抢救补丁、退役评测分支与兼容壳，收窄至单一终态实现
+
+- **用户决策**：不背历史债务、不做打补丁式实现；三步全部执行，无法直接满足终态门禁的早期单层基线与临时探针直接清理，全部配置与目录规则收窄到最终状态。
+- **核心改动**：
+  1. **清理一次性抢救脚本、死模块与四条退役评测分支**：删除 `expkit/synth/salvage_draft_v2_to_v3.py`、`expkit/match/goldadapt.py`（及单测）与 `configs/prompts/judge_predicate_map.md`；移除 `qa_gen.py` 的 `--tables` 泄漏兼容管道（及 `qa.gen_unsupported`）、`judge_layer.py` 的 `map-predicates` 分支、`prepare_e4.py` / `stability.py` 的旧 `repeat`/`crossmodel` 中间表分支（及 `models.json` `e4_cross` 角色）、`deriver.py` / `cli_synth.py` 的 Schema v2 `derive` 段级关系派生器。
+  2. **扶正单次构建链路并移除 9 个顶层转发壳**：`GraphRAG` / `LightRAG` 运行器改为 `_collect_sidecars()` 配合 `write_run_dir()` 单次原子落盘，废除先写残表再原地改表的 `reproject_workdir()`；`window_scope.project_run_to_window` 彻底改为纯只读（移除向 `run_dir` 写 `window_membership.json` 的开关与旧分节异文硬编码）；`perturb_match` 改为直接调用 `matching` 漏斗而不再伪装成 E1 系统；删除 `experiments/runners/*.py` 顶层 9 个模块兼容壳，统一子包路径。
+  3. **收敛 `matrix.yaml` 唯一矩阵真源与严格双轨目录规则**：删除重复的 `configs/stage1-manifest.json` 与 `models.json` 顶层 `d1_matrix`，门禁 `gate/stage1.py` 统一从 `matrix.yaml` 读取；`run_bundle.iter_e1_runs` 与 `experiments/cli.py` 严格只接受双轨分层 `runs/<track>/<System>/<run_id>`；清理无 `_meta.json` 且含原地修补痕迹的 8 轮早期单层试跑及 `.work/` 早期探针，并在 `experiments/AGENTS.md` 写入第 4 条防复发守则。
+
+---
+
 ## 2026-11-29：核实并修复协作者审查反馈的 7 项工程与统计问题
 
 - **逐条核实与修复**：

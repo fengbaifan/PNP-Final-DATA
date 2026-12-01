@@ -90,7 +90,7 @@ def test_never_overwrites_an_existing_table_unless_forced(tmp_path: Path):
 def test_stability_cli_names_the_variants_whose_match_table_is_missing(tmp_path: Path, capsys):
     base, _ = _mk_e4(tmp_path)
 
-    stability.main(["--runs", str(tmp_path / "E4"), "--out", str(tmp_path / "scores"), "--groups", "repeat/*",
+    stability.main(["--runs", str(tmp_path / "E4"), "--out", str(tmp_path / "scores"),
                     "--perturb-baseline", str(base), "--perturb-matches-dir", str(tmp_path / "matches")])
 
     err = capsys.readouterr().err
@@ -101,7 +101,7 @@ def test_stability_cli_names_the_variants_whose_match_table_is_missing(tmp_path:
 def test_stability_cli_needs_the_matches_dir_when_a_baseline_is_given(tmp_path: Path):
     base, _ = _mk_e4(tmp_path)
     with pytest.raises(SystemExit):
-        stability.main(["--runs", str(tmp_path / "E4"), "--out", str(tmp_path / "scores"), "--groups", "repeat/*",
+        stability.main(["--runs", str(tmp_path / "E4"), "--out", str(tmp_path / "scores"),
                         "--perturb-baseline", str(base)])
 
 
@@ -110,7 +110,7 @@ def test_match_tables_then_scoring_run_end_to_end(tmp_path: Path):
     out = tmp_path / "matches"
     perturb_match.build_perturb_matches(tmp_path / "E4", base, out)
 
-    stability.main(["--runs", str(tmp_path / "E4"), "--out", str(tmp_path / "scores"), "--groups", "repeat/*",
+    stability.main(["--runs", str(tmp_path / "E4"), "--out", str(tmp_path / "scores"),
                     "--perturb-baseline", str(base), "--perturb-matches-dir", str(out)])
 
     pinv = json.loads((tmp_path / "scores" / "stability.json").read_text(encoding="utf-8"))["perturb_invariance"]

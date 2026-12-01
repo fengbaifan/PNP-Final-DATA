@@ -35,8 +35,8 @@
 `Ours-*` 运行在自包含沙箱目录中执行，用白名单机制防止读到全书表、金标或历史产物。准备命令（仓库根）：
 
 ```bash
-python -m experiments.runners.prepare_ours [--from-worktree]             # 四条件各生成 r1-<今日>
-python -m experiments.runners.prepare_ours Ours-NoAlign r2-20261201      # 指定条件与 run_id
+python -m experiments.runners.ours.prepare_ours [--track glm] [--from-worktree]             # 五条件各生成 r1-<今日>
+python -m experiments.runners.ours.prepare_ours Ours-NoAlign r2-20261201 --track glm        # 指定条件与 run_id
 ```
 
 - **本地文件系统硬隔离**：代理会话 cwd = 沙箱运行目录，本地文件读写权限**严格仅限该沙箱目录**；全书知识表（`04-knowledge/`）、金标（`experiments/data/gold/`）、其余章节、原书索引及兄弟沙箱一概禁止访问（S1 候选完全来自两章阅读本身）。
@@ -49,7 +49,7 @@ python -m experiments.runners.prepare_ours Ours-NoAlign r2-20261201      # 指�
 
 1. **输入与前置校验**：只使用 `manifest.sandbox.json`（与 `experiments/configs/inputs-manifest.json` 同源）登记并冻结哈希的第 7/15 章文本与字段契约。哈希不符立即停止。
 2. **执行者与依据**：代理会话（Claude Code），执行模型定为 `glm-5.3`（渠道与计价口径同 `configs/models.json` 的 `ours_main` / `draft_b`，¥/1M in/out=8/28）；按沙箱内 `.agents/skills/` 快照完成语义工作。
-3. **产物落盘**：最终投影表写沙箱运行目录根，中间产物写 `work/`。主仓库侧通过 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 强校验零错误后，拷入正式 `experiments/data/runs/<运行名>/<run_id>/`（不拷 `work/` 与沙箱壳文件）。
+3. **产物落盘**：最终投影表写沙箱运行目录根，中间产物写 `work/`。主仓库侧通过 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 强校验零错误后，拷入正式 `experiments/data/runs/<glm|deepseek>/<运行名>/<run_id>/`（不拷 `work/` 与沙箱壳文件）。
 4. **成本记录**：`cost.jsonl` 每个阶段一行（S0–S7 实际执行阶段分列，含 S5 外部补足开销）。tokens 按代理上下文用量如实记录，`note` 标 `estimated`；金额按 `models.json` 价格计算（字段名 `usd`，实为 CNY）。`system` 字段必须等于条件目录名。
 5. **冻结**：通过 `runpack.validate(..., strict_ours=True)` 并拷入 `experiments/data/runs/` 后**不再修改**，重跑用新 `run_id`。
 6. **归档**：执行记录写 `_meta.json`：代理会话要点、规则快照 commit hash、对称谓词方向判断依据（`direction_decisions`）、消融差异说明（`ablation_delta`）、外部检索范围摘要（`external_sources_summary`）。

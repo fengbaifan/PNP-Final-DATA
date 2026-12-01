@@ -23,10 +23,6 @@ from experiments.expkit.runtime import cost
 from experiments.expkit.freeze import inputs
 from experiments.expkit.analysis import metrics, reportgen, spans
 
-#: 未使用受控关系词表的参评系统（单一真源由 configs/matrix.yaml 驱动，保留常量供向后兼容）
-SCHEMA_FREE_SYSTEMS = matrix.schema_free_systems()
-
-
 def is_schema_constrained_system(system_name: str) -> bool:
     return matrix.is_schema_constrained(system_name)
 def _read_csv(path: Path) -> list[dict]:

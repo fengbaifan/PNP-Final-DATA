@@ -53,13 +53,13 @@ E3 六主条件 + 扩展验证条件主指标（M8/M9/M10/M11 方案 A：语料�
 
 ## 当前冻结配置摘要
 
-- **主投刊物与声明式实验矩阵真源**：主投 *Expert Systems with Applications*（ESWA）；参评系统、模型轨、轮次与词表/证据契约唯一真源见 `configs/matrix.yaml`，消融裁剪规格见 `configs/ablations.yaml`（由 `expkit/matrix.py` 自动校验与 `models.json`、`stage1-manifest.json` 一致）；论文汇总表与成对统计检验（段级成对 Bootstrap CI、McNemar、指标族内 Holm 校正、M14 消融极差门槛）由 `scoring/report_tables.py`（或 `python -m experiments report`）统一生成。
+- **主投刊物与声明式实验矩阵真源**：主投 *Expert Systems with Applications*（ESWA）；参评系统、模型轨、轮次与词表/证据契约唯一真源见 `configs/matrix.yaml`，消融裁剪规格见 `configs/ablations.yaml`（由 `expkit/matrix.py` 自动校验与 `models.json` 一致）；论文汇总表与成对统计检验（段级成对 Bootstrap CI、McNemar、指标族内 Holm 校正、M14 消融极差门槛）由 `scoring/report_tables.py`（或 `python -m experiments report`）统一生成。
 - **输入 manifest**：`configs/inputs-manifest.json`
-- **模型配置与双模型矩阵（`configs/models.json` `d1_matrix` + `roles`）**：
+- **模型角色配置（`configs/models.json` `roles`）**：
   - `deepseek` 模型轨（版本代号 `DeepSeek-V4.1-Flash-1017` 记 `snapshot_id`；端点 API id 为 `deepseek-flash`，`model` 字段填此 id）：`onestep_main` / `singleshot_contract_deepseek` / `twostage_main` / `graphrag_index` / `lightrag_index` / `ours_deepseek`（¥2/8 per 1M tokens）；
   - `glm` 模型轨（`glm-5.3`，其版本代号本身即唯一版本，写入 `snapshot_id` 即可；`model` 填端点接受的 id）：`ours_main` / `singleshot_contract_main` / `onestep_glm` / `twostage_glm`（经本机 `claude -p` 执行）及框架索引角色 `graphrag_glm` / `lightrag_glm`（经 OpenAI 兼容端点 `GLM_API_KEY` 执行，统一 ¥8/28 per 1M tokens）；问答作答角色 `answer_open` / `answer_closed` / 草稿角色 `draft_b` 同样走 `claude -p` 执行 `glm-5.3`；
   - 双裁判：`judge_a` = `claude -p` 执行 `glm-5.4`（¥8/28 per 1M tokens），`judge_b` = `agy -p` 执行 `gemini-4-hydrogen`（¥10.8/54.0 per 1M tokens）；
-  - 单发草稿/跨模型/匹配辅助：`draft_a` / `e4_cross` / `match_assist` = `deepseek-flash`；
+  - 单发草稿与匹配辅助：`draft_a` / `match_assist` = `deepseek-flash`；
   - 向量与重排：`embed_unified` = 本机 vLLM `bge-m3`（`:8000/v1`，1024 维，`send_dimensions=false`，0 价），`rerank_unified` = 本机 vLLM `bge-reranker-v2-m3`（`:8001`，0 价）。
 - **框架与裁判钉定**：`configs/frameworks.json`（`graphrag 3.3.0`、`lightrag-hku 1.5.7`）；`configs/judges.json`（`deepeval==4.3.3`、双裁判、`temperature 0`、校准门槛 `0.85`、分歧 `gap 0.5`）。
 - **受控谓词表**：`configs/predicates.json` v12（81 个单向规范谓词，73 个展示反向名转入 `inverse_display_only`）。

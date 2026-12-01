@@ -1,6 +1,6 @@
 import json
 
-from experiments.runners import qa_answer
+from experiments.runners.qa import qa_answer
 
 
 class FakeChat:

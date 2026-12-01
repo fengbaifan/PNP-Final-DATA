@@ -217,7 +217,7 @@ def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, mo
         encoding="utf-8-sig")
     (tmp_path / "judges.json").write_text('{"dispute_score_gap": 0.5}', encoding="utf-8")
     common.write_run_dir(
-        tmp_path / "runs" / "Twostage" / "r1",
+        tmp_path / "glm" / "Twostage" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
                   {"entity_id": "e2", "name": "Rome", "type": "place"}],
         relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
@@ -245,7 +245,7 @@ def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, mo
                         classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
 
     out = tmp_path / "out"
-    fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
+    fact_retention.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold),
                          "--out", str(out), "--judges", "judge_a",
                          "--config", str(tmp_path / "judges.json")])
 
@@ -274,7 +274,7 @@ def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path
         "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\ng2,e2,exact,true,init\n",
         encoding="utf-8-sig")
     common.write_run_dir(
-        tmp_path / "runs" / "Twostage" / "r1",
+        tmp_path / "glm" / "Twostage" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"}],
         relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e1",
                     "predicate": "friend_of", "direction": "<->", "origin": "book"}],
@@ -287,7 +287,7 @@ def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path
 
     monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(_no_real_judge))
     with pytest.raises(ValueError, match="r1/time"):
-        fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
+        fact_retention.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold),
                              "--out", str(tmp_path / "out")])
 
 
@@ -310,7 +310,7 @@ def test_main_stops_when_a_round_has_no_confirmed_pair_reaching_it(tmp_path, mon
         encoding="utf-8-sig")
     for rid in ("r1", "r2"):
         common.write_run_dir(
-            tmp_path / "runs" / "Twostage" / rid,
+            tmp_path / "glm" / "Twostage" / rid,
             entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
                       {"entity_id": "e2", "name": "Rome", "type": "place"}],
             relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
@@ -323,7 +323,7 @@ def test_main_stops_when_a_round_has_no_confirmed_pair_reaching_it(tmp_path, mon
 
     monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(_no_real_judge))
     with pytest.raises(ValueError, match="Twostage/r2"):
-        fact_retention.main(["--runs", str(tmp_path / "runs"), "--gold", str(gold),
+        fact_retention.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold),
                              "--out", str(tmp_path / "out"), "--judges", "judge_a",
                              "--config", str(tmp_path / "judges.json")])
 

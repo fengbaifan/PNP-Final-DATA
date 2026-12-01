@@ -1,36 +1,22 @@
 import json
 from pathlib import Path
 
+from experiments.expkit import matrix
 from experiments.expkit.gate import stage1
 from experiments.runners import common
-
-
-def test_check_stage1_run_missing_reported(tmp_path):
-    runs = tmp_path / "runs"; runs.mkdir()
-    (runs / "Onestep").mkdir(); (runs / "Onestep" / "r1").mkdir()
-    (runs / "Onestep" / "r1" / "entities.csv").write_text("entity_id\n", encoding="utf-8")
-    res = stage1.check("Stage1-Run", runs_root=runs, scores_root=tmp_path / "scores",
-                       indexes_root=tmp_path / "idx", audit_root=tmp_path / "audit",
-                       drafting_root=tmp_path / "drafting")
-    assert res["ok"] is False
-    assert any("Onestep" in m and "r2" in m for m in res["missing"])
-    assert any("E4" in m for m in res["missing"])
-
 
 _COST_ROW = {"stage": "x", "tokens_in": 1, "tokens_out": 1, "calls": 1, "usd": 0.1, "seconds": 1}
 
 
-def _mk_run(d, system):
+def _mk_run(d: Path, system: str, snap: str = "snap-v1") -> None:
     d.mkdir(parents=True)
     (d / "entities.csv").write_text("entity_id\n", encoding="utf-8")
-    (d / "relations.csv").write_text(
-        "relation_id,subject_id,object_id\n", encoding="utf-8")
-    (d / "cost.jsonl").write_text(
-        json.dumps({"system": system, **_COST_ROW}) + "\n", encoding="utf-8")
+    (d / "relations.csv").write_text("relation_id,subject_id,object_id\n", encoding="utf-8")
+    (d / "cost.jsonl").write_text(json.dumps({"system": system, **_COST_ROW}) + "\n", encoding="utf-8")
+    (d / "_meta.json").write_text(json.dumps({"system": system, "snapshot_id": snap}), encoding="utf-8")
 
 
-def _mk_ours_run(d, system):
-    """一份契约文件齐全的 Ours-* 轮次（经正式写方落盘）：收口检查对 Ours-* 目录按严格口径校验。"""
+def _mk_ours_run(d: Path, system: str, snap: str = "snap-v1") -> None:
     common.write_run_dir(
         d,
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"}],
@@ -45,36 +31,35 @@ def _mk_ours_run(d, system):
         relation_meta=[{"relation_id": "r1", "undirected": "false", "source_units": "chp-7:l1-l2"}],
         mentions=[{"mention_id": "m1", "entity_id": "e1", "segment_id": "chp-7:l1-l2",
                    "surface_form": "Guercino", "start_char": 0, "end_char": 8}],
-        source_units=[{"unit_id": "chp-7:l1-l2", "text": "Guercino was born in Cento."}])
+        source_units=[{"unit_id": "chp-7:l1-l2", "text": "Guercino was born in Cento."}],
+    )
+    (d / "_meta.json").write_text(json.dumps({"system": system, "snapshot_id": snap}), encoding="utf-8")
 
 
-def _full_stage1_tree(root, run_suffix=""):
-    """按 stage1-manifest.json 枚举造满 Stage1-Run 全目录与 Stage1-Dryrun scores 清单。
-
-    run_suffix：各轮目录名的日期后缀（如 "-20261126"）。
-    """
+def _full_stage2_tree(root: Path, run_suffix: str = "") -> Path:
     root = Path(root)
-    for sys_, rounds in {"Onestep": 3, "Twostage": 3, "Ours-Full": 3, "Ours-2Stage": 3,
-                         "GraphRAG": 1, "LightRAG": 1,
-                         "Ours-NoAlign": 1, "Ours-NoEvidence": 1, "Ours-NoContext": 1}.items():
-        for i in range(1, rounds + 1):
-            make = _mk_ours_run if sys_.startswith("Ours-") else _mk_run
-            make(root / "runs" / sys_ / f"r{i}{run_suffix}", sys_)
-    for tv in ("reflow-p1", "reflow-p2", "headers-p1", "headers-p2",
-               "footnotes-p1", "footnotes-p2"):
+    raw = matrix.load_raw_matrix()
+    for trk in matrix.known_tracks():
+        for sys_, rounds in matrix.expected_rounds(trk).items():
+            for i in range(1, rounds + 1):
+                make = _mk_ours_run if sys_.startswith("Ours-") else _mk_run
+                make(root / "runs" / trk / sys_ / f"r{i}{run_suffix}", sys_, snap=f"snap-{trk}")
+
+    for tv in raw["e4_perturbations"]:
         _mk_run(root / "runs" / "E4" / "perturb" / tv, "E4-perturb")
-    qa_roles = {"ClosedBook": "answer_closed", "BookRAG": "answer_open",
-                "KB": "answer_open", "BookPlusKB": "answer_open",
-                "GraphRAG": "answer_open", "LightRAG": "answer_open"}
-    for cond, role in qa_roles.items():
-        d = root / "runs" / "qa" / cond / role / "r1"
+
+    for cond, cspec in raw["qa_conditions"].items():
+        if cspec.get("optional"):
+            continue
+        d = root / "runs" / "qa" / cond / cspec["role"] / "r1"
         d.mkdir(parents=True)
         (d / "answers.csv").write_text("qid\n", encoding="utf-8")
+
     idx = root / "idx"
     idx.mkdir(parents=True)
-    for name in ("book.npz", "kb.npz"):
+    for name in raw["e3_indexes"]:
         (idx / name).write_bytes(b"")
-    for layer in ("entities", "statements", "relations", "decisions", "fields"):
+    for layer in raw["audit_layers"]:
         d = root / "audit"
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{layer}.csv").write_text("id\n", encoding="utf-8")
@@ -82,54 +67,55 @@ def _full_stage1_tree(root, run_suffix=""):
         d = root / "drafting" / "windows"
         d.mkdir(parents=True, exist_ok=True)
         (d / f"windows-ch{ch}.csv").write_text("segment_id\n", encoding="utf-8")
+
     sd = root / "scores" / "synth-draft"
-    sd.mkdir(parents=True)
-    (sd / "e1").mkdir()
-    (sd / "e1" / "rule_layer.json").write_text("{}", encoding="utf-8")
-    (sd / "e1" / "evidence-support.csv").write_text("system\n", encoding="utf-8")
-    for cond in qa_roles:
-        (sd / "e3" / "judge" / cond).mkdir(parents=True)
-        (sd / "e3" / "judge" / cond / "summary.json").write_text(
-            "{}", encoding="utf-8")
-    for judge in ("judge_a", "judge_b"):
-        (sd / "calibration" / judge).mkdir(parents=True)
-        (sd / "calibration" / judge / "agreement.json").write_text(
-            "{}", encoding="utf-8")
+    for rel_f in raw["dryrun_score_files"]:
+        fp = sd / rel_f
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text("{}" if fp.suffix == ".json" else "system\n", encoding="utf-8")
     return root
 
 
-def test_check_stage1_dryrun_and_all_present(tmp_path):
-    runs = _full_stage1_tree(tmp_path)
-    res = stage1.check("Stage1-Run", runs_root=runs / "runs", scores_root=runs / "scores",
-                       indexes_root=runs / "idx", audit_root=runs / "audit",
-                       drafting_root=runs / "drafting")
-    assert res["ok"] is True and not res["missing"]
-    res2 = stage1.check("Stage1-Dryrun", runs_root=runs / "runs", scores_root=runs / "scores",
-                        indexes_root=runs / "idx", audit_root=runs / "audit",
-                        drafting_root=runs / "drafting")
-    assert res2["ok"] is True and not res2["missing"]
+def test_check_stage2_run_missing_reported(tmp_path):
+    runs = tmp_path / "runs"
+    (runs / "deepseek" / "Onestep" / "r1").mkdir(parents=True)
+    (runs / "deepseek" / "Onestep" / "r1" / "entities.csv").write_text("entity_id\n", encoding="utf-8")
+    res = stage1.check(
+        "Stage2-Run",
+        runs_root=runs,
+        indexes_root=tmp_path / "idx",
+        audit_root=tmp_path / "audit",
+        drafting_root=tmp_path / "drafting",
+        full_suite=True,
+    )
+    assert res["ok"] is False
+    assert any("deepseek/Onestep" in m and "r2" in m for m in res["missing"])
+    assert any("E4/perturb" in m for m in res["missing"])
 
 
-def test_check_stage1_run_accepts_the_dated_run_ids(tmp_path):
-    """prepare_ours 与基线按协议把各轮命名为 r<N>-<日期>；收口门禁须按 r<N> 前缀认领。"""
-    runs = _full_stage1_tree(tmp_path, run_suffix="-20261126")
-    res = stage1.check("Stage1-Run", runs_root=runs / "runs", scores_root=runs / "scores",
-                       indexes_root=runs / "idx", audit_root=runs / "audit",
-                       drafting_root=runs / "drafting")
+def test_check_stage2_full_and_dryrun_all_present(tmp_path):
+    root = _full_stage2_tree(tmp_path)
+    res = stage1.check(
+        "Stage2-Run",
+        runs_root=root / "runs",
+        indexes_root=root / "idx",
+        audit_root=root / "audit",
+        drafting_root=root / "drafting",
+        full_suite=True,
+    )
     assert res["ok"] is True, res["missing"]
+    res2 = stage1.check("Stage1-Dryrun", scores_root=root / "scores")
+    assert res2["ok"] is True, res2["missing"]
 
 
-def test_check_stage1_run_checks_ours_dirs_strictly(tmp_path):
-    """收口检查见到 Ours-* 目录就按严格口径校验：缺旁路表的轮次在收口这一步报出来，不留到评分才被拒。"""
-    runs = _full_stage1_tree(tmp_path)
-    incomplete = runs / "runs" / "Ours-Full" / "r2"
+def test_check_stage2_run_accepts_dated_run_ids_and_checks_ours_strictly(tmp_path):
+    root = _full_stage2_tree(tmp_path, run_suffix="-20261129")
+    res_ok = stage1.check("Stage2-Run", runs_root=root / "runs")
+    assert res_ok["ok"] is True, res_ok["missing"]
+
+    incomplete = root / "runs" / "glm" / "Ours-Full" / "r2-20261129"
     for name in ("entity_meta.csv", "relation_meta.csv", "mentions.csv", "source_units.jsonl"):
         (incomplete / name).unlink()
-
-    res = stage1.check("Stage1-Run", runs_root=runs / "runs", scores_root=runs / "scores",
-                       indexes_root=runs / "idx", audit_root=runs / "audit",
-                       drafting_root=runs / "drafting")
-
-    assert res["ok"] is False
-    assert any("Ours-Full/r2" in m and "Ours-* 严格验收模式下必备" in m for m in res["missing"])
-    assert not any("Ours-Full/r1" in m or "Ours-No" in m for m in res["missing"])   # 齐全的轮次照常通过
+    res_bad = stage1.check("Stage2-Run", runs_root=root / "runs")
+    assert res_bad["ok"] is False
+    assert any("glm/Ours-Full/r2-20261129" in m and "Ours-* 严格验收模式下必备" in m for m in res_bad["missing"])

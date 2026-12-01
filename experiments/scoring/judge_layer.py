@@ -1,9 +1,6 @@
-"""E3 裁判评分编排：多跳正确率（GEval 判分）、限定保留、无据断言、引证有效 +
-双裁判分歧队列。
-
-另含 E1 侧证据支持率批量（`score_e1`）；原 `map_predicates` 自由谓词映射入口按 2026-11-27
-审查决策 6.D2 退出正式评分链（主表改用谓词无关端点对、三元组仅限同契约条件，避免把判官映射误差
-混入被测系统得分），仅保留作离线探索诊断。
+"""E3 与 E1 裁判评分编排：
+- E3（`--mode e3`）：多跳正确率（GEval 判分）、限定保留、无据断言、引证有效 + 双裁判分歧队列；
+- E1（`--mode e1`）：书内关系证据支持率批量判分（支持双异源裁判与分歧输出）。
 
 编排口径（与 ANALYSIS-PLAN 披露一致）：
 - single/unsupported 的正确性与拒答以规则层为准（judgements 不产生行）；
@@ -127,10 +124,6 @@ class JudgeRuntime:
 
 def _cited_numbers(answer: str) -> list[int]:
     return [int(x) for x in re.findall(r"\[(\d+)\]", str(answer))]
-
-
-PREDICATE_MAP_PROMPT = (Path(__file__).resolve().parents[1] / "configs"
-                        / "prompts" / "judge_predicate_map.md")
 
 
 def score_e1(
@@ -265,38 +258,6 @@ def score_e1(
             w.writeheader()
             w.writerows(dispute_rows)
     return rows
-
-
-def map_predicates(predicates: list[str], candidates: list[str], judge, cache: dict):
-    """自由谓词 → 受控谓词映射（dictinct 判一次，缓存命中不重判）。
-
-    judge(pred, candidates) -> 受控谓词或 None；真实路径用
-    predicate_map_judge（读 judge_predicate_map.md 模板）。
-    本函数只返回映射；调用方落 predicate-map.csv
-    （system_predicate/controlled/verdict）。
-    """
-    out: dict[str, str | None] = {}
-    for p in predicates:
-        if p not in cache:
-            cache[p] = judge(p, candidates)
-        out[p] = cache[p]
-    return out
-
-
-def predicate_map_judge(judge_llm):
-    """真实路径谓词映射裁判：模板填充 → judge.chat → JSON 解析。"""
-    tpl = PREDICATE_MAP_PROMPT.read_text(encoding="utf-8")
-
-    def _judge(pred, candidates):
-        from experiments.scoring.judges import extract_json
-        prompt = (tpl.replace("{PREDICATE}", str(pred))
-                  .replace("{CANDIDATES}", json.dumps(list(candidates),
-                                                      ensure_ascii=False)))
-        text, _ = judge_llm.chat([{"role": "user", "content": prompt}])
-        v = extract_json(text).get("controlled")
-        return v if v in candidates else None   # 越表输出按 null 处理，不强行归并
-
-    return _judge
 
 
 def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
@@ -456,21 +417,19 @@ def main(argv: list[str] | None = None) -> None:
 
     from experiments.expkit.analysis import spans
     from experiments.expkit.freeze import inputs
-    ap = argparse.ArgumentParser(description="裁判层评分入口（E3 问答 / E1 证据支持率 / 自由谓词映射）")
-    ap.add_argument("--mode", choices=("e3", "e1", "map-predicates"), default="e3",
-                    help="评分模式：e3（默认，兼容旧无 --mode 调用）/ e1（证据支持率）/ map-predicates（自由谓词映射）")
+    ap = argparse.ArgumentParser(description="裁判层评分入口（E3 问答 / E1 证据支持率）")
+    ap.add_argument("--mode", choices=("e3", "e1"), default="e3",
+                    help="评分模式：e3（问答裁判）/ e1（证据支持率）")
     ap.add_argument("--answers", help="<run>/answers.csv（mode=e3 必填）")
     ap.add_argument("--contexts", help="<run>/contexts.jsonl（mode=e3 可选）")
     ap.add_argument("--qa", help="qa.jsonl（mode=e3 必填）")
-    ap.add_argument("--runs", default="experiments/data/runs", help="运行根目录（mode=e1|map-predicates）")
-    ap.add_argument("--systems", default=None, help="逗号分隔系统名（mode=e1|map-predicates，缺省扫描 runs 目录）")
+    ap.add_argument("--runs", default="experiments/data/runs", help="运行根目录（mode=e1）")
+    ap.add_argument("--systems", default=None, help="逗号分隔系统名（mode=e1，缺省扫描 runs 目录）")
     ap.add_argument("--tracks", default=None, help="可选：逗号分隔模型轨过滤（如 deepseek,glm）")
     ap.add_argument("--limit", type=int, default=None, help="Debug 开关：仅评测前 N 条作答")
     ap.add_argument("--no-cache", action="store_true", help="禁用裁判调用的 SQLite 断点续跑缓存")
-    ap.add_argument("--windows", default=None, help="可选：37 段窗口目录（mode=e1|map-predicates 启用窗口裁剪）")
+    ap.add_argument("--windows", default=None, help="可选：32 个页块窗口目录（mode=e1 启用窗口裁剪）")
     ap.add_argument("--sources", default=None, help="源文解析根目录（mode=e1 缺省为仓库根）")
-    ap.add_argument("--predicates", default="experiments/configs/predicates.json",
-                    help="受控谓词配置（mode=map-predicates）")
     ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--judges", default="judge_a,judge_b")
     ap.add_argument("--models", default="experiments/configs/models.json")
@@ -521,53 +480,6 @@ def main(argv: list[str] | None = None) -> None:
                 encoding="utf-8",
             )
         print(f"e1 evidence-support written ({len(rows)} systems): {Path(args.out) / 'evidence-support.csv'}")
-        return
-
-    if args.mode == "map-predicates":
-        from experiments.expkit.eval import window_scope
-        from experiments.expkit.match import predicates as pred_mod
-        raw_p = pred_mod.load_raw(args.predicates)
-        controlled = sorted((raw_p.get("domain_range") or {}).keys())
-        runs_root = Path(args.runs)
-        sys_list = (
-            [s.strip() for s in args.systems.split(",") if s.strip()]
-            if args.systems else ["GraphRAG", "LightRAG"]
-        )
-        free_preds: list[str] = []
-        for s in sys_list:
-            sdir = runs_root / s
-            if not sdir.is_dir():
-                continue
-            for rdir in sorted(p for p in sdir.iterdir() if p.is_dir() and not p.name.startswith("_")):
-                rels = (
-                    window_scope.project_run_to_window(rdir, args.windows, write_membership=False)["relations"]
-                    if args.windows else window_scope.filter_book_run(rdir)["relations"]   # 全章口径：只留书内关系
-                )
-                for r in rels:
-                    p = str(r.get("predicate") or "").strip()
-                    if p and p not in controlled:
-                        free_preds.append(p)
-        first_judge = args.judges.split(",")[0].strip()
-        rt = JudgeRuntime.build(name=first_judge, models_path=args.models)
-        cache: dict = {}
-        mapped = map_predicates(sorted(set(free_preds)), controlled, predicate_map_judge(rt.judge_llm), cache)
-        out = Path(args.out)
-        out.mkdir(parents=True, exist_ok=True)
-        with open(out / "predicate-map.csv", "w", newline="", encoding="utf-8-sig") as fh:
-            w = csv.DictWriter(fh, fieldnames=["system_predicate", "controlled", "verdict"])
-            w.writeheader()
-            for sp, cp in sorted(mapped.items()):
-                w.writerow({
-                    "system_predicate": sp,
-                    "controlled": cp or "",
-                    "verdict": "mapped" if cp else "unmapped",
-                })
-        if rt.cost_sink:
-            (out / "judge-cost-predmap.jsonl").write_text(
-                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rt.cost_sink),
-                encoding="utf-8",
-            )
-        print(f"predicate-map written ({len(mapped)} predicates): {out / 'predicate-map.csv'}")
         return
 
     if not args.answers or not args.qa:

@@ -40,40 +40,6 @@ def test_gen_qualifier_requires_time():
     assert out[0]["qualifiers_expected"] == ["time=约1665-1666年"]
 
 
-def test_gen_cli_writes_valid_qa(tmp_path, monkeypatch):
-    td = tmp_path / "tables"
-    td.mkdir()
-    cols = ["relation_id", "subject_ku_id", "object_ku_id", "predicate", "time",
-            "role", "scope", "origin", "status", "source_id", "source_span",
-            "source_file", "note"]
-    with open(td / "relations.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader()
-        w.writerow(_rel("r1", "units/works/w1", "units/persons/g1", "created_by"))
-        w.writerow(_rel("r2", "units/persons/g1", "units/persons/g2", "friend_of"))
-    (td / "ku-manifest.csv").write_text(
-        "ku_id,type,canonical_name,name_en\n"
-        "units/works/w1,work,祭坛画,Altarpiece\n"
-        "units/persons/g1,person,桂尔奇诺,Guercino\n"
-        "units/persons/g2,person,里奇,Ricciardi\n", encoding="utf-8")
-    (td / "mentions.csv").write_text(
-        "mention_id,segment_id,candidate_id,surface_form,start_char,end_char,note\n"
-        "m1,s1,c-w1,Altarpiece,0,9,\nm2,s2,c-g2,Ricciardi,0,8,\n", encoding="utf-8")
-    (td / "entity-candidates.csv").write_text(
-        "candidate_id,index_entry_id,canonical_name,suggested_type,status\n"
-        "c-w1,ie1,祭坛画,work,accepted\n"
-        "c-g2,ie2,里奇,person,accepted\n", encoding="utf-8")
-    out = tmp_path / "qa.jsonl"
-    qa_gen.generate(tables=td, out=out, counts={"single": 1, "multi": 1,
-                                                "qualifier": 0, "unsupported": 1},
-                    seed=11)
-    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 3 and qa.validate_qa(rows) == []
-    assert {r["qtype"] for r in rows} == {"single", "multi", "unsupported"}
-    meta = json.loads((tmp_path / "qa.meta.json").read_text(encoding="utf-8"))
-    assert meta["counts"] == {"single": 1, "multi": 1, "qualifier": 0,
-                              "unsupported": 1} and meta["seed"] == 11
-
-
 def test_generate_from_window_gold_natural_names_cross_segment_and_chapter_scoping(tmp_path):
     """M8/M9/M11 方案 A：独立窗口金标出题使用自然实体名、优先跨段多跳、验证全章零共现无据题，且检索支持章节过滤。"""
     from experiments.expkit.qa import retrieval

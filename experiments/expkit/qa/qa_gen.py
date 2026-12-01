@@ -1,12 +1,11 @@
 """QA 题集生成 CLI（全确定性：种子可复现、零 LLM 成本）。
 
-支持双管道（M8/M9/M11 方案 A）：
-1. 独立窗口金标主管道（`--gold-dir` + `--windows-dir` + `--chapters 7,15`，彻底脱离被测 `04-knowledge/tables`）：
-   - 题面使用原书自然实体名 `canonical_name`（不泄漏 `KB` 特有的 `中文名（English name）` 拼接格式）；
-   - 原书证据行号统一映射并核验至第 7、15 章标准全文 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md`；
-   - 多跳题优先选取双边来自不同段落的**跨段整合题**（`provenance.cross_segment=true`），正面评测跨段关系整合；
-   - 无据题在排除全部金标边/断言及同段共现后，进一步扫描第 7、15 章全文确认零同段/相邻段共现，并标记待人工原书终审。
-2. 兼容管道（`--tables`）：保留原表结构生成接口供回溯测试兼容。
+唯一权威管道（独立于被测 `04-knowledge/tables`）：
+从独立窗口金标（`--gold-dir` + `--windows-dir` + `--chapters 7,15`）生成 120 道题：
+- 题面使用原书自然实体名 `canonical_name`（不泄漏 `KB` 特有的 `中文名（English name）` 拼接格式）；
+- 原书证据行号统一映射并核验至第 7、15 章标准全文 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md`；
+- 多跳题优先选取双边来自不同段落的跨段整合题（`provenance.cross_segment=true`）；
+- 无据题在排除全部金标边/断言及同段共现后，进一步扫描第 7、15 章全文确认零同段/相邻段共现，并标记待人工原书终审。
 """
 from __future__ import annotations
 
@@ -19,8 +18,6 @@ from pathlib import Path
 from experiments.expkit.freeze import inputs
 from experiments.expkit.qa import qa, retrieval
 
-CONSUMED = ("relations.csv", "ku-manifest.csv", "mentions.csv",
-            "entity-candidates.csv")
 GOLD_CONSUMED = ("entities.csv", "relations.csv", "statements.csv", "mentions.csv")
 
 _DEICTIC_PREFIX_RE = re.compile(
@@ -395,93 +392,17 @@ def generate_from_window_gold(
     return rows
 
 
-def build_ku_candidate_map(manifest_rows: list[dict],
-                           cand_rows: list[dict]) -> tuple[dict, int, int]:
-    """canonical_name 精确匹配且唯一 → {ku_id: candidate_id}。
-
-    返回 (mapping, 歧义跳过数, 无匹配跳过数)。
-    """
-    by_name: dict[str, list[str]] = {}
-    for c in cand_rows:
-        by_name.setdefault(c["canonical_name"], []).append(c["candidate_id"])
-    mapping: dict[str, str] = {}
-    ambig = missing = 0
-    for k in manifest_rows:
-        cands = by_name.get(k["canonical_name"], [])
-        if len(cands) == 1:
-            mapping[k["ku_id"]] = cands[0]
-        elif len(cands) > 1:
-            ambig += 1
-        else:
-            missing += 1
-    return mapping, ambig, missing
-
-
-def generate(tables, out, counts: dict, seed: int,
-             sources_root: Path | str | None = None) -> list[dict]:
-    from experiments.expkit.analysis import spans
-    tp = Path(tables)
-    rels = list(inputs.read_csv_rows(tp / "relations.csv"))
-    names = {r["ku_id"]: (r["canonical_name"], r["name_en"])
-             for r in inputs.read_csv_rows(tp / "ku-manifest.csv")}
-    mentions = (list(inputs.read_csv_rows(tp / "mentions.csv"))
-                if (tp / "mentions.csv").exists() else [])
-    cand_rows = (list(inputs.read_csv_rows(tp / "entity-candidates.csv"))
-                 if (tp / "entity-candidates.csv").exists() else [])
-    manifest_rows = list(inputs.read_csv_rows(tp / "ku-manifest.csv"))
-    mapping, ambig, unmatched = build_ku_candidate_map(manifest_rows, cand_rows)
-    resolver = spans.make_resolver(Path(sources_root)) if sources_root is not None else None
-
-    rows: list[dict] = []
-    rows += qa.gen_single_hop(rels, names, counts.get("single", 0), seed, resolver=resolver)
-    rows += qa.gen_multi_hop(rels, names, counts.get("multi", 0), seed, resolver=resolver)
-    rows += qa.gen_qualifier(rels, names, counts.get("qualifier", 0), seed, resolver=resolver)
-    # unsupported 保持对全表（book ∪ external，任意 status）无边且无同段共现的最严筛选
-    rows += qa.gen_unsupported(rels, mentions, mapping, names,
-                               counts.get("unsupported", 0), seed)
-
-    problems = qa.validate_qa(rows)
-    if problems:
-        raise ValueError(f"生成的题集未过校验：{problems}")
-
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n"
-                           for r in rows), encoding="utf-8")
-    gen_counts = {t: sum(1 for r in rows if r["qtype"] == t)
-                  for t in ("single", "multi", "qualifier", "unsupported")}
-    ext_skipped = sum(
-        1 for r in rels
-        if r.get("status") == "formal" and str(r.get("origin") or "").strip().lower() != "book"
-    )
-    meta = {
-        "counts": counts, "seed": seed, "generated": gen_counts,
-        "origin_policy": "book_only_for_answerable__all_origins_excluded_for_unsupported",
-        "shortfall": {t: counts.get(t, 0) - gen_counts[t] for t in gen_counts},
-        "skips": {"ku_candidate_ambiguous": ambig,
-                  "ku_candidate_unmatched": unmatched,
-                  "formal_non_book_excluded": ext_skipped},
-        "tables_sha256": {name: _sha256(tp / name) for name in CONSUMED
-                          if (tp / name).exists()},
-    }
-    out.with_name("qa.meta.json").write_text(
-        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    return rows
-
-
 def main(argv: list[str] | None = None) -> None:
     import argparse
 
     ap = argparse.ArgumentParser(
-        description="QA 题集生成（默认推荐 --gold-dir 独立窗口金标第 7+15 章管道；保留 --tables 兼容）"
+        description="QA 题集生成（基于独立窗口金标与第 7、15 章原文，零依赖 04-knowledge/tables）"
     )
-    src_grp = ap.add_mutually_exclusive_group(required=True)
-    src_grp.add_argument("--gold-dir", default=None,
-                         help="独立于被测 KB 的窗口金标目录（如 experiments/data/gold/adjudicated 或 adapted-synth-draft）")
-    src_grp.add_argument("--tables", default=None, help="兼容模式：04-knowledge/tables 目录")
+    ap.add_argument("--gold-dir", required=True,
+                    help="独立于被测 KB 的窗口金标目录（如 experiments/data/gold/adjudicated 或 adapted-synth-draft）")
     ap.add_argument("--windows-dir", default="experiments/data/drafting/windows",
-                    help="--gold-dir 模式下配对的原文窗口目录")
-    ap.add_argument("--chapters", default="7,15", help="--gold-dir 模式下的章节范围（默认 7,15）")
+                    help="配对的原文窗口目录")
+    ap.add_argument("--chapters", default="7,15", help="章节范围（默认 7,15）")
     ap.add_argument("--out", required=True, help="输出 qa.jsonl 路径")
     ap.add_argument("--sources-root", default=str(inputs.REPO_ROOT),
                     help="原书 Markdown 解析根目录（核验每条证据行号真实存在）")
@@ -493,20 +414,16 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     counts = {"single": args.n_single, "multi": args.n_multi,
               "qualifier": args.n_qualifier, "unsupported": args.n_unsupported}
-    if args.gold_dir:
-        chs = tuple(sorted(retrieval.parse_chapters_arg(args.chapters) or (7, 15)))
-        rows = generate_from_window_gold(
-            gold_dir=args.gold_dir,
-            windows_dir=args.windows_dir,
-            out=args.out,
-            counts=counts,
-            seed=args.seed,
-            sources_root=args.sources_root,
-            chapters=chs,
-        )
-    else:
-        rows = generate(tables=args.tables, out=args.out, seed=args.seed,
-                        sources_root=args.sources_root, counts=counts)
+    chs = tuple(sorted(retrieval.parse_chapters_arg(args.chapters) or (7, 15)))
+    rows = generate_from_window_gold(
+        gold_dir=args.gold_dir,
+        windows_dir=args.windows_dir,
+        out=args.out,
+        counts=counts,
+        seed=args.seed,
+        sources_root=args.sources_root,
+        chapters=chs,
+    )
     print(f"questions written: {len(rows)} -> {args.out}")
 
 

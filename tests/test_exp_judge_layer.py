@@ -128,24 +128,6 @@ def test_e1_evidence_support_batch(tmp_path):
     assert b2["n"] == "0" and "evidence N/A" in b2["note"]
 
 
-def test_predicate_mapping_cache_and_none(tmp_path):
-    class MapJudge:
-        def __init__(self):
-            self.calls = []
-        def __call__(self, pred, candidates):
-            self.calls.append(pred)
-            return "created_by" if pred == "painted for" else None
-    cache = {}
-    mj = MapJudge()
-    out = jl.map_predicates(["painted for", "painted for", "studied under"],
-                            candidates=["created_by", "cites"],
-                            judge=mj, cache=cache)
-    assert out == {"painted for": "created_by", "studied under": None}
-    assert len(cache) == 2                     # 重复谓词走缓存
-    assert len(mj.calls) == 2                  # 重复项未重复判
-    (tmp_path / "predicate-map.csv").write_text("", encoding="utf-8")
-
-
 def test_run_metric_dispatch_by_type():
     class M:
         def __init__(self, ret):
@@ -172,7 +154,7 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
     from experiments.runners import common
 
     common.write_run_dir(
-        tmp_path / "runs" / "Ours-Full" / "r1",
+        tmp_path / "glm" / "Ours-Full" / "r1",
         entities=[{"entity_id": "w1", "name": "祭坛画", "type": "work"},
                   {"entity_id": "g1", "name": "Guercino", "type": "person"}],
         relations=[{"relation_id": "rel-1", "subject_id": "w1", "object_id": "g1",
@@ -180,7 +162,10 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
         qualifiers=[],
         evidence=[{"item_id": "rel-1", "source_file": "a.md", "source_span": "L1-2"}],
         cost_rows=[])
-    (tmp_path / "runs" / "GraphRAG" / "r1").mkdir(parents=True)    # 没有证据表的系统
+    common.write_run_dir(
+        tmp_path / "glm" / "GraphRAG" / "r1",
+        entities=[{"entity_id": "e1", "name": "A", "type": "person"}],
+        relations=[], qualifiers=[], evidence=[], cost_rows=[])
 
     class Metric:
         def __init__(self):
@@ -196,7 +181,7 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
                         classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
 
     out = tmp_path / "out"
-    jl.main(["--mode", "e1", "--runs", str(tmp_path / "runs"),
+    jl.main(["--mode", "e1", "--runs", str(tmp_path / "glm"),
              "--sources", str(tmp_path), "--out", str(out)])
 
     with open(out / "evidence-support.csv", encoding="utf-8-sig", newline="") as fh:
@@ -207,50 +192,12 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
     assert [c[0] for c in metric.calls] == ["祭坛画 created_by Guercino"] * 2
 
 
-def test_main_map_predicates_without_a_window_reads_book_relations_only(tmp_path, monkeypatch):
-    """谓词映射不带 --windows 时是全章口径：origin=external 的扩展关系不进映射，与其他回退分支同一口径。"""
-    from experiments.runners import common
-
-    common.write_run_dir(
-        tmp_path / "runs" / "Ours-Full" / "r1",
-        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
-                  {"entity_id": "e2", "name": "Cento", "type": "place"}],
-        relations=[{"relation_id": "r-book", "subject_id": "e1", "object_id": "e2",
-                    "predicate": "painted for", "direction": "->", "origin": "book"},
-                   {"relation_id": "r-ext", "subject_id": "e1", "object_id": "e2",
-                    "predicate": "sourced from", "direction": "->", "origin": "external"}],
-        qualifiers=[], evidence=[], cost_rows=[])
-    pred_json = tmp_path / "predicates.json"
-    pred_json.write_text(json.dumps({"domain_range": {"created_by": {}}}), encoding="utf-8")
-
-    asked = []
-
-    class Judge:
-        def chat(self, messages, temperature=0.0, max_tokens=None):
-            asked.append(messages[0]["content"])
-            return '{"controlled": null}', {}      # 表内没有相容谓词
-
-    runtime = jl.JudgeRuntime("judge_a")
-    runtime.judge_llm = Judge()
-    monkeypatch.setattr(jl.JudgeRuntime, "build",
-                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
-
-    out = tmp_path / "out"
-    jl.main(["--mode", "map-predicates", "--runs", str(tmp_path / "runs"),
-             "--systems", "Ours-Full", "--predicates", str(pred_json), "--out", str(out)])
-
-    with open(out / "predicate-map.csv", encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    assert [r["system_predicate"] for r in rows] == ["painted for"]   # 外部关系的谓词不进映射
-    assert len(asked) == 1 and "painted for" in asked[0]
-
-
 def test_main_e1_runs_dual_judges_and_writes_per_judge_and_disputes(tmp_path, monkeypatch):
     """M7 回归：--mode e1 支持双异源裁判同跑，输出分裁判统计与分歧队列，不再硬截首个同族裁判。"""
     from experiments.runners import common
 
     common.write_run_dir(
-        tmp_path / "runs" / "Ours-Full" / "r1",
+        tmp_path / "glm" / "Ours-Full" / "r1",
         entities=[{"entity_id": "w1", "name": "祭坛画", "type": "work"},
                   {"entity_id": "g1", "name": "Guercino", "type": "person"}],
         relations=[{"relation_id": "rel-1", "subject_id": "w1", "object_id": "g1",
@@ -275,7 +222,7 @@ def test_main_e1_runs_dual_judges_and_writes_per_judge_and_disputes(tmp_path, mo
     )
 
     out = tmp_path / "out_dual"
-    jl.main(["--mode", "e1", "--runs", str(tmp_path / "runs"), "--sources", str(tmp_path),
+    jl.main(["--mode", "e1", "--runs", str(tmp_path / "glm"), "--sources", str(tmp_path),
              "--judges", "judge_a,judge_b", "--out", str(out)])
     by_j = list(csv.DictReader(open(out / "evidence-support-by-judge.csv", encoding="utf-8-sig")))
     rates = {r["judge"]: r["rate"] for r in by_j if r["system"] == "Ours-Full"}

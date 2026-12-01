@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from experiments.runners import twostage
+from experiments.runners.baselines import twostage
 
 
 class SeqClient:

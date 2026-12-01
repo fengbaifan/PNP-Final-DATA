@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from experiments.expkit.freeze import inputs
-from experiments.runners import prepare_e4
+from experiments.runners.e4 import prepare_e4
 
 
 def _workspace(tmp_path, monkeypatch):
