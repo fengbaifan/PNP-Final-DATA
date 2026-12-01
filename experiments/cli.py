@@ -222,20 +222,49 @@ def cmd_eval(args: argparse.Namespace) -> int:
     scores_ver = Path(args.scores_root) / args.version
     reports_ver = Path(args.reports_root) / args.version
 
+    from experiments.expkit.freeze import inputs
     from experiments.expkit.match import cli_match
     from experiments.scoring import fact_retention, judge_layer, report_tables, rule_layer
 
-    match_argv = ["--runs", args.runs, "--gold", gold, "--windows", args.windows]
-    if args.no_llm_match:
-        match_argv.append("--no-llm")
-    if args.auto_confirm or args.version == "synth-draft":
-        match_argv.append("--auto-confirm")
-    if args.systems:
-        match_argv += ["--systems", args.systems]
-    if args.tracks:
-        match_argv += ["--tracks", args.tracks]
-    print(f"[1/4] 实体三级漏斗匹配 -> {gold}/entity_matches.csv")
-    cli_match.main(match_argv)
+    match_csv = Path(gold) / "entity_matches.csv"
+    sys_filter = {s.strip() for s in args.systems.split(",") if s.strip()} if args.systems else None
+    trk_filter = {t.strip() for t in args.tracks.split(",") if t.strip()} if args.tracks else None
+    target_refs, _ = run_bundle.iter_e1_runs(
+        Path(args.runs), systems=sys_filter, tracks=trk_filter, strict_rounds=False
+    )
+
+    need_match = True
+    missing_match_systems: set[str] | None = None
+    if not getattr(args, "rematch", False) and match_csv.is_file() and target_refs:
+        existing_rows = inputs.read_csv_rows(match_csv)
+        covered_runs = {
+            (str(r.get("track") or "").strip(), str(r.get("system") or "").strip(), str(r.get("run_id") or "").strip())
+            for r in existing_rows
+            if str(r.get("confirmed") or "").strip().lower() == "true"
+        }
+        uncovered_sys = {
+            ref.system for ref in target_refs
+            if (ref.track, ref.system, ref.run_id) not in covered_runs
+        }
+        if not uncovered_sys:
+            need_match = False
+            print(f"[1/4] 复用已有实体匹配表 -> {match_csv}（保留人工/池化确认；如需重跑匹配请传 --rematch）")
+        elif len(uncovered_sys) < len({ref.system for ref in target_refs}):
+            missing_match_systems = uncovered_sys
+
+    if need_match:
+        match_argv = ["--runs", args.runs, "--gold", gold, "--windows", args.windows]
+        if args.no_llm_match:
+            match_argv.append("--no-llm")
+        if args.auto_confirm or args.version == "synth-draft":
+            match_argv.append("--auto-confirm")
+        eff_systems = ",".join(sorted(missing_match_systems)) if missing_match_systems else args.systems
+        if eff_systems:
+            match_argv += ["--systems", eff_systems]
+        if args.tracks:
+            match_argv += ["--tracks", args.tracks]
+        print(f"[1/4] 实体三级漏斗匹配 -> {match_csv}")
+        cli_match.main(match_argv)
 
     rule_argv = [
         "--runs", args.runs,
@@ -598,6 +627,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ev.add_argument("--tracks", default=None, help="仅评指定模型轨（deepseek,glm）")
     p_ev.add_argument("--skip-judges", action="store_true", help="跳过耗时的 LLM 双裁判层，快速跑通确定性图结构评分与诊断")
     p_ev.add_argument("--no-llm-match", action="store_true", help="匹配步不调 match_assist LLM（仅离线 Tier1/2）")
+    p_ev.add_argument("--rematch", action="store_true", help="强制重跑实体匹配（默认已有完整确认表时直接复用，且重跑亦继承既有人工确认）")
     p_ev.add_argument("--auto-confirm", action="store_true")
     p_ev.add_argument("--limit", type=int, default=None, help="Debug 开关：限制事实保留断言评测量")
     p_ev.set_defaults(func=cmd_eval)

@@ -183,6 +183,8 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
+      "thinking": "disabled",
+      "json_mode": "json_object",
       "prices": {
         "in_per_1m": 2.0,
         "out_per_1m": 8.0
@@ -274,6 +276,8 @@
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
       "model": "deepseek-flash",
+      "thinking": "disabled",
+      "json_mode": "json_object",
       "prices": {
         "in_per_1m": 2.0,
         "out_per_1m": 8.0

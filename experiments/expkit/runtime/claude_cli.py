@@ -185,6 +185,8 @@ class ClaudeCliClient:
                         raise LLMError(
                             f"claude -p is_error model={self.model}: "
                             f"{data.get('result') or data.get('errors')}")
+                    if data.get("structured_output") is not None and not data.get("result"):
+                        return json.dumps(data["structured_output"], ensure_ascii=False), _usage(data)
                     if data.get("result") is None:
                         raise LLMError(f"result 字段缺失 model={self.model}: "
                                        f"{str(data)[:200]}")

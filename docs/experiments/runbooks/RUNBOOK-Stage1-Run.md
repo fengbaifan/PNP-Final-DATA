@@ -34,7 +34,7 @@ python -m experiments.expkit.synth.cli_synth windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
     --out experiments/data/drafting/windows
 
-# 2a) 窗口穷尽抽取（Schema v3 + v12 受控 59 单向谓词表∪unmapped，断点续跑恒开）
+# 2a) 窗口穷尽抽取（Schema v3 + v12 受控 81 个单向规范谓词表∪unmapped，断点续跑恒开）
 python -m experiments.expkit.synth.cli_synth extract \
     --windows experiments/data/drafting/windows --chapters 7,15 \
     --out experiments/data/drafting/drafts --concurrency 8

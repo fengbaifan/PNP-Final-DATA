@@ -62,5 +62,5 @@ E3 六主条件 + 扩展验证条件主指标（M8/M9/M10/M11 方案 A：语料�
   - 单发草稿/跨模型/匹配辅助：`draft_a` / `e4_cross` / `match_assist` = `deepseek-flash`；
   - 向量与重排：`embed_unified` = 本机 vLLM `bge-m3`（`:8000/v1`，1024 维，`send_dimensions=false`，0 价），`rerank_unified` = 本机 vLLM `bge-reranker-v2-m3`（`:8001`，0 价）。
 - **框架与裁判钉定**：`configs/frameworks.json`（`graphrag 3.3.0`、`lightrag-hku 1.5.7`）；`configs/judges.json`（`deepeval==4.3.3`、双裁判、`temperature 0`、校准门槛 `0.85`、分歧 `gap 0.5`）。
-- **受控谓词表**：`configs/predicates.json` v12（59 个单向规范谓词，39 个展示反向名转入 `inverse_display_only`）。
+- **受控谓词表**：`configs/predicates.json` v12（81 个单向规范谓词，73 个展示反向名转入 `inverse_display_only`）。
 - **运行器参数**：`Twostage` `chunk_chars=10000`（纯字符窗）；`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` CLI 入口统一 `inputs-manifest` 预检。

@@ -360,3 +360,155 @@ def test_qa_unsupported_verification_sheet_roundtrip_and_framework_workdir_isola
     assert e_gr.value.code == 0
     out_cmd = capsys.readouterr().out.replace("\\", "/")
     assert "experiments/.work/graphrag/deepseek/r1-20261128" in out_cmd
+
+
+def test_judge_runtime_client_property_and_cache_wrap(tmp_path: Path, monkeypatch):
+    """核验修复 #1：JudgeLLM 暴露 .client 属性且 JudgeRuntime.build 默认缓存包装不再抛 AttributeError。"""
+    from experiments.expkit.runtime import claude_cli
+    from experiments.scoring import judge_layer
+
+    monkeypatch.setattr(claude_cli.shutil, "which", lambda name: "C:/fake/claude.exe")
+    rt = judge_layer.JudgeRuntime.build(
+        "judge_a",
+        cache_namespace="test:judge_a",
+    )
+    assert rt.judge_llm is not None
+    assert rt.judge_llm.client is rt.judge_llm._client
+    wrapped = cache_mod.wrap_client(rt.judge_llm.client, namespace="test:judge_a", cache_path=tmp_path / "c.sqlite")
+    rt.judge_llm.client = wrapped
+    assert rt.judge_llm._client is wrapped
+
+
+def _make_minimal_run(rdir: Path, sys_name: str, ent_name: str) -> None:
+    common.write_run_dir(
+        rdir,
+        entities=[{"entity_id": "e1", "name": ent_name, "type": "person"}],
+        relations=[],
+        qualifiers=[],
+        evidence=[],
+        cost_rows=[{
+            "system": sys_name, "stage": "extract", "tokens_in": 10, "tokens_out": 5,
+            "calls": 1, "usd": 0.01, "seconds": 0.1,
+        }],
+    )
+
+
+def test_eval_and_cli_match_preserve_human_confirmations(tmp_path: Path):
+    """核验修复 #2：正式口径（无 --auto-confirm）下重跑 cli_match 或总控 eval 绝不抹空已确认配对。"""
+    runs, gold, wins = tmp_path / "runs", tmp_path / "gold", tmp_path / "wins"
+    wins.mkdir(parents=True); gold.mkdir(parents=True)
+    (wins / "windows-ch7.csv").write_text(
+        "segment_id,chapter,source_file,line_start,line_end,text\n"
+        'chp-7:s1,7,02-sources/02-Markdown/07_CHP-7.md,1,2,"Salvator Rosa lived in Rome."\n',
+        encoding="utf-8",
+    )
+    (gold / "entities.csv").write_text(
+        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
+        "windows-ch7:G1,Salvator Rosa,person,Salvator Rosa,chp-7:s1\n",
+        encoding="utf-8",
+    )
+    (gold / "relations.csv").write_text("id,subj,obj,pred,dir,segment_ids\n", encoding="utf-8")
+    _make_minimal_run(runs / "glm" / "Onestep" / "r1-20261128", "Onestep", "Salvator Rosa")
+
+    # 初次正式模式匹配（不带 --auto-confirm）：confirmed 为空
+    cli_match.main(["--runs", str(runs), "--gold", str(gold), "--windows", str(wins), "--no-llm"])
+    mpath = gold / "entity_matches.csv"
+    rows = list(csv.DictReader(open(mpath, encoding="utf-8-sig")))
+    assert len(rows) == 1 and rows[0]["confirmed"] == ""
+
+    # 模拟人工审定确认 confirmed=true，并追加一条人工从歧义表提升的确认记录
+    rows[0]["confirmed"] = "true"
+    with open(mpath, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+
+    # 1) 再次无 --auto-confirm 重跑 cli_match：已确认的 true 必须被继承保留
+    cli_match.main(["--runs", str(runs), "--gold", str(gold), "--windows", str(wins), "--no-llm"])
+    rows_after = list(csv.DictReader(open(mpath, encoding="utf-8-sig")))
+    assert rows_after[0]["confirmed"] == "true"
+
+    # 2) 运行总控 eval --version adjudicated：直接复用并成功跑通全套评分与报表
+    with pytest.raises(SystemExit) as exc:
+        exp_cli.main([
+            "eval", "--version", "adjudicated",
+            "--runs", str(runs), "--gold", str(gold), "--windows", str(wins),
+            "--scores-root", str(tmp_path / "scores"),
+            "--reports-root", str(tmp_path / "reports"),
+            "--skip-judges", "--no-llm-match",
+        ])
+    assert exc.value.code == 0
+    rows_eval = list(csv.DictReader(open(mpath, encoding="utf-8-sig")))
+    assert rows_eval[0]["confirmed"] == "true"
+
+
+def test_entity_strict_prf_penalizes_type_errors_and_triplet_gold_n_is_invariant():
+    """核验修复 #3 与 #4：
+    - #3：类型不符实体必须进入严格 P/R 分母（绝不允许 1 对 + 9 错型算成 100% 严格 F1）；
+    - #4：三元组 gold_n 在金标空间按 (subj, obj, pred, dir) 去重，不因反向边或跨章同 sys_id 缩水，也不随 g2s 浮动。
+    """
+    from experiments.expkit.analysis import metrics
+
+    gold_e = {"g1": {"type": "person"}, "g2": {"type": "place"}, "g3": {"type": "work"}}
+    sys_e = {"s1": {"type": "person"}, "s2": {"type": "institution"}, "s3": {"type": "term"}, "s4": {"type": "person"}}
+    # g1↔s1 类型对(tp=1)，g2↔s2 与 g3↔s3 类型均错(type_errors=2)，s4 未配对(fp=1, fn=0)
+    m = [{"gold_id": "g1", "sys_id": "s1"}, {"gold_id": "g2", "sys_id": "s2"}, {"gold_id": "g3", "sys_id": "s3"}]
+    ent_res = metrics.score_entities(gold_e, sys_e, m)
+    assert ent_res["tp"] == 1 and ent_res["type_errors"] == 2 and ent_res["fp"] == 1 and ent_res["fn"] == 0
+    assert abs(ent_res["precision"] - 0.25) < 1e-9          # 1 / |sys|(4)
+    assert abs(ent_res["recall"] - 1 / 3) < 1e-9            # 1 / |gold|(3)
+    assert ent_res["f1"] < ent_res["relaxed"]["f1"]
+
+    # #4a: 非对称谓词同端点异方向（-> 与 <-）不得被合并吞分母
+    gold_dir = [
+        {"id": "r1", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "->"},
+        {"id": "r2", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "<-"},
+    ]
+    r_full = metrics.score_relations(gold_dir, [], {"g1": "s1", "g2": "s2"})
+    r_empty = metrics.score_relations(gold_dir, [], {})
+    assert r_full["gold_triple_merged"] == 0
+    assert r_full["strict"]["fn"] == 2 and r_empty["strict"]["fn"] == 2
+
+    # #4b: 跨章金标实体映射到同一全书 sys_id 时，两条独立金标关系不得合并缩减分母
+    gold_cross = [
+        {"id": "r7", "subj": "ch7:g1", "obj": "ch7:g2", "pred": "active_at", "dir": "->"},
+        {"id": "r15", "subj": "ch15:g1", "obj": "ch15:g2", "pred": "active_at", "dir": "->"},
+    ]
+    g2s_cross = {"ch7:g1": "u_person", "ch7:g2": "u_rome", "ch15:g1": "u_person", "ch15:g2": "u_rome"}
+    r_cross = metrics.score_relations(
+        gold_cross,
+        [{"id": "sr1", "subj": "u_person", "obj": "u_rome", "pred": "active_at", "dir": "->"}],
+        g2s_cross,
+    )
+    assert r_cross["gold_triple_merged"] == 0
+    assert r_cross["aligned_triplet"]["aligned_gold_triplets"] == 2
+    assert abs(r_cross["strict"]["recall"] - 0.5) < 1e-9
+
+
+def test_cli_match_embed_flag_and_predicate_count_docs_sync(tmp_path: Path, monkeypatch):
+    """核验修复 #6（cli_match --embed 向量召回不崩溃）与修复 #7（文档谓词数与 predicates.json 81 项一致）。"""
+    from experiments.expkit.freeze import inputs
+    from experiments.expkit.runtime import embed as embed_mod
+
+    monkeypatch.setenv("EMB_API_KEY", "dummy")
+    monkeypatch.setattr(
+        embed_mod.EmbedClient,
+        "embed",
+        lambda self, texts: ([[1.0, 0.0] for _ in texts], {"prompt_tokens": len(texts)}),
+    )
+    runs, gold = tmp_path / "runs", tmp_path / "gold"
+    gold.mkdir(parents=True)
+    (gold / "entities.csv").write_text(
+        "gold_id,canonical_name,type\nG1,Filippo Farsetti,person\n",
+        encoding="utf-8",
+    )
+    _make_minimal_run(runs / "deepseek" / "Onestep" / "r1", "Onestep", "Farsetti")
+    cli_match.main(["--runs", str(runs), "--gold", str(gold), "--no-llm", "--embed", "--auto-confirm"])
+    assert (gold / "entity_matches.csv").is_file()
+
+    pred_cfg = json.loads((inputs.REPO_ROOT / "experiments/configs/predicates.json").read_text(encoding="utf-8"))
+    assert len(pred_cfg["domain_range"]) == 81
+    for doc_rel in ("experiments/README.md", "docs/experiments/ANALYSIS-PLAN.md", "GLOSSARY.md"):
+        txt = (inputs.REPO_ROOT / doc_rel).read_text(encoding="utf-8")
+        assert "59 个单向规范谓词" not in txt
+        assert "81 个单向规范谓词" in txt

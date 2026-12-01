@@ -40,6 +40,14 @@ class JudgeLLM(DeepEvalBaseLLM):
     def load_model(self):
         return self._client
 
+    @property
+    def client(self):
+        return self._client
+
+    @client.setter
+    def client(self, value) -> None:
+        self._client = value
+
     def get_model_name(self) -> str:
         return self._name
 

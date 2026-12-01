@@ -89,12 +89,12 @@ class JudgeRuntime:
 
     @classmethod
     def build(cls, name: str, models_path="experiments/configs/models.json",
-              resolver=None):
+              resolver=None, *, cache_namespace: str | None = None):
         """真实路径：models.json 角色 → ChatClient → JudgeLLM → 全套指标。"""
         from experiments.expkit.freeze import inputs
         from experiments.expkit.runtime import llm
         models = llm.load_models(models_path)
-        client = llm.client_for_role(models, name)
+        client = llm.client_for_role(models, name, cache_namespace=cache_namespace)
         if resolver is None:
             from experiments.expkit.analysis import spans
             resolver = spans.make_resolver(inputs.REPO_ROOT)

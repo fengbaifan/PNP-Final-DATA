@@ -75,7 +75,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 - **③ E1 / ④ E2 / ⑤ E3 / ⑥ E4**：开发期单层四基线（`Onestep` ×3、`Twostage` ×3、`GraphRAG` ×1、`LightRAG` ×1）已在盘，空跑统计表已生成于 `data/output/reports/synth-draft/`；待 Stage2 双轨跑齐 `SingleShot-Contract` 与 `Ours-*`、E2 执行 `preannotate` 与合表、E3 执行六条件作答、E4 执行 6 个第 7 章扰动沙箱。
 
 ### 核心方法学与公平性护栏
-- **v12 单向规范关系词表 + 窗口 Schema v3**：存储态采用 **59 个单向规范谓词**（39 个展示反向名归入 `inverse_display_only`）；窗口预标注仅让 LLM 输出逐字原文子串与同段 `occurrence`，由 `grounding.py` 确定性反算 `[start_char, end_char)`，从根源杜绝行号幻觉。
+- **v12 单向规范关系词表 + 窗口 Schema v3**：存储态采用 **81 个单向规范谓词**（73 个展示反向名归入 `inverse_display_only`）；窗口预标注仅让 LLM 输出逐字原文子串与同段 `occurrence`，由 `grounding.py` 确定性反算 `[start_char, end_char)`，从根源杜绝行号幻觉。
 - **窗口子图裁剪与三级漏斗匹配**：冻结运行覆盖第 7+15 两整章，评分时经 `window_scope.py` 按溯源旁路表切出 32 个连续正文页块窗口子图（窗口归属缓存写至 `output/scores/<ver>/e1/window_membership/`，绝不污染只读 `data/runs/`）；实体配对经 `match_entities_funnel`（Tier 1 精确锁定 → Tier 2 字符/词项召回 → Tier 3 邻接语境消歧）按 `(track, system, run_id)` 增量 upsert 写入 `<gold>/entity_matches.csv`。
 - **双轨评分（图结构 + 事实保留）**：图结构层（`rule_layer.py`）同报实体严格/宽松 F1，关系按 6.D2 输出前置端点对匹配率、无向端点对 P/R/F1（全系统可比主指标）、同契约三元组 P/R/F1（非受控词表系统标 `n/a`）与结构有效性属性栏；事实保留层（`fact_retention.py`）评测原子事实保留率与否定/情态/归因保真率。
 - **通道级采样与思考设定（论文如实声明）**：走本机 CLI 的参评系统（`Ours-*`、`SingleShot-Contract`、`Onestep`/`Twostage` 的 `glm` 角色）不设 `temperature`、`thinking` 保持通道默认；走 API 的角色（全部 `deepseek` 角色及第三方框架 `graphrag_glm`/`lightrag_glm`）统一 `temperature=0`、`thinking=disabled`，由 `_meta.json` 如实记录。

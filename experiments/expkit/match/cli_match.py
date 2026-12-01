@@ -97,6 +97,26 @@ def match_all_runs(
     touched_scopes: set[tuple[str, str, str]] = set()
     win_groups = match_table.partition_gold_by_window(gold_entities, windows_dir, gold_relations)
 
+    # 非 --replace-all 重跑时，继承既有 entity_matches.csv 中已由人工裁决或单盲池化确认的记录，严禁静默抹空
+    prev_decisions: dict[tuple[str, str, str, str, str], str] = {}
+    prev_confirmed_by_scope: dict[tuple[str, str, str], list[dict]] = {}
+    if not replace_all and out_path.exists():
+        for r in _read_optional_csv(out_path):
+            c_val = str(r.get("confirmed") or "").strip().lower()
+            if c_val not in ("true", "false"):
+                continue
+            r_trk = str(r.get("track") or "").strip()
+            r_sys = str(r.get("system") or "").strip()
+            r_rid = str(r.get("run_id") or "").strip()
+            gid = str(r.get("gold_id") or "").strip()
+            sid = str(r.get("sys_id") or "").strip()
+            if r_sys and r_rid and gid and sid:
+                prev_decisions[(r_trk, r_sys, r_rid, gid, sid)] = c_val
+                if c_val == "true":
+                    prev_confirmed_by_scope.setdefault((r_trk, r_sys, r_rid), []).append(
+                        {col: str(r.get(col) or "") for col in SCOPED_MAIN_HEADER}
+                    )
+
     run_refs, multi_track = run_bundle.iter_e1_runs(
         runs_path, systems=systems, tracks=tracks, strict_rounds=False
     )
@@ -170,7 +190,7 @@ def match_all_runs(
                     "gold_entities": len(ch_gold_ents),
                     "sys_entities_in_scope": len(proj_ch["entities"]),
                     "retained_1to1": len(rows_ch),
-                    "confirmed": sum(1 for r in rows_ch if r["confirmed"] == "true"),
+                    "confirmed": 0,  # 在下方统一继承既有人工确认后回填
                     "ambiguous_queue": len(queue_ch),
                 }
             sys_entities = proj["entities"]
@@ -210,6 +230,38 @@ def match_all_runs(
             for q in queue:
                 q["track"] = trk
             by_win_meta = {}
+
+        # 恢复既有人工裁决（confirmed=true/false）及人工从歧义表提升或盲池注入的确认对
+        if prev_decisions:
+            for r in rows:
+                pk = (trk, sys_name, run_id, r["gold_id"], r["sys_id"])
+                if pk in prev_decisions:
+                    r["confirmed"] = prev_decisions[pk]
+            present_pairs = {(r["gold_id"], r["sys_id"]) for r in rows}
+            used_g = {r["gold_id"] for r in rows if r["confirmed"] == "true"}
+            used_win_s = {
+                (match_table.infer_gold_chapter(r["gold_id"], gold_entities.get(r["gold_id"])), r["sys_id"])
+                for r in rows if r["confirmed"] == "true"
+            }
+            for pr in prev_confirmed_by_scope.get((trk, sys_name, run_id), ()):
+                gid, sid = pr["gold_id"], pr["sys_id"]
+                if (gid, sid) in present_pairs or gid not in gold_entities:
+                    continue
+                g_win = match_table.infer_gold_chapter(gid, gold_entities.get(gid))
+                if gid not in used_g and (g_win, sid) not in used_win_s:
+                    rows.append(dict(pr))
+                    present_pairs.add((gid, sid))
+                    used_g.add(gid)
+                    used_win_s.add((g_win, sid))
+            queue = [
+                q for q in queue
+                if (trk, sys_name, run_id, q["gold_id"], q["sys_id"]) not in prev_decisions
+            ]
+        if by_win_meta and win_groups is not None:
+            for ch, ch_gold_ents in win_groups:
+                by_win_meta[f"ch{ch}"]["confirmed"] = sum(
+                    1 for r in rows if r["confirmed"] == "true" and r["gold_id"] in ch_gold_ents
+                )
 
         all_rows.extend(rows)
         all_amb.extend(queue)
@@ -341,7 +393,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.embed:
             from experiments.expkit.runtime import embed as embed_mod
             ec = embed_mod.embedder_for_role(models, "embed_unified")
-            embed_fn = ec.embed
+            embed_fn = lambda texts: ec.embed(texts)[0]
 
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
     trk_filter = {x.strip() for x in args.tracks.split(",") if x.strip()} if args.tracks else None

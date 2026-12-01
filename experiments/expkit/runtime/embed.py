@@ -94,3 +94,17 @@ class RerankClient(_BaseClient):
         for r in data["results"]:
             scores[int(r["index"])] = float(r["relevance_score"])
         return scores
+
+
+def embedder_for_role(models: dict, role: str = "embed_unified", **kw) -> EmbedClient:
+    """按 models.json 角色名构造 EmbedClient（对齐 llm.client_for_role 工厂接口）。"""
+    if role not in models.get("roles", {}):
+        raise KeyError(f"models.json 无向量角色 {role}")
+    return EmbedClient(models["roles"][role], **kw)
+
+
+def reranker_for_role(models: dict, role: str = "rerank_unified", **kw) -> RerankClient:
+    """按 models.json 角色名构造 RerankClient。"""
+    if role not in models.get("roles", {}):
+        raise KeyError(f"models.json 无重排角色 {role}")
+    return RerankClient(models["roles"][role], **kw)

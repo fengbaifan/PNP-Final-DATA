@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-11-29：核实并修复协作者审查反馈的 7 项工程与统计问题
+
+- **逐条核实与修复**：
+  1. **裁判层缓存属性名崩溃（属实，已修）**：`JudgeLLM` 原仅设 `self._client`，现补齐 `.client` 读写属性并在 `JudgeRuntime.build` 直接注入 `cache_namespace`，修复 `fact_retention` / `judge_layer` / `eval` 默认路径下的 `AttributeError`；
+  2. **`eval` 无条件重跑冲掉人工确认（属实，已修）**：`cli_match` 在非 `--replace-all` 下自动继承既有 `confirmed=true/false` 人工裁决与池化增补行；`python -m experiments eval` 在目标轮次已有确认记录时默认直接复用匹配表（新增 `--rematch` 供显式重算）；
+  3. **类型错误未进入严格 P/R 分母（部分属实：计数三分桶符合对账设计，但严格 P/R 分母确实漏计 `type_errors`，已修）**：保留 `tp / fp / fn / type_errors` 互斥计数对账，将 `score_entities`、`aggregate_entity_scores` 与 `report_tables` 段级 Bootstrap 的严格 P/R 分母修正为 `|sys|` 与 `|gold|`；
+  4. **三元组召回分母少算（属实，已修）**：`score_relations` 改为先在纯金标空间按 `(subj, obj, pred, dir)` 去重锁定恒定 `gold_n`，再对已对齐三元组列表做下标级一对一匹配，修复同端点异方向边与跨章同 `sys_id` 合并吞分母及 `gold_n` 随 `g2s` 漂移问题；
+  5. **双草稿角色 JSON 结构化输出配置（部分属实，按通道实况修正）**：DeepSeek API 不支持 `json_schema` 严格模式（会报 400），已为 `draft_a` 与 `match_assist` 补齐原生支持的 `"json_mode": "json_object"` 与 `"thinking": "disabled"`；`draft_b` 走第三方代理 CLI 固定 `--tools "" --max-turns 1`，不宜强开工具式 `--json-schema`，已在 `claude_cli.py` 补上 `structured_output` 兼容兜底；
+  6. **`cli_match --embed` 崩溃（属实，已修两处）**：在 `embed.py` 补齐 `embedder_for_role` / `reranker_for_role`，并在 `cli_match.py` 解包 `ec.embed(texts)[0]` 向量列表；
+  7. **受控谓词数文档漂移（属实，已修）**：`predicates.json` 实为 81 个单向规范谓词（`relation-types.yml` 含 73 个 `inverse_display_only`），已同步更新 `experiments/README.md`、`docs/experiments/ANALYSIS-PLAN.md`、`RUNBOOK-Stage1-Run.md` 与 `GLOSSARY.md`。
+
+---
+
 ## 2026-11-28：根治抽取金标窗口对 `04-knowledge` 的越界依赖与字典序跳页缺陷（方案 A）
 
 - **问题发现**：旧版 `cli_synth windows`（`text_windows.py`）通过读取 `04-knowledge/tables/{segments.jsonl,s2-coverage.csv}` 选取评测窗口，不仅在命令行接口上暴露被测知识库路径招致数据泄漏嫌疑，更因 `s2-coverage.csv` 按字符串字典序排列 `segment_id`（`l102` 排在 `l11` 与 `l21` 前面）导致第 7 章漏掉中间 `Page 172–177` 整整 6 页正文、两章段落阅读顺序颠倒、指向早期分节碎文件而非参评系统读取的整章主文件，且混入 1 段竖排插图倒印 OCR 乱码（`SROTPLUCS`）。
@@ -88,7 +101,7 @@
 ## 2026-11-27：落地实验设计审查三项阻断性问题修复（B1 对照策略 / B2+M1 关系口径 / B3 边界案例台账）
 
 - **背景问题**：依据协作者审查反馈 `experiments/reviews/2026-11-26-experiment-design-review.md` 的 B1–B3 及 6.D1–D3 定案，对实验设置、运行器、评分器、门禁与权威文档完成跑批前装置级修复（不触发真实系统跑批，既有 `Stage1` 开发期产物保持不动）：
-  1. **B1（6.D1 模型规格与交互形态混绑）**：`configs/models.json` 新增 `d1_matrix` 双阶段分层矩阵与 GLM/DeepSeek 两侧角色（`onestep_glm` / `twostage_glm` / `graphrag_glm` / `lightrag_glm` / `ours_deepseek`），为全部参评角色补入 `model_track` 与 `snapshot_id`，并在 `runners/common.py` 新增 `require_pinned_snapshot` 正式跑批快照守卫与 `_meta.json` 运行元数据落盘；新增同契约单发基线 `runners/singleshot_contract.py`（配 `configs/prompts/singleshot_contract.md`，完整注入九类语境边界与 v12 59 个规范谓词，严格命名为 `SingleShot-Contract` 以闭合多轮代理交互与契约不对称缺口）；现有四基线运行器全部支持 `--role`、`--chapters` 与 `--require-pinned-snapshot`；`runners/prepare_ours.py` 与 `protocols/agent-runs.md` 新增同代理交互形态的 `Ours-2Stage` 两阶段粒度消融。
+  1. **B1（6.D1 模型规格与交互形态混绑）**：`configs/models.json` 新增 `d1_matrix` 双阶段分层矩阵与 GLM/DeepSeek 两侧角色（`onestep_glm` / `twostage_glm` / `graphrag_glm` / `lightrag_glm` / `ours_deepseek`），为全部参评角色补入 `model_track` 与 `snapshot_id`，并在 `runners/common.py` 新增 `require_pinned_snapshot` 正式跑批快照守卫与 `_meta.json` 运行元数据落盘；新增同契约单发基线 `runners/singleshot_contract.py`（配 `configs/prompts/singleshot_contract.md`，完整注入九类语境边界与 v12 81 个规范谓词，严格命名为 `SingleShot-Contract` 以闭合多轮代理交互与契约不对称缺口）；现有四基线运行器全部支持 `--role`、`--chapters` 与 `--require-pinned-snapshot`；`runners/prepare_ours.py` 与 `protocols/agent-runs.md` 新增同代理交互形态的 `Ours-2Stage` 两阶段粒度消融。
   2. **B2 + M1（6.D2 关系词表契约不公与未对齐端点混入分母）**：重构 `expkit/analysis/metrics.py::score_relations`、`scoring/rule_layer.py` 与 `expkit/analysis/reportgen.py::render_e1_relations`（评分时自动同步输出四部分表格 `relations_d2.md`）——①前置单列金标关系与去重端点对的两端匹配率（`endpoint_alignment`）；②主表采用谓词无关无向端点对 P/R/F1（`endpoint_pair`，合成草稿 258 条金标去重为 255 对，P 与 R 分列，并报两端已对齐条件召回）；③三元组 `strict`/`lenient`（含两端已对齐条件分母版 `aligned_triplet`）仅对接受词表契约的系统（`Twostage`、`SingleShot-Contract`、`Ours-*`）计分，未使用受控词表系统（`Onestep`、`GraphRAG`、`LightRAG`）显式置 `None` 并渲染 `n/a（未使用受控词表）`（严禁写 `0.00`）；④新增结构有效性属性栏 `structural_validity`（词表覆盖率、谓词写法数、复用率、字面 `unmapped` 占比，只解释不计分）与附录误差二分归因 `error_attribution`；`judge_layer --mode map-predicates` 退出正式评分流程。
   3. **B3（6.D3 实体边界错误退出比较指标位、改走案例台账 + E2 占比）**：在既有移除 `classify_entity_errors` 伪统计的基础上，新增 `expkit/audit/boundary_cases.py`（支持从 143 个 S3 `reconcile_s3_*.py` 机械抽取 10 列边界案例草表，并按 `protocols/e1-boundary-case-study.md` §4/§7 强校验 ≥40 例、T1–T6 各 ≥3 例、段级出处 100% 齐全、`rival_reading`/`falsifier` 非空、`artifact` 路径存在及论文文本无“边界优于基线”越界措辞）；`scoring/audit_score.py` 的实体层新增 `boundary_merge_error` 与 `boundary_split_error` 描述性占比（附 Wilson 95% CI 与分层母体加权估计）；权威规格书、ANALYSIS-PLAN、README、RUNBOOK 与 GLOSSARY 全量同步。
 
@@ -242,7 +255,7 @@
 
 - **权威增补规格**：`docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`
 - **主要变更**：
-  1. **生产输出契约 v12**（覆盖旧 98 受控谓词表）：存储态受控谓词由 98 压缩为 **59 个单向规范谓词**（39 个展示反向名转入 `inverse_display_only`）；`located_at` 按端点类型分流至 `active_at / located_in / housed_at`（作品→地点泛空间保底留 `located_at`）；`book-statements.jsonl` 拆分 `statement_kind ∈ {relational, attribute, generalization}`；`relations.csv` 增补 `polarity / modality / attribution`；导出包新增 `entity-attributes.jsonl`。
+  1. **生产输出契约 v12**（覆盖旧 98 受控谓词表）：域值域受控谓词由 98 收口为 **81 个单向规范谓词**（移除 26 个反向名、新增 9 个拆分与纳管谓词；`relation-types.yml` 共 73 个展示反向名转入 `inverse_display_only`）；`located_at` 按端点类型分流至 `active_at / located_in / housed_at`（作品→地点泛空间保底留 `located_at`）；`book-statements.jsonl` 拆分 `statement_kind ∈ {relational, attribute, generalization}`；`relations.csv` 增补 `polarity / modality / attribution`；导出包新增 `entity-attributes.jsonl`。
   2. **窗口标注 Schema v3**（覆盖 2026-11-20 Schema v2）：由 LLM 输出字符偏移改为输出精确原文子串 `surface / quote` 与同段 `occurrence`，由 `expkit/synth/grounding.py` 确定性反算 `[start_char, end_char]`；`diff.py` 改为同段字符跨度 IoU 一对一配对并生成并集审定表 `review-windows-*.csv` 与跨段聚类草稿 `cluster-draft.csv`；运行后经 `expkit/synth/blind_pool.py` 单盲池化产 `gold/v1.1`。
   3. **公平评测流水线**：`window_scope.py` 基于旁路溯源表切出 37 段窗口子图；`matching.py::match_entities_funnel` 解除 200 实体限制；`rule_layer.py` + `fact_retention.py` 构成 Track A + Track B 双轨评分。
   4. **终评模型角色绑定切换（2026-11-24 用户裁决）**：`s_main` / `answer_open` / `answer_closed` 经本机 `claude -p` 执行 `glm-5.3`；双裁判异源定为 `judge_a` 经 `claude -p` 执行 `glm-5.4`、`judge_b` 经本机 `agy -p`（`runtime/agy_cli.py`）执行 `gemini-4-hydrogen`。覆盖此前 2026-11-19 的“10 个 chat 角色全 deepseek 占位”配置。
@@ -273,7 +286,7 @@
 
 - **两层标注**：`mentions` + 结构化 `statements`；**独立 `relations` 标注层取消**——其全部信息或可由 `statements+mentions` 推导、或属审定产物，保留只会同一事实标两遍、分歧双计。
 - **statements 有主体**：`{text, subj, obj, pred, pred_free, qualifiers, span}`；`subj` 必须特定实体/概念（组引用）；内容 =【与另一实体的关系】（`obj`=组引用）或【既定属性】（`obj`=明确属性值）；纯品质/技艺评价、修辞描绘、无实体主语叙述不提取（即使谓语形式陈述）；语法位置无关——定语内离散事实照提。
-- **谓词标注期受控（旧 98 表，已被 v12 的 59 单向规范谓词覆盖）**：`pred ∈ 受控 98 表 ∪ unmapped`（属性断言与无相容项关系走 `unmapped + pred_free`，不硬塞）；`mention type ∈ 九类 ∪ other`；代词不列 mention；`qualifiers` 自由键按需填、无则省略；一句话多属性/多关系/多端点拆多条。
+- **谓词标注期受控（旧 98 表，已被 v12 的 81 单向规范谓词覆盖）**：`pred ∈ 受控 98 表 ∪ unmapped`（属性断言与无相容项关系走 `unmapped + pred_free`，不硬塞）；`mention type ∈ 九类 ∪ other`；代词不列 mention；`qualifiers` 自由键按需填、无则省略；一句话多属性/多关系/多端点拆多条。
 - **关系金标 = 派生视图**（`synth/deriver`，0b 装置组件）：`subj`/`obj` 均组引用的主张派生为边、限定随行；属性/端点无效/`unmapped` 全计数披露（`derive-meta.json`，链接损耗率出处）；方向不在此层（1a 审定）。口径（ANALYSIS-PLAN）：E1 关系 recall 是断言 recall × 端点链接率的派生视图，论文如实声明；断言层含属性主张，S 系 `"authorial generalization"` 类评价主张按目标本体计为超范围。
 - **回归测试集与校验**：三轮试点（密集段，累计 ≈¥2.4）18 判定案例固化于 `tests/fixtures/extract-regression-cases.json`；提示词/准则改动后设 `EXTRACT_REGRESSION_API=1` 复跑真实 API 回归（≈¥0.35/次，默认跳过）。few-shot 人造短文示例与校验规则的自洽由 `test_exp_preannotate` 的 `fewshot_selfconsistent` 守卫。
 - 原待裁决“E1 关系限定正确率接线”随 v2 自然解决：派生边 qualifiers 随行继承，评分侧接线在 0c 编排时落。

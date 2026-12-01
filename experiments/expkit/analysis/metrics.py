@@ -3,12 +3,11 @@ from __future__ import annotations
 
 
 def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
-    """TP 要求匹配成立且 gold/sys 类型一致。类型不符的匹配计 type_errors，
-    不计入 fp 与 fn（与 CoNLL 式双计不同，系本项目保守口径）。
+    """TP 要求匹配成立且 gold/sys 类型一致。
+    计数拆为互斥三桶：tp（配对且类型对）、type_errors（配对但类型错）、fp/fn（未配对纯误报/纯漏报），
     对账恒等式：tp + fp + type_errors = |sys|，tp + fn + type_errors = |gold|。
-    fp/fn 由减法推导，假设每个 sys_id/gold_id 至多出现在一条匹配中。
-    该假设由匹配协议的 adjudicate_match_pairs（一对一竞争裁决）保证，不是由数据保证；
-    若绕过裁决直接喂候选配对，fp/fn 会被重复计数而虚高。"""
+    严格精确率与严格召回率分母分别为 |sys|（= tp + fp + type_errors）与 |gold|（= tp + fn + type_errors），
+    确保类型错误同时惩罚严格 P 与严格 R（防止从分母中扣掉 type_errors 导致错型越多 F1 越高的失真）。"""
     tp = type_errors = 0
     for m in matches:
         if gold[m["gold_id"]]["type"] == sys_entities[m["sys_id"]]["type"]:
@@ -17,8 +16,10 @@ def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
             type_errors += 1
     fp = len(sys_entities) - tp - type_errors
     fn = len(gold) - tp - type_errors
-    p = tp / (tp + fp) if tp + fp else 0.0
-    r = tp / (tp + fn) if tp + fn else 0.0
+    p_denom = tp + fp + type_errors
+    r_denom = tp + fn + type_errors
+    p = tp / p_denom if p_denom else 0.0
+    r = tp / r_denom if r_denom else 0.0
     f1 = 2 * p * r / (p + r) if p + r else 0.0
     r_tp = len(matches)
     r_fp = max(0, len(sys_entities) - r_tp)
@@ -40,14 +41,16 @@ def aggregate_entity_scores(per_window_scores: list[dict]) -> dict:
     """6.D5 / M2 方案 B：按窗口一对一评测后微平均聚合实体计数与 P/R/F1。
 
     每个窗口内部满足 tp_w + fp_w + type_errors_w = |sys_w| 与 tp_w + fn_w + type_errors_w = |gold_w|，
-    跨窗口求和后对账恒等式严格保持，同时允许全书归并后的单个 sys_id 在不同章窗口分别一对一命中。
+    跨窗口求和后对账恒等式严格保持，严格 P/R 分母含 type_errors，同时允许全书归并后的单个 sys_id 在不同章窗口分别一对一命中。
     """
     tp = sum(int(s["tp"]) for s in per_window_scores)
     fp = sum(int(s["fp"]) for s in per_window_scores)
     fn = sum(int(s["fn"]) for s in per_window_scores)
     te = sum(int(s["type_errors"]) for s in per_window_scores)
-    p = tp / (tp + fp) if (tp + fp) else 0.0
-    r = tp / (tp + fn) if (tp + fn) else 0.0
+    p_denom = tp + fp + te
+    r_denom = tp + fn + te
+    p = tp / p_denom if p_denom else 0.0
+    r = tp / r_denom if r_denom else 0.0
     f1 = 2 * p * r / (p + r) if (p + r) else 0.0
 
     r_tp = sum(int(s["relaxed"]["tp"]) for s in per_window_scores)
@@ -190,67 +193,74 @@ def score_relations(
         pair_tp / aligned_pairs_n if aligned_pairs_n else 0.0
     )
 
-    # ---- 3) 三元组预备与匹配（仅同契约系统对外计分） ----
-    gold_by_key: dict[tuple, dict] = {}
+    # ---- 3) 三元组预备与一对一匹配（先在金标空间去重，确保 gold_n 恒定且不随系统 g2s 缩水） ----
+    unique_gold_rels: list[dict] = []
+    seen_gold_triplets: set[tuple[str, str, str, str]] = set()
     merged = 0
-    unmapped_n = 0
     for gr in gold_rels:
+        g_sym = _is_sym_gold(gr)
+        g_ep = _canon_ep(gr["subj"], gr["obj"], g_sym)
+        g_dir = "<->" if g_sym else str(gr.get("dir", "->"))
+        g_key = (g_ep[0], g_ep[1], gr["pred"], g_dir)
+        if g_key in seen_gold_triplets:
+            merged += 1
+            continue
+        seen_gold_triplets.add(g_key)
+        unique_gold_rels.append(gr)
+
+    gold_n = len(unique_gold_rels)
+    aligned_gold_list: list[tuple[str, str, dict]] = []
+    unmapped_n = 0
+    for gr in unique_gold_rels:
         s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
         if s_m is None or o_m is None:
             unmapped_n += 1
-            continue
-        ep = _canon_ep(s_m, o_m, _is_sym_gold(gr))
-        strict_key = (*ep, gr["pred"])
-        if strict_key in gold_by_key:
-            merged += 1
-            continue
-        gold_by_key[strict_key] = gr
-    aligned_gold_triplets_n = len(gold_by_key)
-    gold_n = aligned_gold_triplets_n + unmapped_n
+        else:
+            aligned_gold_list.append((s_m, o_m, gr))
+    aligned_gold_triplets_n = len(aligned_gold_list)
 
-    strict_consumed: set[tuple] = set()
+    strict_used: set[int] = set()
     strict_tp = 0
     for sr in sys_rels:
         sr_sym = sr["pred"] in symmetric_preds
-        ep = _canon_ep(sr["subj"], sr["obj"], sr_sym)
-        strict_key = (*ep, sr["pred"])
-        # 兼容金标行自身标了 symmetric=true 但调用方未传 symmetric_preds 的情形
-        alt_key = (_unordered_pair(sr["subj"], sr["obj"])[0],
-                   _unordered_pair(sr["subj"], sr["obj"])[1],
-                   sr["pred"])
-        matched_key = None
-        if strict_key in gold_by_key and strict_key not in strict_consumed:
-            matched_key = strict_key
-        elif (alt_key in gold_by_key and alt_key not in strict_consumed
-              and _is_sym_gold(gold_by_key[alt_key])):
-            matched_key = alt_key
-        if matched_key is not None:
-            gr_hit = gold_by_key[matched_key]
-            is_sym = sr_sym or _is_sym_gold(gr_hit)
-            if is_sym or sr.get("dir", "->") == gr_hit.get("dir", "->"):
-                strict_tp += 1
-                strict_consumed.add(matched_key)
+        sr_undir = bool(sr.get("undirected"))
+        for idx, (s_m, o_m, gr) in enumerate(aligned_gold_list):
+            if idx in strict_used or sr["pred"] != gr["pred"]:
+                continue
+            is_sym = sr_sym or _is_sym_gold(gr)
+            if is_sym:
+                if _unordered_pair(sr["subj"], sr["obj"]) != _unordered_pair(s_m, o_m):
+                    continue
+            else:
+                if sr_undir:
+                    continue
+                if (sr["subj"], sr["obj"]) != (s_m, o_m):
+                    continue
+                if sr.get("dir", "->") != gr.get("dir", "->"):
+                    continue
+            strict_used.add(idx)
+            strict_tp += 1
+            break
 
-    lenient_used: set[str] = set()
+    lenient_used: set[int] = set()
     lenient_tp = 0
     for sr in sys_rels:
         sr_undir = bool(sr.get("undirected")) or (sr["pred"] in symmetric_preds)
-        for strict_key, gr in gold_by_key.items():
-            if gr["id"] in lenient_used:
+        for idx, (s_m, o_m, gr) in enumerate(aligned_gold_list):
+            if idx in lenient_used:
                 continue
-            g_ep = strict_key[:2]
             gr_sym = _is_sym_gold(gr)
             if sr_undir or gr_sym:
-                ep_ok = g_ep in ((sr["subj"], sr["obj"]), (sr["obj"], sr["subj"]))
+                ep_ok = _unordered_pair(sr["subj"], sr["obj"]) == _unordered_pair(s_m, o_m)
                 dir_ok = True
             else:
-                ep_ok = g_ep == (sr["subj"], sr["obj"])
+                ep_ok = (sr["subj"], sr["obj"]) == (s_m, o_m)
                 dir_ok = sr.get("dir", "->") == gr.get("dir", "->")
             if not ep_ok or not dir_ok:
                 continue
             if sr["pred"] == gr["pred"] or _compat(sr["pred"], gr["pred"], compat_classes):
                 lenient_tp += 1
-                lenient_used.add(gr["id"])
+                lenient_used.add(idx)
                 break
 
     # ---- 4) 6.D2 结构有效性属性栏（只解释不计分） ----
@@ -281,21 +291,21 @@ def score_relations(
     # ---- 5) 6.D2 + M1 附录二分归因 ----
     sys_undir_pairs = {_unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels}
     has_edge_n = sum(
-        1 for strict_key in gold_by_key
-        if _unordered_pair(strict_key[0], strict_key[1]) in sys_undir_pairs
+        1 for s_m, o_m, _ in aligned_gold_list
+        if _unordered_pair(s_m, o_m) in sys_undir_pairs
     )
     missing_edge_n = aligned_gold_triplets_n - has_edge_n
     if schema_constrained:
-        matched_strict_n = len(strict_consumed)
+        matched_strict_n = len(strict_used)
         matched_lenient_only_n = sum(
-            1 for strict_key, gr in gold_by_key.items()
-            if strict_key not in strict_consumed and gr["id"] in lenient_used
+            1 for idx in range(aligned_gold_triplets_n)
+            if idx not in strict_used and idx in lenient_used
         )
         wrong_pred_or_dir_n = sum(
-            1 for strict_key, gr in gold_by_key.items()
-            if strict_key not in strict_consumed
-            and gr["id"] not in lenient_used
-            and _unordered_pair(strict_key[0], strict_key[1]) in sys_undir_pairs
+            1 for idx, (s_m, o_m, _) in enumerate(aligned_gold_list)
+            if idx not in strict_used
+            and idx not in lenient_used
+            and _unordered_pair(s_m, o_m) in sys_undir_pairs
         )
         error_attribution = {
             "endpoint_unaligned": unmapped_n,
