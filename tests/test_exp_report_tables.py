@@ -138,7 +138,7 @@ def test_segment_counts_add_up_to_each_round_rule_layer_counts(fx: dict):
     expected = {"r1": ([6, 1, 0], [3, 2, 0]), "r2": ([4, 3, 2], [2, 1, 1])}
     for run_id, scored in _per_run_scores(fx).items():
         counts = report_tables.segment_counts_for_run(
-            fx["runs"] / "glm" / "Twostage" / run_id, track="glm", system="Twostage", run_id=run_id, ctx=ctx
+            fx["runs"] / "glm" / "Twostage" / run_id, track="glm", ctx=ctx
         )
         ent = [sum(c[i] for c in counts["entity"].values()) for i in range(3)]
         rel = [sum(c[i] for c in counts["relation"].values()) for i in range(3)]
@@ -155,7 +155,7 @@ def test_false_positives_are_placed_where_the_name_appears_not_where_the_system_
     """系统自报的来源段不参与定位：Caravaggio 自报出自第 169 页，但他的名字只在第 170 页出现。"""
     ctx = report_tables.load_segment_context(fx["gold"], fx["windows"])
     counts = report_tables.segment_counts_for_run(
-        fx["runs"] / "glm" / "Twostage" / "r1", track="glm", system="Twostage", run_id="r1", ctx=ctx
+        fx["runs"] / "glm" / "Twostage" / "r1", track="glm", ctx=ctx
     )
     fp_by_segment = {seg: c[1] for seg, c in counts["entity"].items()}
     assert fp_by_segment == {S169: 0.0, S170: 1.0, S361: 0.0}

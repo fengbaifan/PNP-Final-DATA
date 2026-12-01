@@ -2,6 +2,7 @@
 import csv
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -43,6 +44,11 @@ class FakeClient:
         return {"usd": 0.0, "tokens_in": 1, "tokens_out": 1, "calls": 1, **kw}
 
 
+def _layer_names() -> list[str]:
+    """审计有哪些层，以 configs/layers.json 的层规格为准。"""
+    return list(json.loads(Path(cli_synth.DEFAULT_LAYERS).read_text(encoding="utf-8"))["layers"])
+
+
 def _windows_fixture(tmp_path):
     src = tmp_path / "sources"
     src.mkdir()
@@ -79,7 +85,7 @@ def test_cmd_extract(tmp_path, monkeypatch):
         assert not (drafts / role / "windows-ch7" / "relations.csv").exists()
         cost = (drafts / role / "windows-ch7" / "cost.jsonl").read_text(encoding="utf-8")
         assert '"system": "synth"' in cost            # 成本行口径
-        for layer in cli_synth.AUDIT_LAYERS:          # 审计层不产出
+        for layer in _layer_names():                    # 审计层不产出
             assert not (drafts / role / f"{layer}.csv").exists()
     assert fake.n == 2 * 1                            # 2 角色 × 1 段
 
@@ -87,7 +93,7 @@ def test_cmd_extract(tmp_path, monkeypatch):
 def test_cmd_preannotate(tmp_path, monkeypatch):
     """preannotate 子命令（收窄后）：只做审计表预裁决（E2 轨道），不碰窗口。"""
     audit = tmp_path / "audit"; audit.mkdir()
-    for layer in cli_synth.AUDIT_LAYERS:              # 每层 1 行、仅键列
+    for layer in _layer_names():                    # 每层 1 行、仅键列
         (audit / f"{layer}.csv").write_text(
             f"id,subject_ku_id\n{layer}-1,units/x\n", encoding="utf-8")
     models = tmp_path / "models.json"
@@ -99,7 +105,7 @@ def test_cmd_preannotate(tmp_path, monkeypatch):
     cli_synth.main(["preannotate", "--models", str(models),
                     "--audit", str(audit), "--out", str(drafts)])
     for role in ("draft_a", "draft_b"):
-        for layer in cli_synth.AUDIT_LAYERS:
+        for layer in _layer_names():
             assert (drafts / role / f"{layer}.csv").exists()
         assert not (drafts / role / "windows-ch7").exists()   # 窗口抽取不产出
         cost = (drafts / role / "cost.jsonl").read_text(encoding="utf-8")
@@ -107,14 +113,37 @@ def test_cmd_preannotate(tmp_path, monkeypatch):
     assert fake.n == 2 * 5                            # 2 角色 × 5 层各 1 行
 
 
+def test_preannotate_walks_the_layers_of_the_layer_spec(tmp_path, monkeypatch):
+    """审计有哪些层以层规格为准：规格里只有两层，就只预裁决这两层。"""
+    keep = ("entities", "relations")
+    audit = tmp_path / "audit"
+    audit.mkdir()
+    for layer in keep:
+        (audit / f"{layer}.csv").write_text(f"id,subject_ku_id\n{layer}-1,units/x\n", encoding="utf-8")
+    spec = tmp_path / "layers.json"
+    spec.write_text(json.dumps({"layers": {layer: {"id": "id"} for layer in keep}}), encoding="utf-8")
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"roles": {}}), encoding="utf-8")
+    fake = FakeClient()
+    monkeypatch.setattr("experiments.expkit.runtime.llm.client_for_role",
+                        lambda models, role: fake)
+
+    cli_synth.main(["preannotate", "--models", str(models), "--audit", str(audit),
+                    "--out", str(tmp_path / "drafts"), "--layers-config", str(spec)])
+
+    assert fake.n == 2 * len(keep)
+    for role in ("draft_a", "draft_b"):
+        assert sorted(p.stem for p in (tmp_path / "drafts" / role).glob("*.csv")) == ["entities", "relations"]
+
+
 def test_cmd_diff(tmp_path):
     layers_cfg = tmp_path / "layers.json"
     layers_cfg.write_text(json.dumps({"layers": {
-        layer: {"id": "id"} for layer in cli_synth.AUDIT_LAYERS}}), encoding="utf-8")
+        layer: {"id": "id"} for layer in _layer_names()}}), encoding="utf-8")
     drafts = tmp_path / "drafts"
     for role, verdict in (("a", "accept"), ("b", "accept")):
         d = drafts / role; d.mkdir(parents=True)
-        for layer in cli_synth.AUDIT_LAYERS:
+        for layer in _layer_names():
             (d / f"{layer}.csv").write_text(
                 f"id,verdict\n{layer}-1,{verdict}\n", encoding="utf-8")
         w = d / "windows-ch7"; w.mkdir()
@@ -130,6 +159,25 @@ def test_cmd_diff(tmp_path):
                     "--layers-config", str(layers_cfg)])
     assert (out / "merged-entities.csv").exists()
     assert (out / "windows-ch7" / "disputes-windows-mentions.csv").exists()
+
+
+def test_diff_walks_the_layers_of_the_layer_spec(tmp_path):
+    """审计比对按层规格走：规格里没有的层不比，也不会因为草稿目录里缺它的表而报错。"""
+    keep = ("statements", "fields")
+    spec = tmp_path / "layers.json"
+    spec.write_text(json.dumps({"layers": {layer: {"id": "id"} for layer in keep}}), encoding="utf-8")
+    drafts = tmp_path / "drafts"
+    for role, verdict in (("a", "accept"), ("b", "accept")):
+        d = drafts / role
+        d.mkdir(parents=True)
+        for layer in keep:
+            (d / f"{layer}.csv").write_text(f"id,verdict\n{layer}-1,{verdict}\n", encoding="utf-8")
+    out = tmp_path / "synth"
+
+    cli_synth.main(["diff", "--drafts", str(drafts), "--roles", "a,b", "--chapters", "7",
+                    "--out", str(out), "--layers-config", str(spec), "--only", "audit"])
+
+    assert sorted(p.name for p in out.glob("merged-*.csv")) == ["merged-fields.csv", "merged-statements.csv"]
 
 
 def test_cmd_calibration(tmp_path):

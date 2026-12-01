@@ -6,9 +6,14 @@ data/output/scores/<version>/。
 None（桩），evidence_localization 键不写，避免占位值被当真。限定正确率待
 答案键限定接线后启用，gold 无 qualifiers 时同样不写。语义支持率与
 限定判分中需裁判的成分由裁判层补充写入同一输出目录。评分开始前先
-删除 --out 下旧的 rule_layer.json 与 summary.md（防陈旧产物冒充新结果）；
+删除 --out 下旧的 rule_layer.json、entities_e1.md 与 relations_d2.md（防陈旧产物冒充新结果）；
 中途任一 run 异常则整体失败，不写部分结果。匹配表里某一轮没有已确认配对落进
 评测范围时同样拒评并点名轮次（取配对经 expkit/match/match_table）。
+
+产出：`rule_layer.json`（逐轮全部指标的机器可读结果）、`entities_e1.md` 与 `relations_d2.md`（逐轮明细表）。
+
+实体按窗口分组取配对（`window_entity_groups`）与匹配结果的逐条清单（`metrics.entity_outcomes`、
+`metrics.match_endpoint_pairs`）只有这一份定义：这里的计分与论文表的段级分解（`report_tables`）都用它。
 """
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ import sys
 from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
+from experiments.expkit.eval import window_scope
 from experiments.expkit.match import match_table
 from experiments.expkit.runtime import cost
 from experiments.expkit.freeze import inputs
@@ -63,6 +69,43 @@ def _parse_gold_qualifiers(row: dict) -> dict[str, str]:
     return out
 
 
+def window_entity_groups(
+    run_dir: Path,
+    windows_dir: Path | None,
+    gold: dict,
+    entities: dict,
+    *,
+    track: str = "",
+) -> list[tuple]:
+    """实体按窗口分组评测（6.D5 / M2 方案 B）的分组结果，实体计分与论文表的段级分解共用这一份。
+
+    每组是 (章号, 该组金标实体, 评测范围内的系统实体, 落进范围的已确认配对)。启用多章窗口时按章各投影一次、
+    各取一次配对，章号取窗口的章；其余情况只有一组，章号为 None，范围是整个投影（`entities`）。
+    分组后合起来一条配对都没有时，按单组口径再取一次，让取配对的函数照常拒评并点名轮次。
+    """
+    system, run_id = run_dir.parent.name, run_dir.name
+    groups = match_table.partition_gold_by_window(gold["entities"], windows_dir, gold["relations"])
+    if groups is None:
+        landed = match_table.confirmed_pairs_for_run(
+            gold["matches"], system, run_id, entities, track=track, gold_entities=gold["entities"]
+        )
+        return [(None, gold["entities"], entities, landed)]
+
+    out = []
+    for chapter, chapter_gold in groups:
+        projected = window_scope.project_run_to_window(run_dir, windows_dir, chapters=(chapter,))["entities"]
+        landed = match_table.confirmed_pairs_for_run(
+            gold["matches"], system, run_id, projected,
+            track=track, gold_entities=chapter_gold, allow_empty_landed=True,
+        )
+        out.append((chapter, chapter_gold, projected, landed))
+    if any(projected for _, _, projected, _ in out) and not any(landed for _, _, _, landed in out):
+        match_table.confirmed_pairs_for_run(
+            gold["matches"], system, run_id, entities, track=track, gold_entities=gold["entities"]
+        )
+    return out
+
+
 def score_run(
     run_dir: Path,
     gold: dict,
@@ -79,7 +122,6 @@ def score_run(
     if b is None:
         # 这里认定系统目录下的每个子目录都是一轮：连 entities.csv 都没有即报错，不静默跳过
         raise run_bundle.RunBundleError(f"{run_dir}：不是一轮 run 目录（没有 {run_bundle.ROUND_MARKER}）")
-    from experiments.expkit.eval import window_scope
     if windows_dir is not None:
         # 严禁在评分阶段向只读冻结的 data/runs/ 目录反向写入文件；窗口成员清单仅按需落到 scores/ 下
         proj = window_scope.project_run_to_window(run_dir, windows_dir)
@@ -96,9 +138,7 @@ def score_run(
     relations = proj["relations"]
     rel_meta = proj["relation_meta"]
     ext_exp = proj["external_expansion"]
-    win_groups = match_table.partition_gold_by_window(
-        gold["entities"], windows_dir, gold["relations"]
-    )
+    groups = window_entity_groups(run_dir, windows_dir, gold, entities, track=track)
     result: dict = {}
     if track:
         result["track"] = track
@@ -117,47 +157,26 @@ def score_run(
     ):
         result["external_expansion"] = ext_exp
 
-    if win_groups is not None:
+    matches = [m for _, _, _, landed in groups for m in landed]
+    if groups[0][0] is not None:
         # 6.D5 / M2 方案 B：按章窗口独立投影并一对一计实体分，再微平均聚合
-        matches = []
         per_win_scores: list[dict] = []
         by_win_ent: dict[str, dict] = {}
-        for ch, ch_gold_ents in win_groups:
-            proj_ch = window_scope.project_run_to_window(
-                run_dir, windows_dir, chapters=(ch,)
-            )
-            m_ch = match_table.confirmed_pairs_for_run(
-                gold["matches"],
-                run_dir.parent.name,
-                run_dir.name,
-                proj_ch["entities"],
-                track=track,
-                gold_entities=ch_gold_ents,
-                allow_empty_landed=True,
-            )
-            matches.extend(m_ch)
-            sc_ch = metrics.score_entities(ch_gold_ents, proj_ch["entities"], m_ch)
+        for chapter, chapter_gold, projected, landed in groups:
+            sc_ch = metrics.score_entities(chapter_gold, projected, landed)
             per_win_scores.append(sc_ch)
-            by_win_ent[f"ch{ch}"] = sc_ch
-        if entities and not matches:
-            # 全部章窗口合起来仍无一条已确认配对落入评测范围，触发标准拒评
-            match_table.confirmed_pairs_for_run(
-                gold["matches"], run_dir.parent.name, run_dir.name, entities,
-                track=track, gold_entities=gold["entities"]
-            )
+            by_win_ent[f"ch{chapter}"] = sc_ch
         result["entity"] = metrics.aggregate_entity_scores(per_win_scores)
         if "window_scope" in result:
             result["window_scope"]["entity_matching_mode"] = "per_window_micro"
             result["window_scope"]["entity_by_window"] = by_win_ent
     else:
         # 单窗或未启用窗口：单组配对与计分
-        matches = match_table.confirmed_pairs_for_run(
-            gold["matches"], run_dir.parent.name, run_dir.name, entities,
-            track=track, gold_entities=gold["entities"])
-        result["entity"] = metrics.score_entities(gold["entities"], entities, matches)
-    # 不输出边界错误分解（合并/拆分）：该统计在裁决后恒为 0，而 render_summary 是全量
-    # 展平 block.items()，会把这些 0 逐行印进 summary.md——即"看起来测过而且没错"。
-    # 统计实现已移除（2026-11-27），边界主张改由案例台账 e1-boundary-case-study.md 承载，
+        _, chapter_gold, projected, landed = groups[0]
+        result["entity"] = metrics.score_entities(chapter_gold, projected, landed)
+    # 不输出边界错误分解（合并/拆分）：该统计在裁决后恒为 0，印进报表会像是“测过而且没错”。
+    # 统计实现已移除（2026-11-27）。
+    # 边界主张改由案例台账 e1-boundary-case-study.md 承载，
     # 重启口径见 e1-entity-boundary-decomposition.md（已归档）§1.2 与 §0。
     g2s = {m["gold_id"]: m["sys_id"] for m in matches}
     gold_rels = [{"id": r["id"], "subj": r["subj"], "obj": r["obj"],
@@ -294,7 +313,7 @@ def main(argv: list[str] | None = None) -> None:
         "span_resolver": spans.make_resolver(Path(args.sources)) if args.sources else None,
     }
     out = Path(args.out)
-    for name in ("rule_layer.json", "summary.md", "entities_e1.md", "relations_d2.md"):
+    for name in ("rule_layer.json", "entities_e1.md", "relations_d2.md"):
         (out / name).unlink(missing_ok=True)
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
     trk_filter = {x.strip() for x in args.tracks.split(",") if x.strip()} if args.tracks else None
@@ -326,8 +345,6 @@ def main(argv: list[str] | None = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "rule_layer.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out / "summary.md").write_text(
-        reportgen.render_summary(results), encoding="utf-8")
     (out / "entities_e1.md").write_text(
         reportgen.render_e1_entities(results), encoding="utf-8")
     (out / "relations_d2.md").write_text(

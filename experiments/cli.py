@@ -2,7 +2,7 @@
 
 围绕「抽取金标 -> 问答金标 -> E1 -> E2 -> E3 -> E4」六大执行阶段收敛全链路命令：
 - `status`          一屏展示配置校验 + 六大阶段（抽取金标/问答金标/E1/E2/E3/E4）实时在盘进度
-- `validate-matrix` 校验 `matrix.yaml` 与 `models.json` 交叉一致性
+- `validate-matrix` 校验 `matrix.yaml` 与 `models.json` 角色定义、`layers.json` 层规格的交叉一致性
 - `run`             按 `matrix.yaml` 运行任一 E1 基线（自动双轨隔离框架 workdir）或组装 `Ours-*` 沙箱
 - `eval`            按固定依赖顺序串起 E1 `cli_match -> rule_layer -> [fact_retention / judge_layer] -> report_tables`
 - `e2-eval`         汇总 E2 全书五层抽样审计（母体加权 CI + book/external 零污染检验）
@@ -31,8 +31,8 @@ DEFAULT_GOLD_BY_VERSION = {
     "adjudicated": "experiments/data/gold/adjudicated",
     "pooled": "experiments/data/gold/pooled",
 }
-E3_ALL_CONDITIONS = ("ClosedBook", "BookRAG", "KB", "BookPlusKB", "GraphRAG", "LightRAG")
-AUDIT_LAYERS = ("entities", "statements", "relations", "decisions", "fields")
+# 可选扩展对照条件 KB-Enriched 用的索引：只在 e3-index --with-enriched 时构建。
+ENRICHED_KB_INDEX = "kb_enriched.npz"
 
 
 def cmd_validate_matrix(_args: argparse.Namespace) -> int:
@@ -43,7 +43,7 @@ def cmd_validate_matrix(_args: argparse.Namespace) -> int:
         return 1
     systems = matrix.load_systems()
     tracks = matrix.known_tracks()
-    print(f"OK: matrix.yaml consistent with models.json "
+    print(f"OK: matrix.yaml consistent with models.json and layers.json "
           f"({len(systems)} systems across tracks {list(tracks)})")
     return 0
 
@@ -65,7 +65,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     data_root = runs_root.parent
     errs = matrix.validate_matrix_consistency()
     print("=== 0. 实验配置健康度 ===")
-    print("  matrix/models 一致性:", "PASS" if not errs else f"FAIL ({len(errs)} 项异常)")
+    print("  配置一致性:", "PASS" if not errs else f"FAIL ({len(errs)} 项异常)")
     for e in errs:
         print(f"    - {e}")
 
@@ -120,7 +120,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     audit_dir = data_root / "audit"
     draft_dir = data_root / "drafting" / "drafts"
     synth_dir = data_root / "drafting" / "synth"
-    for layer in AUDIT_LAYERS:
+    for layer in matrix.audit_layers():
         acsv = audit_dir / f"{layer}.csv"
         n_rows = sum(1 for _ in csv.DictReader(open(acsv, encoding="utf-8-sig"))) if acsv.is_file() else 0
         da_ok = (draft_dir / "draft_a" / f"{layer}.csv").is_file()
@@ -130,18 +130,20 @@ def cmd_status(args: argparse.Namespace) -> int:
 
     print("\n=== ⑤ & ⑥ E3 下游问答 / E4 稳定性 / 报告完备度 ===")
     qa_runs_dir = runs_root / "qa"
+    main_conds = matrix.main_qa_conditions()
     done_conds = [
-        c for c in E3_ALL_CONDITIONS
+        c for c in main_conds
         if qa_runs_dir.is_dir() and any((qa_runs_dir / c).rglob("answers.csv"))
     ]
-    print(f"  E3 已产答条件 ({len(done_conds)}/6): {', '.join(done_conds) if done_conds else 'none'}")
+    print(f"  E3 已产答条件 ({len(done_conds)}/{len(main_conds)}): {', '.join(done_conds) if done_conds else 'none'}")
     e4_pdir = runs_root / "E4" / "perturb"
+    e4_variants = [f"{name}-{version}" for name, version in matrix.e4_perturbations()]
     e4_done = sorted(
         p.name for p in e4_pdir.iterdir()
         if p.is_dir() and not p.name.startswith("_") and run_bundle.is_run_dir(p)
     ) if e4_pdir.is_dir() else []
-    print(f"  E4 扰动变体 ({len(e4_done)}/6): {', '.join(e4_done) if e4_done else 'none'}")
-    for ver in ("synth-draft", "adjudicated", "pooled"):
+    print(f"  E4 扰动变体 ({len(e4_done)}/{len(e4_variants)}): {', '.join(e4_done) if e4_done else 'none'}")
+    for ver in DEFAULT_GOLD_BY_VERSION:
         v_sc = scores_root / ver / "e1" / "rule_layer.json"
         v_rp = scores_root.parent / "reports" / ver / "e1_main_table.md"
         print(f"  reports[{ver:11s}]: e1_scores={'YES' if v_sc.is_file() else 'NO ':3s} | paper_tables={'YES' if v_rp.is_file() else 'NO ':3s}")
@@ -303,23 +305,24 @@ def cmd_e2_eval(args: argparse.Namespace) -> int:
 def cmd_e3_index(args: argparse.Namespace) -> int:
     idx_dir = Path(args.index_dir)
     idx_dir.mkdir(parents=True, exist_ok=True)
+    index_files = matrix.e3_indexes()
     cmds = [
         [
             sys.executable, "-m", "experiments.expkit.qa.retrieval",
             "--mode", "book", "--chapters", args.chapters,
-            "--inputs", args.sources_md, "--out", str(idx_dir / "book.npz"),
+            "--inputs", args.sources_md, "--out", str(idx_dir / index_files["book"]),
         ],
         [
             sys.executable, "-m", "experiments.expkit.qa.retrieval",
             "--mode", "kb", "--kb-scope", "book", "--chapters", args.chapters,
-            "--inputs", args.tables, "--out", str(idx_dir / "kb.npz"),
+            "--inputs", args.tables, "--out", str(idx_dir / index_files["kb"]),
         ],
     ]
     if args.with_enriched:
         cmds.append([
             sys.executable, "-m", "experiments.expkit.qa.retrieval",
             "--mode", "kb", "--kb-scope", "all", "--chapters", args.chapters,
-            "--inputs", args.tables, "--out", str(idx_dir / "kb_enriched.npz"),
+            "--inputs", args.tables, "--out", str(idx_dir / ENRICHED_KB_INDEX),
         ])
     for cmd in cmds:
         print("CMD:", " ".join(shlex.quote(c) for c in cmd))
@@ -348,9 +351,14 @@ def _auto_find_framework_dir(fw_slug: str, track: str, is_graphrag: bool) -> Pat
 
 def cmd_e3_run(args: argparse.Namespace) -> int:
     conds = [x.strip() for x in args.conditions.split(",") if x.strip()]
+    cond_specs = matrix.qa_conditions()
+    undeclared = [c for c in conds if c not in cond_specs]
+    if undeclared:
+        raise SystemExit(f"问答条件 {undeclared} 未在 matrix.yaml 的 qa_conditions 里声明（可选：{list(cond_specs)}）")
     idx_dir = Path(args.index_dir)
+    index_files = matrix.e3_indexes()
     for cond in conds:
-        role = args.answer_role or ("answer_closed" if cond == "ClosedBook" else "answer_open")
+        role = args.answer_role or cond_specs[cond]["role"]
         cmd = [
             sys.executable, "-m", "experiments.runners.qa.qa_answer",
             "--qa", args.qa,
@@ -361,11 +369,11 @@ def cmd_e3_run(args: argparse.Namespace) -> int:
             "--top-k", str(args.top_k),
         ]
         if cond in ("BookRAG", "BookPlusKB"):
-            cmd += ["--book-index", str(idx_dir / "book.npz")]
+            cmd += ["--book-index", str(idx_dir / index_files["book"])]
         if cond in ("KB", "BookPlusKB"):
-            cmd += ["--kb-index", str(idx_dir / "kb.npz")]
+            cmd += ["--kb-index", str(idx_dir / index_files["kb"])]
         elif cond == "KB-Enriched":
-            cmd += ["--kb-index", str(idx_dir / "kb_enriched.npz")]
+            cmd += ["--kb-index", str(idx_dir / ENRICHED_KB_INDEX)]
         elif cond == "GraphRAG":
             gdir = Path(args.graphrag_index_dir) if args.graphrag_index_dir else _auto_find_framework_dir("graphrag", args.track, True)
             if not gdir:
@@ -583,7 +591,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--scores", default="experiments/data/output/scores")
     p_st.set_defaults(func=cmd_status)
 
-    p_vm = sub.add_parser("validate-matrix", help="校验 matrix.yaml 与 models.json 一致性")
+    p_vm = sub.add_parser("validate-matrix", help="校验 matrix.yaml 与 models.json、layers.json 的一致性")
     p_vm.set_defaults(func=cmd_validate_matrix)
 
     p_run = sub.add_parser("run", help="按 matrix.yaml 运行指定 E1 基线或组装 Ours-* 沙箱")
@@ -635,7 +643,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_e3r = sub.add_parser("e3-run", help="批量执行 E3 问答六条件作答（支持 --conditions 过滤单跑）")
     p_e3r.add_argument("--run-id", default="r1")
-    p_e3r.add_argument("--conditions", default=",".join(E3_ALL_CONDITIONS))
+    p_e3r.add_argument("--conditions", default=",".join(matrix.main_qa_conditions()),
+                       help="逗号分隔的问答条件（缺省为 matrix.yaml 里全部主条件）")
     p_e3r.add_argument("--qa", default="experiments/data/gold/qa/qa.jsonl")
     p_e3r.add_argument("--out-root", default="experiments/data/runs/qa")
     p_e3r.add_argument("--index-dir", default="experiments/.work/index")
@@ -652,7 +661,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_e3e = sub.add_parser("e3-eval", help="批量执行 E3 六条件规则层评分 + 双裁判评分并生成 e3_qa_table.md")
     p_e3e.add_argument("--version", default="synth-draft")
     p_e3e.add_argument("--run-id", default=None, help="可选：限定匹配指定 run_id 前缀的作答目录")
-    p_e3e.add_argument("--conditions", default=",".join(E3_ALL_CONDITIONS))
+    p_e3e.add_argument("--conditions", default=",".join(matrix.main_qa_conditions()),
+                       help="逗号分隔的问答条件（缺省为 matrix.yaml 里全部主条件）")
     p_e3e.add_argument("--qa", default="experiments/data/gold/qa/qa.jsonl")
     p_e3e.add_argument("--runs-qa", default="experiments/data/runs/qa")
     p_e3e.add_argument("--scores-root", default="experiments/data/output/scores")

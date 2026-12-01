@@ -21,6 +21,7 @@ import io
 from datetime import datetime, timezone
 from pathlib import Path
 
+from experiments.expkit import matrix
 from experiments.expkit.stability import perturb
 from experiments.runners.ours import prepare_ours
 
@@ -33,11 +34,6 @@ E4_WHITELIST = [
     ".agents",
     "01-domain",
     "02-sources/02-Markdown/07_CHP-7.md",
-]
-PERTURB_SPECS = [
-    ("reflow", "p1"), ("reflow", "p2"),
-    ("headers", "p1"), ("headers", "p2"),
-    ("footnotes", "p1"), ("footnotes", "p2"),
 ]
 
 
@@ -106,11 +102,13 @@ def assemble_all(
         sys.exit("[abort] 07_CHP-7.md 哈希与 inputs-manifest.json 不符")
 
     created: list[Path] = []
+    # 要组装哪些扰动沙箱由 matrix.yaml 的 e4_perturbations 决定，收口门禁按同一份清单核对。
+    specs = matrix.e4_perturbations()
 
     # 先算出全部扰动文本并逐个核对确实改动了原文，再拷贝沙箱：任何一种扰动对冻结原文是空操作时
     # 立即中止、不留半成品。否则对应沙箱照常生成，拿到的却是未扰动原文，白跑一轮还浑然不觉。
     perturbed_texts: dict[str, str] = {}
-    for tname, ver in PERTURB_SPECS:
+    for tname, ver in specs:
         slot = f"{tname}-{ver}"
         p_text = perturb.transform(tname, ver, raw_text)
         if p_text == raw_text:
@@ -127,8 +125,7 @@ def assemble_all(
         shutil.copy(E4_PROTO, box / "PROTOCOL.md")
         return box
 
-    # perturb ×6（写入扰动文本，彻底覆盖未扰动原文）
-    for tname, ver in PERTURB_SPECS:
+    for tname, ver in specs:
         slot = f"{tname}-{ver}"
         box = _init_box(f"perturb/{slot}")
         p_text = perturbed_texts[slot]

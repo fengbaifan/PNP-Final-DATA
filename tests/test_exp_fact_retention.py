@@ -32,9 +32,9 @@ def test_fact_retention_auto_zero_without_llm_call():
         "modality": "attributed",
         "attribution": "Malvasia",
     }
-    ctx = fact_retention.build_statement_subgraph_context(
-        stmt, g2s={}, sys_entities={"s1": {"name": "Other", "type": "person"}}, sys_relations=[]
-    )
+    others = {"s1": {"name": "Other", "type": "person"}}
+    neighborhood = fact_retention.statement_neighborhood(stmt, g2s={}, sys_entities=others, sys_relations=[])
+    ctx = fact_retention.render_statement_context(neighborhood, 12, sys_entities=others)
     assert ctx is None
     res = metric.measure(stmt, ctx)
     assert res["score"] == 0.0
@@ -420,16 +420,67 @@ def test_m5_direct_edge_never_truncated_and_order_invariant():
     rels_rev = list(reversed(rels_tail))
 
     meta1: dict = {}
-    ctx1 = fact_retention.build_statement_subgraph_context(
-        stmt, g2s, ents, rels_tail, max_edges_per_node=5, stats_out=meta1
+    ctx1 = fact_retention.render_statement_context(
+        fact_retention.statement_neighborhood(stmt, g2s, ents, rels_tail), 5, sys_entities=ents, stats_out=meta1
     )
-    ctx2 = fact_retention.build_statement_subgraph_context(
-        stmt, g2s, ents, rels_rev, max_edges_per_node=5
+    ctx2 = fact_retention.render_statement_context(
+        fact_retention.statement_neighborhood(stmt, g2s, ents, rels_rev), 5, sys_entities=ents
     )
     assert "Saint Petronilla --[created_by]--> Guercino" in ctx1
     assert meta1["direct_edges"] == 1
     assert meta1["truncated_edges"] == 25
     assert ctx1 == ctx2
+
+
+def _hub_fixture(n_noise: int) -> tuple[dict, dict, dict, list[dict]]:
+    """一条断言 + 一个子图：e1–e2 一条直连边，e2 上另有 n_noise 条旁支边。"""
+    stmt = {"statement_id": "st1", "statement_kind": "relational", "quote": "Guercino painted Saint Petronilla.",
+            "subj": "g1", "pred": "created_by", "obj": "g2"}
+    g2s = {"g1": "e1", "g2": "e2"}
+    ents = {"e1": {"name": "Saint Petronilla", "type": "work"}, "e2": {"name": "Guercino", "type": "person"}}
+    rels = [{"relation_id": "r_direct", "subject_id": "e1", "object_id": "e2", "predicate": "created_by"}]
+    for i in range(n_noise):
+        ents[f"n{i}"] = {"name": f"Unrelated Node {i}", "type": "person"}
+        rels.append({"relation_id": f"rn_{i}", "subject_id": "e2", "object_id": f"n{i}", "predicate": "knew"})
+    return stmt, g2s, ents, rels
+
+
+def test_edge_cap_takes_a_prefix_of_the_ranked_side_edges_from_one_neighborhood_scan():
+    """邻域只扫一遍；换一个单端边上限只是多取几条排好序的旁支边，取的是前缀，直连边不受上限影响。"""
+    stmt, g2s, ents, rels = _hub_fixture(5)
+    meta: dict = {}
+
+    neighborhood = fact_retention.statement_neighborhood(stmt, g2s, ents, rels)
+    two = fact_retention.render_statement_context(neighborhood, 2, sys_entities=ents).splitlines()
+    four = fact_retention.render_statement_context(neighborhood, 4, sys_entities=ents, stats_out=meta).splitlines()
+
+    def side(lines: list[str]) -> list[str]:
+        return [ln for ln in lines if ln.startswith("[边]") and "--[knew]-->" in ln]
+
+    assert two[:2] == four[:2] == ["[节点] e1: Saint Petronilla (type=work)", "[节点] e2: Guercino (type=person)"]
+    assert "[边] Saint Petronilla --[created_by]--> Guercino" in two and "[边] Saint Petronilla --[created_by]--> Guercino" in four
+    assert len(side(two)) == 2 and len(side(four)) == 4
+    assert side(two) == side(four)[:2]
+    assert meta == {"direct_edges": 1, "selected_edges": 5, "total_incident_edges": 6, "truncated_edges": 1}
+
+
+def test_edge_cap_sensitivity_rate_is_zero_when_the_cap_changes_the_context_and_one_when_it_does_not(tmp_path):
+    """8/12/24 上限不变率：旁支边多于上限时，三种上限给出三种上下文（记 0）；旁支边很少时上下文不随上限变（记 1）。"""
+    stmts = [{"statement_id": key, "statement_kind": "relational", "quote": "Guercino painted Saint Petronilla.",
+              "subj": "g1", "pred": "created_by", "obj": "g2"} for key in ("hub", "small")]
+    subgraphs = {}
+    for key, n_noise in (("hub", 40), ("small", 3)):
+        _, g2s, ents, rels = _hub_fixture(n_noise)
+        subgraphs[key] = {"g2s": g2s, "entities": ents, "relations": rels}
+    judge = ScriptJudge(['{"entailment": 1, "epistemic_preserved": null, "reason": "覆盖"}'])
+    rt = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(judge))
+
+    summary = fact_retention.score_fact_retention(stmts, subgraphs, [rt], tmp_path / "out")
+
+    rate = {k: summary[k]["neighborhood_truncation"]["cap_8_12_24_identical_context_rate"] for k in ("hub", "small")}
+    assert rate == {"hub": 0.0, "small": 1.0}
+    assert summary["hub"]["neighborhood_truncation"]["truncated_statements"] == 2      # 两条断言在枢纽子图里都超出 12 条上限
+    assert summary["small"]["neighborhood_truncation"]["truncated_statements"] == 0
 
 
 def test_score_fact_retention_dual_splits_structure_only_and_reuses_no_desc_calls(tmp_path):

@@ -21,7 +21,7 @@ research = [
   "requests>=2.31",
 ]
 experiments = ["requests>=2.31", "numpy>=1.26"]
-# FILL_PIN 已回填：graphrag 3.3.0（Task 9）、lightrag-hku 1.5.7（Task 10，本机 pip 安装实录）
+# 框架钉定版本（本机 pip 安装实录），与 experiments/configs/frameworks.json 一致
 frameworks = ["graphrag==3.3.0", "lightrag-hku==1.5.7"]
 # judge extra（计划 3 Task 1）：deepeval 4.3.3（2026-11-06 实测安装，Python 3.13 可用）
 judge = ["deepeval==4.3.3"]

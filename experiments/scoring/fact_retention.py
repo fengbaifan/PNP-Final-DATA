@@ -107,29 +107,27 @@ def _content_tokens(text: str) -> set[str]:
     return {m.group(0).casefold() for m in _TOKEN_RE.finditer(str(text or ""))}
 
 
-def build_statement_subgraph_context(
+def statement_neighborhood(
     statement: dict,
     g2s: dict[str, str],
     sys_entities: dict[str, dict],
     sys_relations: list[dict],
     entity_meta: dict[str, dict] | None = None,
     relation_meta: dict[str, dict] | None = None,
-    sys_qualifiers: dict[str, dict] | None = None,
-    max_edges_per_node: int = 12,
     *,
     include_descriptions: bool = True,
-    stats_out: dict | None = None,
-) -> str | None:
-    """提取目标原子事实端点在系统窗口子图中的 1-hop 节点描述与邻接边文本（M5 相关性与确定性选边）。
+) -> dict | None:
+    """一条原子事实的端点在系统窗口子图中的 1-hop 邻域，扫描一遍系统关系得到；端点都没配上时返回 None。
 
-    选边规则（消除 CSV 文件顺序截断对高产出系统的负向偏差，且不使用受控词表防契约偏见）：
-    1. 两端均在 `target_set` 内的直接连接边（`s_id in target_set and o_id in target_set`）100% 保底保留，绝不截断；
-    2. 单端关联边按目标节点各自独立配额（`max_edges_per_node`）选取：优先保留另一端实体名或边文本与原书断言
-       `quote/text` 共享实词 token 的边，再按确定性 SHA-256 键排序（与输入文件行序无关）。
+    返回的邻域里有节点行、直连边（已按 SHA-256 键排序）和各目标节点的单端关联边候选。候选已排好序，
+    所以按不同的单端边上限取上下文只是取前几条（见 `render_statement_context`），不必每个上限再扫一遍。
+
+    排序规则（M5 相关性与确定性选边：消除 CSV 文件顺序截断对高产出系统的负向偏差，且不使用受控词表防契约偏见）：
+    优先保留另一端实体名或边文本与原书断言 `quote/text` 共享实词 token 的边，再按确定性 SHA-256 键排序
+    （与输入文件行序无关）。
     """
     entity_meta = entity_meta or {}
     relation_meta = relation_meta or {}
-    sys_qualifiers = sys_qualifiers or {}
 
     kind = str(statement.get("statement_kind") or "relational").strip()
     matched_sids: list[str] = []
@@ -140,13 +138,10 @@ def build_statement_subgraph_context(
         obj_sid = g2s.get(str(statement.get("obj", "")))
         if obj_sid and obj_sid in sys_entities and obj_sid not in matched_sids:
             matched_sids.append(obj_sid)
-
     if not matched_sids:
-        if stats_out is not None:
-            stats_out.update(direct_edges=0, selected_edges=0, total_incident_edges=0, truncated_edges=0)
         return None
 
-    lines: list[str] = []
+    node_lines: list[str] = []
     for sid in matched_sids:
         ent = sys_entities[sid]
         meta = entity_meta.get(sid, {})
@@ -157,7 +152,7 @@ def build_statement_subgraph_context(
             node_line += f" | aliases={aliases}"
         if desc:
             node_line += f" | desc={desc}"
-        lines.append(node_line)
+        node_lines.append(node_line)
 
     target_set = set(matched_sids)
     stmt_tokens = _content_tokens(
@@ -190,14 +185,44 @@ def build_statement_subgraph_context(
             per_node_cands[anchor].append((-overlap, tie_hash, r))
 
     direct_rels.sort(key=lambda x: x[0])
-    chosen_rels: list[dict] = [r for _, r in direct_rels]
-    chosen_keys: set[int] = {id(r) for r in chosen_rels}
+    return {
+        "nodes": matched_sids,
+        "node_lines": node_lines,
+        "direct": [r for _, r in direct_rels],
+        "ranked": {sid: [r for _, _, r in sorted(per_node_cands[sid], key=lambda x: (x[0], x[1]))]
+                   for sid in matched_sids},
+        "incident_total": incident_total,
+    }
 
+
+def render_statement_context(
+    neighborhood: dict | None,
+    max_edges_per_node: int,
+    sys_entities: dict[str, dict],
+    relation_meta: dict[str, dict] | None = None,
+    sys_qualifiers: dict[str, dict] | None = None,
+    *,
+    include_descriptions: bool = True,
+    stats_out: dict | None = None,
+) -> str | None:
+    """把邻域渲染成给裁判看的上下文文本；`neighborhood` 为 None（端点都没配上）时返回 None。
+
+    选边：两端都在目标集合里的直连边 100% 保底保留，绝不截断；单端关联边按目标节点各自独立配额
+    （`max_edges_per_node`）从排好序的候选里取前几条。
+    """
+    relation_meta = relation_meta or {}
+    sys_qualifiers = sys_qualifiers or {}
+    if neighborhood is None:
+        if stats_out is not None:
+            stats_out.update(direct_edges=0, selected_edges=0, total_incident_edges=0, truncated_edges=0)
+        return None
+
+    chosen_rels: list[dict] = list(neighborhood["direct"])
+    chosen_keys: set[int] = {id(r) for r in chosen_rels}
     if max_edges_per_node > 0:
-        for sid in matched_sids:
-            cands = sorted(per_node_cands[sid], key=lambda x: (x[0], x[1]))
+        for sid in neighborhood["nodes"]:
             taken = 0
-            for _, _, r in cands:
+            for r in neighborhood["ranked"][sid]:
                 if id(r) in chosen_keys:
                     continue
                 chosen_rels.append(r)
@@ -206,6 +231,7 @@ def build_statement_subgraph_context(
                 if taken >= max_edges_per_node:
                     break
 
+    lines: list[str] = list(neighborhood["node_lines"])
     for r in chosen_rels:
         s_id, o_id = r.get("subject_id", ""), r.get("object_id", "")
         rid = r.get("relation_id", "")
@@ -224,10 +250,10 @@ def build_statement_subgraph_context(
 
     if stats_out is not None:
         stats_out.update(
-            direct_edges=len(direct_rels),
+            direct_edges=len(neighborhood["direct"]),
             selected_edges=len(chosen_rels),
-            total_incident_edges=incident_total,
-            truncated_edges=max(0, incident_total - len(chosen_rels)),
+            total_incident_edges=neighborhood["incident_total"],
+            truncated_edges=max(0, neighborhood["incident_total"] - len(chosen_rels)),
         )
     return "\n".join(lines)
 
@@ -323,36 +349,24 @@ def score_fact_retention(
         truncated_stmts = 0
         cap_unchanged_8_24 = 0
         sys_reused = 0
+        def render(neighborhood: dict | None, cap: int, stats_out: dict | None = None) -> str | None:
+            return render_statement_context(
+                neighborhood, cap, sg.get("entities", {}), sg.get("relation_meta"), sg.get("qualifiers"),
+                include_descriptions=include_descriptions, stats_out=stats_out,
+            )
+
         for idx, stmt in enumerate(eval_stmts):
             sid = str(stmt.get("statement_id") or stmt.get("id") or f"stmt_{idx}")
             st_meta: dict = {}
-            ctx = build_statement_subgraph_context(
-                stmt,
-                g2s=sg.get("g2s", {}),
-                sys_entities=sg.get("entities", {}),
-                sys_relations=sg.get("relations", []),
-                entity_meta=sg.get("entity_meta"),
-                relation_meta=sg.get("relation_meta"),
-                sys_qualifiers=sg.get("qualifiers"),
-                max_edges_per_node=max_edges_per_node,
-                include_descriptions=include_descriptions,
-                stats_out=st_meta,
+            # 邻域只扫一遍；正式评分用 max_edges_per_node，8 与 24 两个上限只用来报“上限不变率”
+            neighborhood = statement_neighborhood(
+                stmt, sg.get("g2s", {}), sg.get("entities", {}), sg.get("relations", []),
+                sg.get("entity_meta"), sg.get("relation_meta"), include_descriptions=include_descriptions,
             )
+            ctx = render(neighborhood, max_edges_per_node, st_meta)
             if st_meta.get("truncated_edges", 0) > 0:
                 truncated_stmts += 1
-            ctx_8 = build_statement_subgraph_context(
-                stmt, g2s=sg.get("g2s", {}), sys_entities=sg.get("entities", {}),
-                sys_relations=sg.get("relations", []), entity_meta=sg.get("entity_meta"),
-                relation_meta=sg.get("relation_meta"), sys_qualifiers=sg.get("qualifiers"),
-                max_edges_per_node=8, include_descriptions=include_descriptions,
-            )
-            ctx_24 = build_statement_subgraph_context(
-                stmt, g2s=sg.get("g2s", {}), sys_entities=sg.get("entities", {}),
-                sys_relations=sg.get("relations", []), entity_meta=sg.get("entity_meta"),
-                relation_meta=sg.get("relation_meta"), sys_qualifiers=sg.get("qualifiers"),
-                max_edges_per_node=24, include_descriptions=include_descriptions,
-            )
-            if ctx_8 == ctx == ctx_24:
+            if all(render(neighborhood, cap) == ctx for cap in sorted({8, 24} - {max_edges_per_node})):
                 cap_unchanged_8_24 += 1
 
             for jname, metric, _ in metrics_by_judge:

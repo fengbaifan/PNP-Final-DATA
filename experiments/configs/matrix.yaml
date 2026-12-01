@@ -164,9 +164,9 @@ qa_conditions:
   LightRAG:    { role: "answer_open",   order: 60, requires_context: true, span_degraded: true }
   KB-Enriched: { role: "answer_open",   order: 70, requires_context: true, optional: true }
 
-e3_indexes:
-  - "book.npz"
-  - "kb.npz"
+e3_indexes:            # 检索底座索引文件名（按用途取名）；扩展对照 KB-Enriched 用的 kb_enriched.npz 仅按需构建，不在收口核对之列
+  book: "book.npz"
+  kb: "kb.npz"
 
 e4_perturbations:
   - "reflow-p1"
@@ -183,14 +183,10 @@ audit_layers:
   - "decisions"
   - "fields"
 
+# Stage1-Dryrun 评分目录下须齐备的文件；每个主问答条件（见上方 qa_conditions）另各须一份 e3/judge/<条件>/summary.json，
+# 由门禁按 qa_conditions 推出，不在这里逐个抄写。
 dryrun_score_files:
   - "e1/rule_layer.json"
   - "e1/evidence-support.csv"
-  - "e3/judge/ClosedBook/summary.json"
-  - "e3/judge/BookRAG/summary.json"
-  - "e3/judge/KB/summary.json"
-  - "e3/judge/BookPlusKB/summary.json"
-  - "e3/judge/GraphRAG/summary.json"
-  - "e3/judge/LightRAG/summary.json"
   - "calibration/judge_a/agreement.json"
   - "calibration/judge_b/agreement.json"

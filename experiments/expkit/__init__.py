@@ -6,7 +6,8 @@
   审计行 LLM 裁决草稿 + 窗口穷尽抽取清单）→ synth/diff（比对两份草稿与并集审定表）→
   synth/calibration_set（挑 50 道校准题）→ synth/blind_pool（赛后单盲池化补漏）。
 
-matrix.py  声明式实验矩阵（configs/matrix.yaml）加载与跨配置（与 `models.json` 的角色定义）一致性校验
+matrix.py  声明式实验矩阵（configs/matrix.yaml）加载与跨配置（与 `models.json` 的角色定义、`layers.json` 的层规格）一致性校验；
+          问答条件、审计层、E4 扰动变体与 E3 索引文件名这几份清单只从 matrix.yaml 取
 runtime/   llm、claude_cli、agy_cli、cache、embed、envload、cost、jsonio——模型调用、SQLite 请求级断点缓存、计费、JSON IO
 entity_types.py  E1 目标实体类型词表常量（九类纯标签，单一来源；
           基线注入经 runners/common.py 再导出，金标草稿预标注直接消费）

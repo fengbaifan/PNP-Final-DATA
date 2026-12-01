@@ -162,7 +162,7 @@ def apply_audit_adjudication(
         shutil.copy2(meta_src, meta_dst)
 
     summary: dict[str, dict] = {}
-    for layer in ("entities", "statements", "relations", "decisions", "fields"):
+    for layer in layers_cfg:
         src_csv = adir / f"{layer}.csv"
         merged_csv = sdir / f"merged-{layer}.csv"
         disputes_csv = sdir / f"disputes-{layer}.csv"

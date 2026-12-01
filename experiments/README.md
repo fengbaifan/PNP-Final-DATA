@@ -87,7 +87,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ### 4.0 日常总控与单轮诊断（`python -m experiments`）
 ```bash
 python -m experiments status                                      # 一屏查看六大阶段实时在盘进度与待审行数
-python -m experiments validate-matrix                             # 校验 matrix.yaml 与 models.json 一致性
+python -m experiments validate-matrix                             # 校验 matrix.yaml 与 models.json、layers.json 一致性
 python -m experiments.expkit.freeze.cli_freeze                    # 复验冻结输入文件 SHA-256 哈希
 python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒级输出单轮细粒度错例剖析
 ```

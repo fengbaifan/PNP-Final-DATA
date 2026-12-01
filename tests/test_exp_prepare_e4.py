@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from experiments.expkit import matrix
 from experiments.expkit.freeze import inputs
 from experiments.runners.e4 import prepare_e4
 
@@ -24,7 +25,7 @@ def test_every_perturb_sandbox_gets_text_different_from_the_original(tmp_path, m
     assert len(boxes) == 6
     assert not (e4_work / "repeat").exists() and not (e4_work / "crossmodel").exists()
     raw = inputs.chapter_markdown(7).read_text(encoding="utf-8")
-    for name, version in prepare_e4.PERTURB_SPECS:
+    for name, version in matrix.e4_perturbations():
         slot = f"{name}-{version}"
         perturbed = (e4_work / "perturb" / slot / "02-sources/02-Markdown/07_CHP-7.md").read_text(encoding="utf-8")
         assert perturbed != raw, slot

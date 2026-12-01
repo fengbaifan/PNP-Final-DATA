@@ -32,6 +32,11 @@ _PARAMS = {("reflow", "p1"): 100, ("reflow", "p2"): 72,
            ("footnotes", "p1"): 1, ("footnotes", "p2"): 2}
 
 
+def variants() -> tuple[tuple[str, str], ...]:
+    """有参数的全部 (变换, 版本)。实验矩阵声明的扰动变体须在此列。"""
+    return tuple(_PARAMS)
+
+
 def reflow(text: str, width: int) -> str:
     out_paras = []
     for para in text.split("\n\n"):

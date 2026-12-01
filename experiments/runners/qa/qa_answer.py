@@ -15,9 +15,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from experiments.expkit import matrix
 from experiments.expkit.runtime import jsonio
 
-CONDITIONS = ("ClosedBook", "BookRAG", "KB", "BookPlusKB", "GraphRAG", "LightRAG", "KB-Enriched")
+# 可作答的条件就是 matrix.yaml 的 qa_conditions；每个条件怎么取上下文见 build_context。
+CONDITIONS = tuple(matrix.qa_conditions())
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "configs" / "prompts" / "qa_answer.md"
 CLOSED_PROMPT_PATH = Path(__file__).resolve().parents[2] / "configs" / "prompts" / "qa_answer_closed.md"
 

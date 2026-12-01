@@ -73,8 +73,9 @@ def test_rule_layer_end_to_end(tmp_path):
     assert block["cost"]["usd"] == 0.01
     assert "qualification" not in block          # gold 无限定列：不写貌似真实的占位值
     assert "evidence_localization" not in block  # 未传 --sources：span_resolver=None（桩），不写
-    md = (out / "summary.md").read_text(encoding="utf-8")
-    assert "Ours-Full" in md and "| metric" in md
+    # 给人看的是实体表与关系表；逐项指标的机器可读结果只在 rule_layer.json，不再另出一份原始转储
+    assert (out / "entities_e1.md").is_file() and (out / "relations_d2.md").is_file()
+    assert not (out / "summary.md").exists()
 
 
 def test_rule_layer_sources_localizes_evidence(tmp_path):

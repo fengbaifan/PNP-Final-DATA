@@ -26,7 +26,7 @@ from experiments.expkit.analysis import metrics, stats
 from experiments.expkit.eval import window_scope
 from experiments.expkit.freeze import inputs
 from experiments.expkit.match import match_table
-from experiments.scoring import qa_rule
+from experiments.scoring import qa_rule, rule_layer
 
 
 def _fmt_mean_std(vals: list[float], *, digits: int = 4) -> str:
@@ -200,8 +200,7 @@ def load_segment_context(gold_dir: Path | str, windows_dir: Path | str) -> dict:
     - `segments`：全部窗口段，按章与窗口文件内的顺序；`segments_by_chapter`：各章窗口文件里的段；
     - `segment_text`：每段窗口原文的归一化文本；
     - `gold_entities`、`gold_relations`、`gold_matches`：金标与已确认配对表；
-    - `groups`：按章分组的金标实体（只涉及一章时是一组，章号为 None）；
-    - `gold_entity_segments`、`gold_pair_segments`、`gold_pair_order`：金标实体与去重金标端点对各自落在哪些段。
+    - `gold_entity_segments`、`gold_pair_segments`：金标实体与去重金标端点对各自落在哪些段。
     """
     gdir, wdir = Path(gold_dir), Path(windows_dir)
     gold_entities = {r["gold_id"]: r for r in inputs.read_csv_rows(gdir / "entities.csv")}
@@ -226,15 +225,14 @@ def load_segment_context(gold_dir: Path | str, windows_dir: Path | str) -> dict:
         return [s for s in (x.strip() for x in str(raw or "").split(";")) if s in segment_text]
 
     gold_entity_segments = {gid: segments_of(row.get("segment_ids")) for gid, row in gold_entities.items()}
-    gold_pair_segments: dict[tuple[str, str], set[str]] = {}
-    gold_pair_order: list[tuple[str, str]] = []
+    # 金标去重端点对按计分时同一份定义枚举（不给系统关系，只要金标端点对清单）
+    gold_pairs = metrics.match_endpoint_pairs(gold_relations, [], {})["gold_pairs"]
+    gold_pair_segments: dict[tuple[str, str], set[str]] = {pair: set() for pair in gold_pairs}
     for gr in gold_relations:
-        pair = metrics.unordered_pair(gr["subj"], gr["obj"])
-        if pair not in gold_pair_segments:
-            gold_pair_segments[pair] = set()
-            gold_pair_order.append(pair)
-        gold_pair_segments[pair].update(segments_of(gr.get("segment_id") or gr.get("segment_ids")))
-    for pair in gold_pair_order:      # 关系行没登记段时，退到两端实体各自登记的段
+        gold_pair_segments[metrics.unordered_pair(gr["subj"], gr["obj"])].update(
+            segments_of(gr.get("segment_id") or gr.get("segment_ids"))
+        )
+    for pair in gold_pairs:      # 关系行没登记段时，退到两端实体各自登记的段
         if not gold_pair_segments[pair]:
             gold_pair_segments[pair] = set(gold_entity_segments.get(pair[0], [])) | set(gold_entity_segments.get(pair[1], []))
 
@@ -246,91 +244,66 @@ def load_segment_context(gold_dir: Path | str, windows_dir: Path | str) -> dict:
         "gold_entities": gold_entities,
         "gold_relations": gold_relations,
         "gold_matches": gold_matches,
-        "groups": match_table.partition_gold_by_window(gold_entities, wdir, gold_relations) or [(None, gold_entities)],
         "gold_entity_segments": gold_entity_segments,
         "gold_pair_segments": {pair: sorted(segs) for pair, segs in gold_pair_segments.items()},
-        "gold_pair_order": gold_pair_order,
     }
 
 
-def segment_counts_for_run(run_dir: Path | str, *, track: str, system: str, run_id: str, ctx: dict) -> dict:
+def segment_counts_for_run(run_dir: Path | str, *, track: str, ctx: dict) -> dict:
     """一轮运行的段级分解：实体与关系端点对各自的 (tp, fp, fn) 落在各个窗口段上。
 
-    归属只用金标自带的段和窗口原文，不读系统自报的 source_units：金标命中的与漏报的落在金标登记的段上；
+    谁配上、谁没配上不在这里判断：实体取 `rule_layer.window_entity_groups` 的分组与配对、再看
+    `metrics.entity_outcomes`，关系取 `metrics.match_endpoint_pairs`，与规则层计分是同一份结果，
+    所以各段加起来恰好是这一轮规则层的计数（实体按严格口径，类型不符的配对同时算作一个假阳性与一个漏报；
+    关系按去重后的端点对计）。
+
+    落在哪一段只用金标自带的段和窗口原文，不读系统自报的 source_units：金标命中的与漏报的落在金标登记的段上；
     系统的假阳性落在它的名称出现的段上（关系的假阳性落在两端名称任一出现的段上），名称不在任何一段里就摊到全部段。
-    把各段加起来，恰好是这一轮规则层的计数：实体按严格口径，类型不符的配对同时算作一个假阳性与一个漏报；
-    关系按去重后的端点对计。
     """
     run_dir = Path(run_dir)
     segments = ctx["segments"]
     segment_text = ctx["segment_text"]
     entity = {s: [0.0, 0.0, 0.0] for s in segments}
     relation = {s: [0.0, 0.0, 0.0] for s in segments}
-    chapters = tuple(ctx["segments_by_chapter"])
 
     def spread(table: dict, segs: list[str], index: int) -> None:
         share = 1.0 / len(segs)
         for s in segs:
             table[s][index] += share
 
+    def name_forms(eid: str, proj: dict) -> list[str]:
+        return window_scope.entity_name_forms(eid, proj["entities"], proj["entity_meta"])
+
     def where_names_appear(names: list[str], candidates: list[str]) -> list[str]:
         return [s for s in candidates if window_scope.appears_in_text(names, segment_text[s])]
 
-    matches: list[dict] = []
-    for chapter, gold_of_group in ctx["groups"]:
-        group_segments = ctx["segments_by_chapter"].get(chapter, segments)
-        proj = window_scope.project_run_to_window(
-            run_dir, ctx["windows_dir"], chapters=(chapter,) if chapter is not None else chapters
-        )
-        found = match_table.confirmed_pairs_for_run(
-            ctx["gold_matches"], system, run_id, proj["entities"],
-            track=track, gold_entities=gold_of_group, allow_empty_landed=True,
-        )
-        matches.extend(found)
-        strict = [m for m in found
-                  if gold_of_group[m["gold_id"]].get("type") == proj["entities"][m["sys_id"]].get("type")]
-        strict_gold = {m["gold_id"] for m in strict}
-        strict_sys = {m["sys_id"] for m in strict}
-        for m in strict:
-            spread(entity, ctx["gold_entity_segments"][m["gold_id"]] or group_segments, 0)
-        for gid in gold_of_group:
-            if gid not in strict_gold:
-                spread(entity, ctx["gold_entity_segments"][gid] or group_segments, 2)
-        for sid in proj["entities"]:
-            if sid not in strict_sys:
-                names = window_scope.entity_name_forms(sid, proj["entities"], proj["entity_meta"])
-                spread(entity, where_names_appear(names, group_segments) or group_segments, 1)
+    proj = window_scope.project_run_to_window(run_dir, ctx["windows_dir"], chapters=tuple(ctx["segments_by_chapter"]))
+    gold = {"entities": ctx["gold_entities"], "relations": ctx["gold_relations"], "matches": ctx["gold_matches"]}
+    groups = rule_layer.window_entity_groups(run_dir, ctx["windows_dir"], gold, proj["entities"], track=track)
 
-    proj = window_scope.project_run_to_window(run_dir, ctx["windows_dir"], chapters=chapters)
-    g2s = {m["gold_id"]: m["sys_id"] for m in matches}
-    # 两端都已匹配的金标端点对：(金标端点对, 系统端点对, 金标所在的段)
-    candidates = []
-    for pair in ctx["gold_pair_order"]:
-        subj, obj = g2s.get(pair[0]), g2s.get(pair[1])
-        if subj is not None and obj is not None:
-            candidates.append((pair, metrics.unordered_pair(subj, obj), ctx["gold_pair_segments"][pair] or segments))
-    taken = [False] * len(candidates)
-    seen_pairs: set[tuple[str, str]] = set()
-    for row in proj["relations"]:
-        pair = metrics.unordered_pair(row["subject_id"], row["object_id"])
-        if pair in seen_pairs:          # 同一对实体的多条边只算一对
-            continue
-        seen_pairs.add(pair)
-        index = next((i for i, (_, sys_pair, _) in enumerate(candidates) if not taken[i] and sys_pair == pair), None)
-        if index is None:
-            names = [window_scope.entity_name_forms(eid, proj["entities"], proj["entity_meta"]) for eid in pair]
-            segs = [s for s in segments if any(window_scope.appears_in_text(n, segment_text[s]) for n in names)]
-            spread(relation, segs or segments, 1)
-        else:
-            taken[index] = True
-            spread(relation, candidates[index][2], 0)
-    for hit, (_, _, segs) in zip(taken, candidates):
-        if not hit:
-            spread(relation, segs, 2)
-    aligned = {c[0] for c in candidates}
-    for pair in ctx["gold_pair_order"]:
-        if pair not in aligned:
-            spread(relation, ctx["gold_pair_segments"][pair] or segments, 2)
+    g2s: dict[str, str] = {}
+    for chapter, gold_of_group, projected, landed in groups:
+        g2s.update({m["gold_id"]: m["sys_id"] for m in landed})
+        group_segments = ctx["segments_by_chapter"].get(chapter, segments)
+        outcome = metrics.entity_outcomes(gold_of_group, projected, landed)
+        for m in outcome["strict"]:
+            spread(entity, ctx["gold_entity_segments"][m["gold_id"]] or group_segments, 0)
+        for gid in [*outcome["missed"], *(m["gold_id"] for m in outcome["type_error"])]:
+            spread(entity, ctx["gold_entity_segments"][gid] or group_segments, 2)
+        for sid in [*outcome["spurious"], *(m["sys_id"] for m in outcome["type_error"])]:
+            spread(entity, where_names_appear(name_forms(sid, proj), group_segments) or group_segments, 1)
+
+    sys_rels = [{"subj": r["subject_id"], "obj": r["object_id"]} for r in proj["relations"]]
+    pairs = metrics.match_endpoint_pairs(ctx["gold_relations"], sys_rels, g2s)
+    for gold_pair, _ in pairs["matched"]:
+        spread(relation, ctx["gold_pair_segments"][gold_pair] or segments, 0)
+    for pair in pairs["unmatched_sys"]:
+        # 两端的名称形式各成一组，任一端有名称出现在某段，这对关系就落在那段
+        names = [name_forms(eid, proj) for eid in pair]
+        segs = [s for s in segments if any(window_scope.appears_in_text(n, segment_text[s]) for n in names)]
+        spread(relation, segs or segments, 1)
+    for gold_pair in pairs["unmatched_gold"]:
+        spread(relation, ctx["gold_pair_segments"][gold_pair] or segments, 2)
     return {"entity": entity, "relation": relation}
 
 
@@ -384,7 +357,7 @@ def compute_segment_bootstrap_stats(
     evaluators: dict[str, tuple] = {}
     for sys_key, refs_ in by_system.items():
         per_round = [
-            segment_counts_for_run(r.run_dir, track=r.track, system=r.system, run_id=r.run_id, ctx=ctx)
+            segment_counts_for_run(r.run_dir, track=r.track, ctx=ctx)
             for r in refs_
         ]
         entity_eval = round_mean_eval([c["entity"] for c in per_round])

@@ -34,11 +34,15 @@ from experiments.expkit.synth import calibration_set, deriver, diff, preannotate
 
 DEFAULT_MODELS = "experiments/configs/models.json"
 DEFAULT_LAYERS = "experiments/configs/layers.json"
-AUDIT_LAYERS = ("entities", "statements", "relations", "decisions", "fields")
 
 
 def _chapters(s: str) -> list[str]:
     return [x.strip() for x in s.split(",") if x.strip()]
+
+
+def _load_layer_specs(layers_config: str) -> dict:
+    """层规格里的各层，键是层名。审计有哪些层以这份规格为准，不在代码里另列一份。"""
+    return json.loads(Path(layers_config).read_text(encoding="utf-8"))["layers"]
 
 
 def cmd_windows(args) -> None:
@@ -88,7 +92,7 @@ def cmd_preannotate(args) -> None:
     for role in [r.strip() for r in args.roles.split(",") if r.strip()]:
         client = client_for_role(models, role)
         role_dir = Path(args.out) / role
-        for layer in AUDIT_LAYERS:
+        for layer in _load_layer_specs(args.layers_config):
             src = Path(args.audit) / f"{layer}.csv"
             preannotate.fill_audit(src, layer, client, role_dir / f"{layer}.csv",
                                    retries=args.retries,
@@ -102,9 +106,8 @@ def cmd_diff(args) -> None:
     if len(roles) != 2:
         raise SystemExit("--roles 须恰好两个角色（a/b 两侧）")
     if args.only in ("all", "audit"):
-        layers_cfg = json.loads(
-            Path(args.layers_config).read_text(encoding="utf-8"))["layers"]
-        for layer in AUDIT_LAYERS:
+        layers_cfg = _load_layer_specs(args.layers_config)
+        for layer in layers_cfg:
             key = layers_cfg[layer]["id"]
             res = diff.diff_audit(Path(args.drafts) / roles[0] / f"{layer}.csv",
                                   Path(args.drafts) / roles[1] / f"{layer}.csv",
@@ -243,6 +246,8 @@ def main(argv=None) -> None:
                    help="行级有界并发（默认 5，2026-11-21 用户定；断点 "
                         "progress.jsonl 恒开，不受此参数影响；全量值由探针定，"
                         "见 RUNBOOK-Stage1-Run §2）")
+    p.add_argument("--layers-config", default=DEFAULT_LAYERS,
+                   help="层规格（审计有哪些层以它为准）")
     p.set_defaults(fn=cmd_preannotate)
 
     p = sub.add_parser("diff", help="比对两份草稿（离线）")

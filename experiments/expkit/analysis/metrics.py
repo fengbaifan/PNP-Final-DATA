@@ -1,21 +1,43 @@
-"""规则层指标：实体、关系、证据、幻觉（spec §5.4）。全部纯函数。"""
+"""规则层指标：实体、关系、证据、幻觉（spec §5.4）。全部纯函数。
+
+实体与端点对的匹配结果各只有一份定义（`entity_outcomes`、`match_endpoint_pairs`）：这里的计分取各结果清单的长度，
+论文表的段级分解（`scoring/report_tables.py`）拿同一份清单往窗口段上摊，两边不会各算各的。
+"""
 from __future__ import annotations
+
+
+def entity_outcomes(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
+    """实体严格口径的逐条结果：每个金标实体、每个系统实体各落在恰好一个清单里。
+
+    strict      配对成立且类型一致
+    type_error  配对成立但类型不符（严格口径里同时算作一个假阳性与一个漏报）
+    missed      没配上的金标实体（gold_id）
+    spurious    没配上的系统实体（entity_id）
+    """
+    strict: list[dict] = []
+    type_error: list[dict] = []
+    for m in matches:
+        same_type = gold[m["gold_id"]]["type"] == sys_entities[m["sys_id"]]["type"]
+        (strict if same_type else type_error).append(m)
+    matched_gold = {m["gold_id"] for m in matches}
+    matched_sys = {m["sys_id"] for m in matches}
+    return {
+        "strict": strict,
+        "type_error": type_error,
+        "missed": [gid for gid in gold if gid not in matched_gold],
+        "spurious": [sid for sid in sys_entities if sid not in matched_sys],
+    }
 
 
 def score_entities(gold: dict, sys_entities: dict, matches: list[dict]) -> dict:
     """TP 要求匹配成立且 gold/sys 类型一致。
     计数拆为互斥三桶：tp（配对且类型对）、type_errors（配对但类型错）、fp/fn（未配对纯误报/纯漏报），
-    对账恒等式：tp + fp + type_errors = |sys|，tp + fn + type_errors = |gold|。
+    各桶的成员见 `entity_outcomes`；对账恒等式：tp + fp + type_errors = |sys|，tp + fn + type_errors = |gold|。
     严格精确率与严格召回率分母分别为 |sys|（= tp + fp + type_errors）与 |gold|（= tp + fn + type_errors），
     确保类型错误同时惩罚严格 P 与严格 R（防止从分母中扣掉 type_errors 导致错型越多 F1 越高的失真）。"""
-    tp = type_errors = 0
-    for m in matches:
-        if gold[m["gold_id"]]["type"] == sys_entities[m["sys_id"]]["type"]:
-            tp += 1
-        else:
-            type_errors += 1
-    fp = len(sys_entities) - tp - type_errors
-    fn = len(gold) - tp - type_errors
+    outcome = entity_outcomes(gold, sys_entities, matches)
+    tp, type_errors = len(outcome["strict"]), len(outcome["type_error"])
+    fp, fn = len(outcome["spurious"]), len(outcome["missed"])
     p_denom = tp + fp + type_errors
     r_denom = tp + fn + type_errors
     p = tp / p_denom if p_denom else 0.0
@@ -86,6 +108,67 @@ def unordered_pair(a: str, b: str) -> tuple[str, str]:
     return (a, b) if a <= b else (b, a)
 
 
+def match_endpoint_pairs(gold_rels: list[dict], sys_rels: list[dict], g2s: dict) -> dict:
+    """谓词无关的无向端点对配对的全部原始结果，主表指标 `endpoint_pair` 与段级分解共用这一份。
+
+    金标关系、系统关系各按无向端点对 `{subj, obj}` 去重后一对一贪婪配对：系统关系按出现顺序，
+    每个系统端点对至多配上一个金标端点对，每个金标端点对至多被配一次。各清单都按首次出现的顺序。
+
+    gold_pairs              金标去重端点对
+    aligned                 两端实体都已配对的金标端点对及其对应的系统端点对：(金标端点对, 系统端点对)
+    sys_pairs               系统去重端点对
+    matched                 配对成立的 (金标端点对, 系统端点对)
+    unmatched_sys           没配上的系统端点对
+    unmatched_gold          没配上的金标端点对（含两端实体未全部配对的）
+    gold_relations_aligned  金标关系里两端实体都已配对的条数，按关系条计、不去重
+    """
+    gold_pairs: list[tuple[str, str]] = []
+    aligned: list[tuple[tuple[str, str], tuple[str, str]]] = []
+    seen_gold: set[tuple[str, str]] = set()
+    gold_relations_aligned = 0
+    for gr in gold_rels:
+        subj_sys, obj_sys = g2s.get(gr["subj"]), g2s.get(gr["obj"])
+        both_aligned = subj_sys is not None and obj_sys is not None
+        if both_aligned:
+            gold_relations_aligned += 1
+        g_pair = unordered_pair(gr["subj"], gr["obj"])
+        if g_pair in seen_gold:
+            continue
+        seen_gold.add(g_pair)
+        gold_pairs.append(g_pair)
+        if both_aligned:
+            aligned.append((g_pair, unordered_pair(subj_sys, obj_sys)))
+
+    sys_pairs: list[tuple[str, str]] = []
+    matched: list[tuple[tuple[str, str], tuple[str, str]]] = []
+    unmatched_sys: list[tuple[str, str]] = []
+    taken = [False] * len(aligned)
+    seen_sys: set[tuple[str, str]] = set()
+    for sr in sys_rels:
+        s_pair = unordered_pair(sr["subj"], sr["obj"])
+        if s_pair in seen_sys:
+            continue                                    # 同一对实体的多条边只算一对
+        seen_sys.add(s_pair)
+        sys_pairs.append(s_pair)
+        idx = next((i for i, (_, g_sys_pair) in enumerate(aligned) if not taken[i] and g_sys_pair == s_pair), None)
+        if idx is None:
+            unmatched_sys.append(s_pair)
+        else:
+            taken[idx] = True
+            matched.append(aligned[idx])
+
+    matched_gold = {g_pair for g_pair, _ in matched}
+    return {
+        "gold_pairs": gold_pairs,
+        "aligned": aligned,
+        "sys_pairs": sys_pairs,
+        "matched": matched,
+        "unmatched_sys": unmatched_sys,
+        "unmatched_gold": [g_pair for g_pair in gold_pairs if g_pair not in matched_gold],
+        "gold_relations_aligned": gold_relations_aligned,
+    }
+
+
 def score_relations(
     gold_rels: list[dict],
     sys_rels: list[dict],
@@ -143,27 +226,12 @@ def score_relations(
             return (o, s)
         return (s, o)
 
-    # ---- 1) 端点对去重与 M1 端点匹配前置统计 ----
-    gold_unique_pairs: set[tuple[str, str]] = set()
-    aligned_gold_pairs_list: list[tuple[str, str]] = []
-    seen_gold_pairs: set[tuple[str, str]] = set()
-    gold_rels_aligned_count = 0
-
-    for gr in gold_rels:
-        g_pair = unordered_pair(gr["subj"], gr["obj"])
-        s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
-        both_aligned = (s_m is not None and o_m is not None)
-        if both_aligned:
-            gold_rels_aligned_count += 1
-        if g_pair not in seen_gold_pairs:
-            seen_gold_pairs.add(g_pair)
-            gold_unique_pairs.add(g_pair)
-            if both_aligned:
-                aligned_gold_pairs_list.append(unordered_pair(s_m, o_m))
-
-    gold_pairs_n = len(gold_unique_pairs)
+    # ---- 1) 端点对去重与 M1 端点匹配前置统计（去重与配对见 match_endpoint_pairs） ----
+    pairs = match_endpoint_pairs(gold_rels, sys_rels, g2s)
+    gold_pairs_n = len(pairs["gold_pairs"])
     gold_pair_merged = len(gold_rels) - gold_pairs_n
-    aligned_pairs_n = len(aligned_gold_pairs_list)
+    gold_rels_aligned_count = pairs["gold_relations_aligned"]
+    aligned_pairs_n = len(pairs["aligned"])
 
     endpoint_alignment = {
         "gold_relations_total": len(gold_rels),
@@ -175,19 +243,11 @@ def score_relations(
         "gold_pair_align_rate": (aligned_pairs_n / gold_pairs_n) if gold_pairs_n else 0.0,
     }
 
-    # ---- 2) 6.D2 主表：谓词无关无向端点对评分（贪婪一对一消费去重金标对） ----
-    pair_used: set[int] = set()
-    pair_tp = 0
-    for sr in sys_rels:
-        s_ep = unordered_pair(sr["subj"], sr["obj"])
-        for idx, g_sys_ep in enumerate(aligned_gold_pairs_list):
-            if idx not in pair_used and s_ep == g_sys_ep:
-                pair_used.add(idx)
-                pair_tp += 1
-                break
+    # ---- 2) 6.D2 主表：谓词无关无向端点对评分 ----
+    pair_tp = len(pairs["matched"])
     # 精确率分母 = 系统去重后的无向端点对数：这一项测的是实体配对准不准，与一对实体上写了几条边无关；
     # 每对平均边数只作描述，由结构属性栏披露。
-    sys_pairs_n = len({unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels})
+    sys_pairs_n = len(pairs["sys_pairs"])
     p_pair = pair_tp / sys_pairs_n if sys_pairs_n else 0.0
     r_pair = pair_tp / gold_pairs_n if gold_pairs_n else 0.0
     endpoint_pair_prf = {

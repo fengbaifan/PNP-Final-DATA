@@ -16,6 +16,7 @@ import yaml
 CONFIGS_DIR = Path(__file__).resolve().parents[1] / "configs"
 MATRIX_PATH = CONFIGS_DIR / "matrix.yaml"
 MODELS_PATH = CONFIGS_DIR / "models.json"
+LAYERS_PATH = CONFIGS_DIR / "layers.json"
 
 
 @dataclass(frozen=True)
@@ -126,11 +127,56 @@ def expected_rounds(track: str, path: Path | str = MATRIX_PATH) -> dict[str, int
     return out
 
 
+def qa_conditions(path: Path | str = MATRIX_PATH) -> dict[str, dict]:
+    """E3 问答条件及其规格，按 matrix.yaml 的声明顺序；标了 optional 的是扩展对照条件。"""
+    raw = load_raw_matrix(Path(path).resolve())
+    return {str(name): dict(spec or {}) for name, spec in (raw.get("qa_conditions") or {}).items()}
+
+
+def main_qa_conditions(path: Path | str = MATRIX_PATH) -> tuple[str, ...]:
+    """E3 主条件，即 e3-run 与 e3-eval 的缺省范围；不含标了 optional 的扩展对照条件。"""
+    return tuple(name for name, spec in qa_conditions(path).items() if not spec.get("optional"))
+
+
+def audit_layers(path: Path | str = MATRIX_PATH) -> tuple[str, ...]:
+    """E2 审计层名。它与 configs/layers.json 的层规格是同一组层，由 validate_matrix_consistency 核对。"""
+    raw = load_raw_matrix(Path(path).resolve())
+    return tuple(str(x) for x in raw.get("audit_layers") or ())
+
+
+def e4_perturbations(path: Path | str = MATRIX_PATH) -> tuple[tuple[str, str], ...]:
+    """E4 扰动变体，按 matrix.yaml 的声明顺序，每项是 (变换, 版本)。
+
+    矩阵里写成沙箱目录名 `<变换>-<版本>`（如 reflow-p1），因为收口门禁按目录名核对。
+    """
+    raw = load_raw_matrix(Path(path).resolve())
+    return tuple(_split_perturbation(str(slot)) for slot in raw.get("e4_perturbations") or ())
+
+
+def _split_perturbation(slot: str) -> tuple[str, str]:
+    name, _, version = slot.rpartition("-")
+    return name, version
+
+
+def e3_indexes(path: Path | str = MATRIX_PATH) -> dict[str, str]:
+    """E3 检索底座的索引文件名，按用途取名：{"book": "book.npz", "kb": "kb.npz"}。"""
+    raw = load_raw_matrix(Path(path).resolve())
+    return {str(name): str(fn) for name, fn in (raw.get("e3_indexes") or {}).items()}
+
+
 def validate_matrix_consistency(
     matrix_path: Path | str = MATRIX_PATH,
     models_path: Path | str = MODELS_PATH,
+    layers_path: Path | str | None = None,
 ) -> list[str]:
-    """校验 matrix.yaml 与 models.json 角色定义的交叉一致性，返回错误列表。"""
+    """校验 matrix.yaml 与 models.json 角色定义的交叉一致性，返回错误列表。
+
+    另核对两处只有一份定义、别处都该照它取的清单：审计层与 configs/layers.json 的层规格是同一组；
+    每个声明的 E4 扰动变体都有对应的扰动参数。
+    """
+    from experiments.expkit.stability import perturb
+
+    layers_path = layers_path or LAYERS_PATH
     errors: list[str] = []
     raw = load_raw_matrix(Path(matrix_path).resolve())
     systems = load_systems(matrix_path)
@@ -140,6 +186,23 @@ def validate_matrix_consistency(
     tracks = raw.get("tracks") or {}
     if not tracks:
         errors.append("matrix.yaml: tracks 不能为空")
+
+    declared_layers = {str(x) for x in raw.get("audit_layers") or ()}
+    if declared_layers:
+        spec_layers = set(json.loads(Path(layers_path).read_text(encoding="utf-8")).get("layers") or {})
+        if declared_layers != spec_layers:
+            errors.append(
+                f"matrix.yaml: audit_layers 与 {Path(layers_path).name} 的层规格不是同一组"
+                f"（只在一侧出现：{sorted(declared_layers ^ spec_layers)}）"
+            )
+
+    known_variants = perturb.variants()
+    for slot in raw.get("e4_perturbations") or ():
+        if _split_perturbation(str(slot)) not in known_variants:
+            errors.append(
+                f"matrix.yaml: e4_perturbations 里的 {slot!r} 不是有参数的扰动变体"
+                f"（写成 <变换>-<版本>，如 reflow-p1）"
+            )
 
     for sys_name, spec in systems.items():
         if spec.ablation_of and spec.ablation_of not in systems:

@@ -100,10 +100,10 @@ def _check_stage2_run(
                 missing.append(f"qa/{cond}: answers.csv 缺失（布局 {cond}/{cspec.get('role')}/<run_id>/）")
 
         if indexes_root is not None:
-            for name in raw.get("e3_indexes") or ():
+            for label, name in (raw.get("e3_indexes") or {}).items():
                 checks += 1
                 if not (indexes_root / name).exists():
-                    missing.append(f"索引 {name}: 缺失（{indexes_root}）")
+                    missing.append(f"索引 {label}（{name}）: 缺失（{indexes_root}）")
 
         if audit_root is not None:
             for layer in raw.get("audit_layers") or ():
@@ -120,11 +120,17 @@ def _check_stage2_run(
     return missing, checks
 
 
+def dryrun_expected_files(path: Path | str = matrix.MATRIX_PATH) -> list[str]:
+    """Stage1-Dryrun 评分目录下应齐备的文件：matrix.yaml 列出的，加上每个主问答条件各一份裁判汇总。"""
+    raw = matrix.load_raw_matrix(Path(path).resolve())
+    listed = list(raw.get("dryrun_score_files") or [])
+    return listed + [f"e3/judge/{cond}/summary.json" for cond in matrix.main_qa_conditions(path)]
+
+
 def _check_dryrun(scores_root: Path, version: str = "synth-draft") -> tuple[list[str], int]:
-    raw = matrix.load_raw_matrix()
     missing: list[str] = []
     checks = 0
-    for f in raw.get("dryrun_score_files") or ():
+    for f in dryrun_expected_files():
         checks += 1
         if not (scores_root / version / f).exists():
             missing.append(f"experiments/data/output/scores/{version}/{f}: 缺失")

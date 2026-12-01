@@ -1,14 +1,9 @@
-"""从 scores JSON 生成 markdown 摘要表（论文表图由 data/output/reports/ 再加工）。"""
+"""从 scores JSON 生成给人看的 markdown 表（论文表图由 data/output/reports/ 再加工）。
+
+E1 规则层出两份逐轮明细：实体表（`entities_e1.md`）与关系表（`relations_d2.md`）。逐项指标的机器可读结果
+在 `rule_layer.json`，不再另出一份原始转储；多轮均值、置信区间与检验在 `scoring/report_tables.py`。
+"""
 from __future__ import annotations
-
-
-def render_summary(results: dict) -> str:
-    lines = ["| system | run | metric | value |", "|---|---|---|---|"]
-    for system, runs in sorted(results.items()):
-        for run_id, block in sorted(runs.items()):
-            for key, val in sorted(block.items()):
-                lines.append(f"| {system} | {run_id} | {key} | `{val}` |")
-    return "\n".join(lines) + "\n"
 
 
 def _fmt_f(val: float | None) -> str:

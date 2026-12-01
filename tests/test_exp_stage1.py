@@ -57,7 +57,7 @@ def _full_stage2_tree(root: Path, run_suffix: str = "") -> Path:
 
     idx = root / "idx"
     idx.mkdir(parents=True)
-    for name in raw["e3_indexes"]:
+    for name in raw["e3_indexes"].values():
         (idx / name).write_bytes(b"")
     for layer in raw["audit_layers"]:
         d = root / "audit"
@@ -69,7 +69,7 @@ def _full_stage2_tree(root: Path, run_suffix: str = "") -> Path:
         (d / f"windows-ch{ch}.csv").write_text("segment_id\n", encoding="utf-8")
 
     sd = root / "scores" / "synth-draft"
-    for rel_f in raw["dryrun_score_files"]:
+    for rel_f in stage1.dryrun_expected_files():
         fp = sd / rel_f
         fp.parent.mkdir(parents=True, exist_ok=True)
         fp.write_text("{}" if fp.suffix == ".json" else "system\n", encoding="utf-8")
