@@ -5,9 +5,11 @@ r"""ESWA 论文正式汇总表、成对统计检验（Bootstrap / McNemar / Holm
 
 1. 多轮聚合（均值 ± 标准差 + 轮间极差 $\Delta_{\text{noise}}$）并按 `configs/matrix.yaml` 阶梯排序、按模型轨分层；
 2. 接线 `expkit.analysis.stats`：
-   - E1 各窗口段上的 `paired_cluster_bootstrap` 95% CI 与双侧配对 p 值 + 指标族内 `holm` 步降校正；
+   - E1 各窗口段上的 `paired_cluster_bootstrap` 95% CI 与双侧配对 p 值 + 指标族内 `holm` 步降校正
+     （多轮系统各轮分别计入后对轮取均值，点估计与主表的多轮均值是同一个数）；
    - E3 固定 120 题上的 `mcnemar_exact` 配对检验 + `holm` 校正 + 上下文预算并列披露；
-3. M14 消融归因表：自动计算相对 `Ours-Full` 的 $\Delta$ 并判定是否越过 `Ours-Full` 多轮噪声极差门槛；
+3. M14 消融归因表：自动计算相对 `Ours-Full` 的 $\Delta$，并按“超过噪声极差且段级检验显著”两个条件裁定，
+   缺数据判“无法判定”；
 4. 错误案例诊断单（`error_diagnosis.md`）：拆分实体类型误判、漏抽实体、关系三类未命中（端点未配对 / 漏边 / 谓词不符），
    直接辅助提示词与规则调优。
 """
@@ -43,12 +45,13 @@ def _fmt_ci(ci: tuple[float, float] | list[float] | None, *, digits: int = 4) ->
     return f"[{ci[0]:.{digits}f}, {ci[1]:.{digits}f}]"
 
 
-def _fmt_p(p: float | None) -> str:
+def _fmt_p(p: float | None, *, with_p: bool = False) -> str:
+    """p 值的写法：很小时写“<0.0001”，不写“0.0000”；with_p=True 时带上字母 p（p=0.0123 / p<0.0001）。"""
     if p is None:
         return "—"
     if p < 0.0001:
-        return "<0.0001"
-    return f"{p:.4f}"
+        return "p<0.0001" if with_p else "<0.0001"
+    return f"p={p:.4f}" if with_p else f"{p:.4f}"
 
 
 def _split_sys_key(sys_key: str) -> tuple[str, str]:
@@ -191,6 +194,164 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
     return rows
 
 
+def load_segment_context(gold_dir: Path | str, windows_dir: Path | str) -> dict:
+    """段级分解与重采样只依赖的东西，一次备齐：
+
+    - `segments`：全部窗口段，按章与窗口文件内的顺序；`segments_by_chapter`：各章窗口文件里的段；
+    - `segment_text`：每段窗口原文的归一化文本；
+    - `gold_entities`、`gold_relations`、`gold_matches`：金标与已确认配对表；
+    - `groups`：按章分组的金标实体（只涉及一章时是一组，章号为 None）；
+    - `gold_entity_segments`、`gold_pair_segments`、`gold_pair_order`：金标实体与去重金标端点对各自落在哪些段。
+    """
+    gdir, wdir = Path(gold_dir), Path(windows_dir)
+    gold_entities = {r["gold_id"]: r for r in inputs.read_csv_rows(gdir / "entities.csv")}
+    gold_relations = inputs.read_csv_rows(gdir / "relations.csv")
+    gold_matches = inputs.read_csv_rows(gdir / "entity_matches.csv")
+
+    segments: list[str] = []
+    segments_by_chapter: dict[int, list[str]] = {}
+    segment_text: dict[str, str] = {}
+    for path in sorted(wdir.glob("windows-ch*.csv"), key=lambda p: int(p.stem.split("-ch")[-1])):
+        rows = inputs.read_csv_rows(path)
+        ids = [r["segment_id"] for r in rows]
+        if not ids:
+            raise ValueError(f"窗口文件里没有窗口段：{path}")
+        segments_by_chapter[int(path.stem.split("-ch")[-1])] = ids
+        segments.extend(ids)
+        segment_text.update({r["segment_id"]: window_scope.norm_text(r.get("text", "")) for r in rows})
+    if len(set(segments)) != len(segments):
+        raise ValueError(f"窗口段的 segment_id 有重复：{wdir}")
+
+    def segments_of(raw) -> list[str]:
+        return [s for s in (x.strip() for x in str(raw or "").split(";")) if s in segment_text]
+
+    gold_entity_segments = {gid: segments_of(row.get("segment_ids")) for gid, row in gold_entities.items()}
+    gold_pair_segments: dict[tuple[str, str], set[str]] = {}
+    gold_pair_order: list[tuple[str, str]] = []
+    for gr in gold_relations:
+        pair = metrics.unordered_pair(gr["subj"], gr["obj"])
+        if pair not in gold_pair_segments:
+            gold_pair_segments[pair] = set()
+            gold_pair_order.append(pair)
+        gold_pair_segments[pair].update(segments_of(gr.get("segment_id") or gr.get("segment_ids")))
+    for pair in gold_pair_order:      # 关系行没登记段时，退到两端实体各自登记的段
+        if not gold_pair_segments[pair]:
+            gold_pair_segments[pair] = set(gold_entity_segments.get(pair[0], [])) | set(gold_entity_segments.get(pair[1], []))
+
+    return {
+        "windows_dir": wdir,
+        "segments": segments,
+        "segments_by_chapter": segments_by_chapter,
+        "segment_text": segment_text,
+        "gold_entities": gold_entities,
+        "gold_relations": gold_relations,
+        "gold_matches": gold_matches,
+        "groups": match_table.partition_gold_by_window(gold_entities, wdir, gold_relations) or [(None, gold_entities)],
+        "gold_entity_segments": gold_entity_segments,
+        "gold_pair_segments": {pair: sorted(segs) for pair, segs in gold_pair_segments.items()},
+        "gold_pair_order": gold_pair_order,
+    }
+
+
+def segment_counts_for_run(run_dir: Path | str, *, track: str, system: str, run_id: str, ctx: dict) -> dict:
+    """一轮运行的段级分解：实体与关系端点对各自的 (tp, fp, fn) 落在各个窗口段上。
+
+    归属只用金标自带的段和窗口原文，不读系统自报的 source_units：金标命中的与漏报的落在金标登记的段上；
+    系统的假阳性落在它的名称出现的段上（关系的假阳性落在两端名称任一出现的段上），名称不在任何一段里就摊到全部段。
+    把各段加起来，恰好是这一轮规则层的计数：实体按严格口径，类型不符的配对同时算作一个假阳性与一个漏报；
+    关系按去重后的端点对计。
+    """
+    run_dir = Path(run_dir)
+    segments = ctx["segments"]
+    segment_text = ctx["segment_text"]
+    entity = {s: [0.0, 0.0, 0.0] for s in segments}
+    relation = {s: [0.0, 0.0, 0.0] for s in segments}
+    chapters = tuple(ctx["segments_by_chapter"])
+
+    def spread(table: dict, segs: list[str], index: int) -> None:
+        share = 1.0 / len(segs)
+        for s in segs:
+            table[s][index] += share
+
+    def where_names_appear(names: list[str], candidates: list[str]) -> list[str]:
+        return [s for s in candidates if window_scope.appears_in_text(names, segment_text[s])]
+
+    matches: list[dict] = []
+    for chapter, gold_of_group in ctx["groups"]:
+        group_segments = ctx["segments_by_chapter"].get(chapter, segments)
+        proj = window_scope.project_run_to_window(
+            run_dir, ctx["windows_dir"], chapters=(chapter,) if chapter is not None else chapters
+        )
+        found = match_table.confirmed_pairs_for_run(
+            ctx["gold_matches"], system, run_id, proj["entities"],
+            track=track, gold_entities=gold_of_group, allow_empty_landed=True,
+        )
+        matches.extend(found)
+        strict = [m for m in found
+                  if gold_of_group[m["gold_id"]].get("type") == proj["entities"][m["sys_id"]].get("type")]
+        strict_gold = {m["gold_id"] for m in strict}
+        strict_sys = {m["sys_id"] for m in strict}
+        for m in strict:
+            spread(entity, ctx["gold_entity_segments"][m["gold_id"]] or group_segments, 0)
+        for gid in gold_of_group:
+            if gid not in strict_gold:
+                spread(entity, ctx["gold_entity_segments"][gid] or group_segments, 2)
+        for sid in proj["entities"]:
+            if sid not in strict_sys:
+                names = window_scope.entity_name_forms(sid, proj["entities"], proj["entity_meta"])
+                spread(entity, where_names_appear(names, group_segments) or group_segments, 1)
+
+    proj = window_scope.project_run_to_window(run_dir, ctx["windows_dir"], chapters=chapters)
+    g2s = {m["gold_id"]: m["sys_id"] for m in matches}
+    # 两端都已匹配的金标端点对：(金标端点对, 系统端点对, 金标所在的段)
+    candidates = []
+    for pair in ctx["gold_pair_order"]:
+        subj, obj = g2s.get(pair[0]), g2s.get(pair[1])
+        if subj is not None and obj is not None:
+            candidates.append((pair, metrics.unordered_pair(subj, obj), ctx["gold_pair_segments"][pair] or segments))
+    taken = [False] * len(candidates)
+    seen_pairs: set[tuple[str, str]] = set()
+    for row in proj["relations"]:
+        pair = metrics.unordered_pair(row["subject_id"], row["object_id"])
+        if pair in seen_pairs:          # 同一对实体的多条边只算一对
+            continue
+        seen_pairs.add(pair)
+        index = next((i for i, (_, sys_pair, _) in enumerate(candidates) if not taken[i] and sys_pair == pair), None)
+        if index is None:
+            names = [window_scope.entity_name_forms(eid, proj["entities"], proj["entity_meta"]) for eid in pair]
+            segs = [s for s in segments if any(window_scope.appears_in_text(n, segment_text[s]) for n in names)]
+            spread(relation, segs or segments, 1)
+        else:
+            taken[index] = True
+            spread(relation, candidates[index][2], 0)
+    for hit, (_, _, segs) in zip(taken, candidates):
+        if not hit:
+            spread(relation, segs, 2)
+    aligned = {c[0] for c in candidates}
+    for pair in ctx["gold_pair_order"]:
+        if pair not in aligned:
+            spread(relation, ctx["gold_pair_segments"][pair] or segments, 2)
+    return {"entity": entity, "relation": relation}
+
+
+def round_mean_eval(per_round_counts: list[dict]) -> "callable":
+    """把各轮的段级计数变成一个求值函数：对抽到的窗口段，各轮分别重算 F1，再对轮取均值。
+
+    点估计因此就是主表里的多轮均值（各轮 F1 的平均），而不是“先把各轮计数平均再算 F1”的那个数。
+    """
+    def evaluate(sampled: list[str]) -> float:
+        values = []
+        for table in per_round_counts:
+            tp = fp = fn = 0.0
+            for s in sampled:
+                tp += table[s][0]
+                fp += table[s][1]
+                fn += table[s][2]
+            values.append(stats.prf_from_counts(tp, fp, fn)[2])
+        return statistics.fmean(values)
+    return evaluate
+
+
 def compute_segment_bootstrap_stats(
     runs_root: Path | str,
     gold_dir: Path | str,
@@ -199,272 +360,145 @@ def compute_segment_bootstrap_stats(
     n_boot: int = 1000,
     seed: int = 20261128,
 ) -> dict[str, dict]:
-    """在 37 个窗口段上执行成对块重采样 Bootstrap（M15），并按指标族做 Holm 多重比较校正。
+    """各系统的段级 95% CI，以及同轨内相对锚点系统的成对差值检验（成对块重采样 Bootstrap，M15）。
 
-    取每个系统首轮代表运行（`r1*`）计算 37 段重采样 95% CI，并在同轨内对锚点系统
-    （优先 `Ours-Full`，未运行时取排序末位主系统）计算成对差值双侧 p 值与族内 Holm 校正 p 值。
+    重采样单元是窗口段。多轮系统每一轮各做一份段级分解，每次重采样后各轮分别重算 F1 再对轮取均值，
+    所以置信区间的中心、配对差值检验的点估计，与主表里的多轮均值是同一个数（`check_bootstrap_agrees_with_table`
+    负责核对）。区间与 p 值只反映窗口段抽样带来的不确定性，不含轮间波动。
+    锚点取同轨的 `Ours-Full`，没有则取 `Twostage`；同轨可比的不足两个系统时不出 p 值。
     """
     rroot, gdir, wdir = Path(runs_root), Path(gold_dir), Path(windows_dir)
     if not (rroot.is_dir() and gdir.is_dir() and wdir.is_dir()):
         return {}
-    if not ((gdir / "entities.csv").is_file() and (gdir / "relations.csv").is_file() and (gdir / "entity_matches.csv").is_file()):
+    if not all((gdir / name).is_file() for name in ("entities.csv", "relations.csv", "entity_matches.csv")):
         return {}
-
-    seg_rows: list[dict] = []
-    for p in sorted(wdir.glob("windows-ch*.csv")):
-        seg_rows.extend(inputs.read_csv_rows(p))
-    if not seg_rows:
-        return {}
-    seg_ids = [r["segment_id"] for r in seg_rows]
-    seg_norm_by_id = {r["segment_id"]: window_scope._norm_space(r.get("text", "")) for r in seg_rows}
-
-    gold_ents = {r["gold_id"]: r for r in inputs.read_csv_rows(gdir / "entities.csv")}
-    gold_rels = inputs.read_csv_rows(gdir / "relations.csv")
-    gold_matches = inputs.read_csv_rows(gdir / "entity_matches.csv")
-
-    # 金标实体与金标端点对 -> 所属窗口段集合
-    gold_ent_segs: dict[str, set[str]] = {}
-    for gid, row in gold_ents.items():
-        sids = {x.strip() for x in str(row.get("segment_ids") or "").split(";") if x.strip()}
-        gold_ent_segs[gid] = sids & set(seg_ids) if sids else set()
-    gold_pair_segs: dict[tuple[str, str], set[str]] = {}
-    for gr in gold_rels:
-        pair = metrics._unordered_pair(gr["subj"], gr["obj"])
-        sids = {x.strip() for x in str(gr.get("segment_id") or gr.get("segment_ids") or "").split(";") if x.strip()}
-        if not sids:
-            sids = gold_ent_segs.get(gr["subj"], set()) | gold_ent_segs.get(gr["obj"], set())
-        gold_pair_segs.setdefault(pair, set()).update(sids & set(seg_ids))
+    ctx = load_segment_context(gdir, wdir)
+    segments = ctx["segments"]
 
     refs, multi_track = run_bundle.iter_e1_runs(rroot, strict_rounds=False)
-    rep_refs: dict[str, run_bundle.RunRef] = {}
+    by_system: dict[str, list[run_bundle.RunRef]] = {}
     for ref in refs:
-        sk = ref.system_key(multi_track)
-        if sk not in rep_refs:
-            rep_refs[sk] = ref
+        by_system.setdefault(ref.system_key(multi_track), []).append(ref)
 
-    # 预计算每系统首轮在各 segment 上的精确可加和 (tp, fp, fn) 贡献（全集求和与 rule_layer 点估计严格恒等）
-    win_groups = match_table.partition_gold_by_window(gold_ents, wdir, gold_rels)
-    unique_gold_pairs: list[tuple[str, str]] = []
-    seen_gp: set[tuple[str, str]] = set()
-    for gr in gold_rels:
-        gp = metrics._unordered_pair(gr["subj"], gr["obj"])
-        if gp not in seen_gp:
-            seen_gp.add(gp)
-            unique_gold_pairs.append(gp)
-
-    sys_eval_fns: dict[str, dict] = {}
-    for sk, ref in rep_refs.items():
-        try:
-            proj = window_scope.project_run_to_window(ref.run_dir, wdir, write_membership=False)
-            b = run_bundle.load_run_bundle(ref.run_dir)
-            if win_groups is not None:
-                pairs = []
-                ent_tp_segs: dict[str, float] = {s: 0.0 for s in seg_ids}
-                ent_fp_segs: dict[str, float] = {s: 0.0 for s in seg_ids}
-                ent_fn_segs: dict[str, float] = {s: 0.0 for s in seg_ids}
-                unit_text_by_id = {
-                    str(u.get("unit_id", "")): window_scope._norm_space(u.get("text", ""))
-                    for u in b.source_units
-                }
-                for ch, ch_gold_ents in win_groups:
-                    proj_ch = window_scope.project_run_to_window(
-                        ref.run_dir, wdir, chapters=(ch,), write_membership=False
-                    )
-                    m_ch = match_table.confirmed_pairs_for_run(
-                        gold_matches, ref.system, ref.run_id, proj_ch["entities"],
-                        track=ref.track, gold_entities=ch_gold_ents, allow_empty_landed=True,
-                    )
-                    pairs.extend(m_ch)
-                    ch_sids = [s for s in seg_ids if f"chp-{ch}:" in s or s.startswith(f"ch{ch}")] or seg_ids
-                    matched_g_ch = {m["gold_id"] for m in m_ch}
-                    matched_s_ch = {m["sys_id"] for m in m_ch}
-                    for m in m_ch:
-                        gid, esid = m["gold_id"], m["sys_id"]
-                        if gid in ch_gold_ents and esid in proj_ch["entities"]:
-                            if ch_gold_ents[gid].get("type") == proj_ch["entities"][esid].get("type"):
-                                gsegs = list(gold_ent_segs.get(gid) or [ch_sids[0]])
-                                for s in gsegs:
-                                    ent_tp_segs[s] += 1.0 / len(gsegs)
-                    for gid in ch_gold_ents:
-                        if gid not in matched_g_ch:
-                            gsegs = list(gold_ent_segs.get(gid) or [ch_sids[0]])
-                            for s in gsegs:
-                                ent_fn_segs[s] += 1.0 / len(gsegs)
-                    for esid, erow in proj_ch["entities"].items():
-                        if esid in matched_s_ch:
-                            continue
-                        uids = run_bundle.split_ids(proj_ch["entity_meta"].get(esid, {}).get("source_units", ""))
-                        msegs = [
-                            s for s in ch_sids
-                            if any(
-                                u == s or (unit_text_by_id.get(u) and (seg_norm_by_id[s] in unit_text_by_id[u] or unit_text_by_id[u] in seg_norm_by_id[s]))
-                                for u in uids
-                            )
-                        ]
-                        if not msegs:
-                            nm = window_scope._norm_space(erow.get("name", ""))
-                            msegs = [s for s in ch_sids if nm and nm in seg_norm_by_id[s]] or ch_sids
-                        for s in msegs:
-                            ent_fp_segs[s] += 1.0 / len(msegs)
-                ent_counts_by_seg = {
-                    s: (ent_tp_segs[s], ent_fp_segs[s], ent_fn_segs[s]) for s in seg_ids
-                }
-            else:
-                pairs = match_table.confirmed_pairs_for_run(
-                    gold_matches, ref.system, ref.run_id, proj["entities"], track=ref.track
-                )
-                unit_text_by_id = {
-                    str(u.get("unit_id", "")): window_scope._norm_space(u.get("text", ""))
-                    for u in b.source_units
-                }
-                ent_tp_segs = {s: 0.0 for s in seg_ids}
-                ent_fp_segs = {s: 0.0 for s in seg_ids}
-                ent_fn_segs = {s: 0.0 for s in seg_ids}
-                matched_g = {m["gold_id"] for m in pairs}
-                matched_s = {m["sys_id"] for m in pairs}
-                for m in pairs:
-                    gid, esid = m["gold_id"], m["sys_id"]
-                    if gid in gold_ents and esid in proj["entities"]:
-                        if gold_ents[gid].get("type") == proj["entities"][esid].get("type"):
-                            gsegs = list(gold_ent_segs.get(gid) or [seg_ids[0]])
-                            for s in gsegs:
-                                ent_tp_segs[s] += 1.0 / len(gsegs)
-                for gid in gold_ents:
-                    if gid not in matched_g:
-                        gsegs = list(gold_ent_segs.get(gid) or [seg_ids[0]])
-                        for s in gsegs:
-                            ent_fn_segs[s] += 1.0 / len(gsegs)
-                for esid in proj["entities"]:
-                    if esid not in matched_s:
-                        for s in seg_ids:
-                            ent_fp_segs[s] += 1.0 / len(seg_ids)
-                ent_counts_by_seg = {
-                    s: (ent_tp_segs[s], ent_fp_segs[s], ent_fn_segs[s]) for s in seg_ids
-                }
-        except Exception:
-            continue
-
-        g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
-
-        # 关系无向端点对段级分解：与 metrics.score_relations 贪婪一对一消费完全同构，保证全集和 == 全局 TP/FP/FN
-        aligned_gp_list: list[tuple[tuple[str, str], tuple[str, str]]] = []
-        rel_tp_segs: dict[str, float] = {s: 0.0 for s in seg_ids}
-        rel_fp_segs: dict[str, float] = {s: 0.0 for s in seg_ids}
-        rel_fn_segs: dict[str, float] = {s: 0.0 for s in seg_ids}
-
-        for gp in unique_gold_pairs:
-            if gp[0] in g2s and gp[1] in g2s:
-                aligned_gp_list.append((gp, metrics._unordered_pair(g2s[gp[0]], g2s[gp[1]])))
-            else:
-                gsegs = list(gold_pair_segs.get(gp) or [seg_ids[0]])
-                for s in gsegs:
-                    rel_fn_segs[s] += 1.0 / len(gsegs)
-
-        used_gp_idx: set[int] = set()
-        for sr in proj["relations"]:
-            s_ep = metrics._unordered_pair(sr["subject_id"], sr["object_id"])
-            matched_idx = None
-            for idx_gp, (orig_gp, sys_gp) in enumerate(aligned_gp_list):
-                if idx_gp not in used_gp_idx and s_ep == sys_gp:
-                    matched_idx = idx_gp
-                    gsegs = list(gold_pair_segs.get(orig_gp) or [seg_ids[0]])
-                    for s in gsegs:
-                        rel_tp_segs[s] += 1.0 / len(gsegs)
-                    break
-            if matched_idx is not None:
-                used_gp_idx.add(matched_idx)
-            else:
-                ruids = run_bundle.split_ids(proj["relation_meta"].get(sr["relation_id"], {}).get("source_units", ""))
-                rsegs = [
-                    s for s in seg_ids
-                    if any(
-                        u == s or (unit_text_by_id.get(u) and (seg_norm_by_id[s] in unit_text_by_id[u] or unit_text_by_id[u] in seg_norm_by_id[s]))
-                        for u in ruids
-                    )
-                ] or seg_ids
-                for s in rsegs:
-                    rel_fp_segs[s] += 1.0 / len(rsegs)
-
-        for idx_gp, (orig_gp, _) in enumerate(aligned_gp_list):
-            if idx_gp not in used_gp_idx:
-                gsegs = list(gold_pair_segs.get(orig_gp) or [seg_ids[0]])
-                for s in gsegs:
-                    rel_fn_segs[s] += 1.0 / len(gsegs)
-
-        rel_counts_by_seg = {
-            s: (rel_tp_segs[s], rel_fp_segs[s], rel_fn_segs[s]) for s in seg_ids
-        }
-
-        def _make_f1_fn(cmap: dict[str, tuple[float, float, float]]):
-            def _fn(sampled_sids: list[str]) -> float:
-                tp = sum(cmap[s][0] for s in sampled_sids)
-                fp = sum(cmap[s][1] for s in sampled_sids)
-                fn = sum(cmap[s][2] for s in sampled_sids)
-                p = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-                r = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-                return (2 * p * r / (p + r)) if (p + r) > 0 else 0.0
-            return _fn
-
-        ent_ci = stats.cluster_bootstrap_counts([ent_counts_by_seg[s] for s in seg_ids], n_boot=n_boot, seed=seed)
-        rel_ci = stats.cluster_bootstrap_counts([rel_counts_by_seg[s] for s in seg_ids], n_boot=n_boot, seed=seed)
-        sys_eval_fns[sk] = {
-            "track": ref.track,
-            "system": ref.system,
-            "ent_fn": _make_f1_fn(ent_counts_by_seg),
-            "rel_fn": _make_f1_fn(rel_counts_by_seg),
-            "entity_f1_ci95": [round(ent_ci["f1"][0], 4), round(ent_ci["f1"][1], 4)],
-            "rel_pair_f1_ci95": [round(rel_ci["f1"][0], 4), round(rel_ci["f1"][1], 4)],
+    result: dict[str, dict] = {}
+    evaluators: dict[str, tuple] = {}
+    for sys_key, refs_ in by_system.items():
+        per_round = [
+            segment_counts_for_run(r.run_dir, track=r.track, system=r.system, run_id=r.run_id, ctx=ctx)
+            for r in refs_
+        ]
+        entity_eval = round_mean_eval([c["entity"] for c in per_round])
+        relation_eval = round_mean_eval([c["relation"] for c in per_round])
+        entity = stats.paired_cluster_bootstrap(segments, entity_eval, n_boot=n_boot, seed=seed)["a"]
+        relation = stats.paired_cluster_bootstrap(segments, relation_eval, n_boot=n_boot, seed=seed)["a"]
+        result[sys_key] = {
+            "track": refs_[0].track,
+            "system": refs_[0].system,
+            "n_rounds": len(refs_),
+            "entity_f1_point": entity[2],
+            "entity_f1_ci95": [round(entity[0], 4), round(entity[1], 4)],
+            "rel_pair_f1_point": relation[2],
+            "rel_pair_f1_ci95": [round(relation[0], 4), round(relation[1], 4)],
             "p_entity_vs_anchor": None,
             "p_entity_holm": None,
             "p_rel_pair_vs_anchor": None,
             "p_rel_pair_holm": None,
             "anchor_system": None,
         }
+        evaluators[sys_key] = (entity_eval, relation_eval)
 
-    # 按模型轨分组，锚定 Ours-Full（若尚未运行则锚定 Twostage）做配对检验与族内 Holm 校正
     by_track: dict[str, list[str]] = {}
-    for sk, info in sys_eval_fns.items():
-        by_track.setdefault(info["track"], []).append(sk)
+    for sys_key, info in result.items():
+        by_track.setdefault(info["track"], []).append(sys_key)
 
-    for trk, sk_list in by_track.items():
-        anchor_sk = next((k for k in sk_list if sys_eval_fns[k]["system"] == "Ours-Full"), None)
-        if anchor_sk is None:
-            anchor_sk = next((k for k in sk_list if sys_eval_fns[k]["system"] == "Twostage"), None)
-        if anchor_sk is None or len(sk_list) < 2:
+    for track, keys in by_track.items():
+        anchor = next((k for k in keys if result[k]["system"] == "Ours-Full"), None)
+        if anchor is None:
+            anchor = next((k for k in keys if result[k]["system"] == "Twostage"), None)
+        if anchor is None or len(keys) < 2:
             continue
+        peers = [k for k in keys if k != anchor]
+        entity_p, relation_p = [], []
+        for peer in peers:
+            tests = [
+                stats.paired_cluster_bootstrap(segments, evaluators[anchor][i], evaluators[peer][i],
+                                               n_boot=n_boot, seed=seed)
+                for i in (0, 1)
+            ]
+            result[peer]["anchor_system"] = anchor
+            result[peer]["p_entity_vs_anchor"] = round(tests[0]["p_two_sided"], 6)
+            result[peer]["p_rel_pair_vs_anchor"] = round(tests[1]["p_two_sided"], 6)
+            result[peer]["diff_rel_pair_ci95"] = [round(tests[1]["diff"][0], 4), round(tests[1]["diff"][1], 4)]
+            entity_p.append(tests[0]["p_two_sided"])
+            relation_p.append(tests[1]["p_two_sided"])
+        for peer, entity_holm, relation_holm in zip(peers, stats.holm(entity_p), stats.holm(relation_p)):
+            result[peer]["p_entity_holm"] = round(entity_holm, 6)
+            result[peer]["p_rel_pair_holm"] = round(relation_holm, 6)
+    return result
 
-        peers = [k for k in sk_list if k != anchor_sk]
-        ent_pvals, rel_pvals = [], []
-        for pk in peers:
-            res_e = stats.paired_cluster_bootstrap(
-                seg_ids, sys_eval_fns[anchor_sk]["ent_fn"], sys_eval_fns[pk]["ent_fn"],
-                n_boot=n_boot, seed=seed,
-            )
-            res_r = stats.paired_cluster_bootstrap(
-                seg_ids, sys_eval_fns[anchor_sk]["rel_fn"], sys_eval_fns[pk]["rel_fn"],
-                n_boot=n_boot, seed=seed,
-            )
-            sys_eval_fns[pk]["anchor_system"] = anchor_sk
-            sys_eval_fns[pk]["p_entity_vs_anchor"] = round(res_e["p_two_sided"], 6)
-            sys_eval_fns[pk]["p_rel_pair_vs_anchor"] = round(res_r["p_two_sided"], 6)
-            sys_eval_fns[pk]["diff_rel_pair_ci95"] = [round(res_r["diff"][0], 4), round(res_r["diff"][1], 4)]
-            ent_pvals.append(res_e["p_two_sided"])
-            rel_pvals.append(res_r["p_two_sided"])
 
-        ent_holm = stats.holm(ent_pvals)
-        rel_holm = stats.holm(rel_pvals)
-        for pk, eh, rh in zip(peers, ent_holm, rel_holm):
-            sys_eval_fns[pk]["p_entity_holm"] = round(eh, 6)
-            sys_eval_fns[pk]["p_rel_pair_holm"] = round(rh, 6)
+def check_bootstrap_agrees_with_table(agg_rows: list[dict], boot_stats: dict[str, dict], *, tolerance: float = 1e-9) -> None:
+    """主表的多轮均值必须与段级重采样的点估计是同一个数；对不上说明两者口径已经分叉，宁可不报表。"""
+    for row in agg_rows:
+        info = boot_stats.get(row["sys_key"])
+        if not info:
+            continue
+        for column, point in (("entity_strict_f1_mean", "entity_f1_point"),
+                              ("rel_pair_f1_mean", "rel_pair_f1_point")):
+            if row.get(column) is None or info.get(point) is None:
+                continue
+            if abs(row[column] - info[point]) > tolerance:
+                raise ValueError(
+                    f"{row['sys_key']} 的 {column}={row[column]:.6f} 与段级重采样的点估计 {point}={info[point]:.6f} 对不上："
+                    "段级分解与规则层的评分口径已经分叉，先修再出表"
+                )
 
-    for info in sys_eval_fns.values():
-        info.pop("ent_fn", None)
-        info.pop("rel_fn", None)
-    return sys_eval_fns
+
+ABLATION_ALPHA = 0.05
+
+ABLATION_VERDICTS = (
+    ("DROP_BEYOND_NOISE", "降幅超过锚点轮间极差，且段级成对检验显著"),
+    ("GAIN_BEYOND_NOISE", "升幅超过锚点轮间极差，且段级成对检验显著（对消融是反向结果）"),
+    ("WITHIN_NOISE", "差值没有超过锚点轮间极差，归为轮间波动"),
+    ("BEYOND_NOISE_NOT_SIGNIFICANT", "差值超过锚点轮间极差，但段级成对检验不显著"),
+    ("UNDETERMINED", "缺评分值或检验结果，无法判定"),
+    ("PENDING_ROUNDS", "锚点轮数不足两轮，轮间噪声上界无从建立"),
+)
+
+
+def judge_ablation_delta(
+    delta: float | None,
+    *,
+    anchor_rounds: int,
+    anchor_range: float,
+    p_holm: float | None,
+    alpha: float = ABLATION_ALPHA,
+) -> tuple[str, str]:
+    """M14 归因裁定，返回 (裁定代码, 一句话依据)。
+
+    判“有效”要两个条件同时成立：差值的幅度超过锚点各轮的极差，且段级成对检验显著。先看幅度、再看检验；
+    任何一项缺数据都判“无法判定”，不默认通过；差值的方向随裁定报出。
+    """
+    if delta is None:
+        return "UNDETERMINED", "缺这个指标的评分值，无法判定"
+    if anchor_rounds < 2:
+        return "PENDING_ROUNDS", f"锚点只有 {anchor_rounds} 轮，轮间噪声上界无从建立"
+    if abs(delta) <= anchor_range:
+        return "WITHIN_NOISE", f"差值 {delta:+.4f} 没有超过锚点轮间极差 {anchor_range:.4f}"
+    if p_holm is None:
+        return "UNDETERMINED", f"差值 {delta:+.4f} 超过了锚点轮间极差，但缺段级成对检验的 p 值"
+    if p_holm >= alpha:
+        return "BEYOND_NOISE_NOT_SIGNIFICANT", (
+            f"差值 {delta:+.4f} 超过了锚点轮间极差 {anchor_range:.4f}，但段级成对检验不显著（Holm 校正 {_fmt_p(p_holm, with_p=True)}）")
+    if delta < 0:
+        return "DROP_BEYOND_NOISE", (
+            f"降幅超过锚点轮间极差 {anchor_range:.4f}，且段级成对检验显著（Holm 校正 {_fmt_p(p_holm, with_p=True)}）")
+    return "GAIN_BEYOND_NOISE", (
+        f"升幅超过锚点轮间极差 {anchor_range:.4f}，且段级成对检验显著（Holm 校正 {_fmt_p(p_holm, with_p=True)}）")
 
 
 def build_ablation_delta_rows(agg_rows: list[dict], boot_stats: dict[str, dict]) -> list[dict]:
-    """按 M14 规则构建相对 Ours-Full 的消融与交互桥对比表，自动核验多轮极差噪声门槛。"""
+    """按 M14 规则构建相对 Ours-Full 的消融与交互桥对比表。"""
     out: list[dict] = []
     by_track: dict[str, list[dict]] = {}
     for r in agg_rows:
@@ -496,14 +530,10 @@ def build_ablation_delta_rows(agg_rows: list[dict], boot_stats: dict[str, dict])
                 r["triplet_strict_f1_mean"] is not None and anchor["triplet_strict_f1_mean"] is not None
             ) else None
 
-            binfo = boot_stats.get(r["sys_key"], {})
-            p_holm = binfo.get("p_rel_pair_holm")
-            if anchor["n_rounds"] < 2:
-                verdict = "PENDING_3_ROUNDS（Ours-Full 需 >=2 轮建立噪声上界）"
-            elif d_rel is not None and abs(d_rel) > rel_noise and (p_holm is None or p_holm < 0.05):
-                verdict = "SIGNIFICANT_BEYOND_NOISE"
-            else:
-                verdict = "WITHIN_NOISE_OR_NS"
+            p_holm = (boot_stats.get(r["sys_key"]) or {}).get("p_rel_pair_holm")
+            verdict, reason = judge_ablation_delta(
+                d_rel, anchor_rounds=anchor["n_rounds"], anchor_range=rel_noise, p_holm=p_holm
+            )
 
             out.append({
                 "track": trk,
@@ -517,6 +547,7 @@ def build_ablation_delta_rows(agg_rows: list[dict], boot_stats: dict[str, dict])
                 "anchor_triplet_noise": round(trip_noise, 4),
                 "p_rel_pair_holm": p_holm,
                 "m14_verdict": verdict,
+                "m14_reason": reason,
             })
     return out
 
@@ -619,7 +650,7 @@ def diagnose_run_errors(
     """对单轮运行生成可直接指导 Debug 的细粒度错误分解清单。"""
     rdir, gdir = Path(run_dir), Path(gold_dir)
     proj = (
-        window_scope.project_run_to_window(rdir, windows_dir, write_membership=False)
+        window_scope.project_run_to_window(rdir, windows_dir)
         if windows_dir is not None and Path(windows_dir).is_dir()
         else window_scope.filter_book_run(rdir)
     )
@@ -666,7 +697,7 @@ def diagnose_run_errors(
 
     sys_edges_by_pair: dict[tuple[str, str], list[str]] = {}
     for sr in proj["relations"]:
-        ep = metrics._unordered_pair(sr["subject_id"], sr["object_id"])
+        ep = metrics.unordered_pair(sr["subject_id"], sr["object_id"])
         sys_edges_by_pair.setdefault(ep, []).append(sr["predicate"])
 
     rel_unaligned, rel_missing_edge, rel_wrong_pred = [], [], []
@@ -681,7 +712,7 @@ def diagnose_run_errors(
                 "missing_side": "both" if (gs not in g2s and go not in g2s) else ("subj" if gs not in g2s else "obj"),
             })
             continue
-        ep = metrics._unordered_pair(g2s[gs], g2s[go])
+        ep = metrics.unordered_pair(g2s[gs], g2s[go])
         preds = sys_edges_by_pair.get(ep, [])
         if not preds:
             rel_missing_edge.append({
@@ -751,6 +782,12 @@ def render_e1_main_markdown(agg_rows: list[dict], boot_stats: dict[str, dict]) -
             f"| {_fmt_p(bi.get('p_rel_pair_holm'))} "
             f"| {trip_txt} | {fr_txt} | {ev_txt} | {cny_txt} |"
         )
+    lines += [
+        "",
+        "段级 95% CI 与 Holm p 来自成对块重采样 Bootstrap，重采样单元是窗口段。多轮系统每一轮各做一份段级分解，"
+        "重采样后各轮分别重算 F1 再对轮取均值，所以区间的中心就是表里的多轮均值。"
+        "它们只反映窗口段抽样带来的不确定性；轮间波动见 mean±std 与消融表的锚点极差。",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -772,8 +809,16 @@ def render_ablation_markdown(abl_rows: list[dict]) -> str:
             f"| {_fd(r['delta_entity_f1'])} | {r['anchor_entity_noise']:.4f} "
             f"| {_fd(r['delta_rel_pair_f1'])} | {r['anchor_rel_pair_noise']:.4f} "
             f"| {_fd(r['delta_triplet_strict_f1'])} "
-            f"| {_fmt_p(r['p_rel_pair_holm'])} | `{r['m14_verdict']}` |"
+            f"| {_fmt_p(r['p_rel_pair_holm'])} | `{r['m14_verdict']}`：{r['m14_reason']} |"
         )
+    lines += ["", "裁定代码的含义："]
+    lines += [f"- `{code}`：{meaning}" for code, meaning in ABLATION_VERDICTS]
+    lines.append("- 两个条件里任何一个缺数据都判 `UNDETERMINED`。")
+    lines.append(
+        "- 怎么读这张表：裁定是按预注册规则对两个条件的机械核验，差值按描述性结果报告。"
+        "锚点极差只来自 `Ours-Full` 的几轮，估不准轮间波动；Holm p 来自段级成对检验，只反映窗口段抽样的不确定性，"
+        "不含轮间波动，不构成对轮间波动的显著性结论。"
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -853,6 +898,7 @@ def build_all_reports(
         if (runs_root and gold_dir and windows_dir)
         else {}
     )
+    check_bootstrap_agrees_with_table(agg_e1, boot_stats)
     abl_rows = build_ablation_delta_rows(agg_e1, boot_stats)
     qa_runs_dir = (Path(runs_root) / "qa") if runs_root else None
     e3_rep = build_e3_qa_report(sdir, runs_qa_dir=qa_runs_dir)
@@ -885,8 +931,8 @@ def build_all_reports(
                 diag_list.append(
                     diagnose_run_errors(ref.run_dir, gold_dir, windows_dir, track=ref.track)
                 )
-            except Exception:
-                continue
+            except Exception as exc:
+                raise RuntimeError(f"错误诊断单生成失败（{sk}/{ref.run_id}）：{exc}") from exc
     if diag_list:
         (odir / "error_diagnosis.md").write_text(render_diagnosis_markdown(diag_list), encoding="utf-8")
 

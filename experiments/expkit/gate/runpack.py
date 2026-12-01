@@ -15,17 +15,15 @@ errors 即打包阻断，warnings 不阻断。与指标层的分工：
 - strict_ours=True（专供 Ours-* 沙箱运行验收）：额外强制 entity_meta.csv、
   relation_meta.csv、mentions.csv、source_units.jsonl 齐备；origin!='external' 的
   书内关系在 relation_meta.csv 中、书内实体在 entity_meta.csv 中都必须有行并提供
-  非空 source_units（段落锚点；评分层对缺锚点的 Ours-* 产物直接拒评，门禁须先拦下）；一切 origin=='external'
+  非空 source_units；一切 origin=='external'
   的实体与关系必须 100% 绑定 external_provenance.jsonl 快照记录。source_units.jsonl
   登记每个段的 unit_id 与逐字原文 text，entity_meta / relation_meta 的 source_units
-  与 mentions 的 segment_id 必须引用其中的段：评分层按段原文判定窗口归属、不按段 ID
-  （Ours-* 段 ID 取自整章文件，与金标窗口取自分节文件的段 ID 不重合），缺这张表时
-  合规产物会在窗口投影里被清零。
+  与 mentions 的 segment_id 必须引用其中的段。段落锚点是 Ours-* 运行契约的一部分，
+  供审计与人工复核定位原书段落；评分层的窗口归属不读它（只看实体名称是否出现在窗口原文）。
 
 run 目录由 expkit/run_bundle 打开一次（宽松模式：问题收齐而不抛），本模块对着打开的运行产物
 做校验：文件齐不齐、引用完整不完整、成本行与外部快照的结构。“什么算外部”“快照是否背书”
-“书内对象有没有段级溯源”取自运行产物——与评分层（window_scope 的拒评）是同一份定义，
-门禁与评分层的口径因此一致。
+“书内对象有没有段级溯源”取自运行产物；门禁只认运行产物本身，不读金标。
 """
 from __future__ import annotations
 
@@ -243,7 +241,7 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                 errors.append(f"{req_sidecar}: Ours-* 严格验收模式下必备")
         if su_rows is None:
             errors.append("source_units.jsonl: Ours-* 严格验收模式下必备"
-                          "（评分层按段原文判定窗口归属，不按段 ID）")
+                          "（各处段落锚点都须引用其中的段）")
         elif not su_rows:
             errors.append("source_units.jsonl: 为空——须登记 S0 切出的每一段（unit_id 与逐字原文 text）")
         else:
@@ -259,8 +257,8 @@ def validate(run_dir: Path, *, strict_ours: bool = False) -> dict[str, list[str]
                             f"{tbl_name} 行 {row.get(id_col)}: {col} 引用了 "
                             f"source_units.jsonl 中不存在的段 {missing}"
                         )
-        # 段落锚点是评分层判定窗口归属的依据：书内实体与书内关系一样必须登记，
-        # 与 window_scope 的拒评规则同口径（“无证据”消融只免行级证据，不免段落锚点）
+        # 段落锚点是 Ours-* 运行契约的一部分：书内实体与书内关系一样必须登记
+        # （“无证据”消融只免行级证据，不免段落锚点）
         found = b.missing_segment_provenance()
         if ent_rows is not None:
             for _, eid, _reason in sorted((f for f in found if f[0] == "entity"), key=lambda f: f[1]):

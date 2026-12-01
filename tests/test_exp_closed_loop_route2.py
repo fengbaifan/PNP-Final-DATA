@@ -3,7 +3,7 @@
 覆盖：
 1. E1 双视图分源裁剪（window_scope + rule_layer + judge_layer.score_e1 + blind_pool）：
    - origin='external' 的外部补充实体与外部关系不计入书内窗口金标 FP（Precision/F1 不被压低）；
-   - 同章窗口外（如 s30）书内关系即使两端实体均在窗口内出现，也被 relation_meta.source_units 精准阻断；
+   - 两端实体都在窗口内的书内关系计入窗口，哪怕系统自报它出自窗口外的段（窗口归属对所有系统同一条规则，只看名称是否出现在窗口原文）；
    - external_expansion 准确汇总外部实体数、外部边数、触窗边数、快照绑定率与零未声明端点率；
    - 书内证据定位率与证据支持率不被外部 https:// URL 或窗口外关系污染；
    - 单盲池化 build_blind_pool 不抽样 origin='external' 边。
@@ -23,6 +23,8 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+
+import pytest
 
 from experiments.expkit.eval import window_scope
 from experiments.expkit.gate import runpack
@@ -50,7 +52,7 @@ def _make_windows(tmp_path: Path) -> Path:
     return wdir
 
 
-def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path):
+def test_e1_route2_dual_view_isolates_external_and_windows_by_one_rule(tmp_path: Path):
     wdir = _make_windows(tmp_path)
     sources = tmp_path / "sources"
     sources.mkdir()
@@ -75,7 +77,7 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
             # 1) 窗口内书内真阳性边
             {"relation_id": "r_win_book", "subject_id": "u/w/petronilla", "object_id": "u/p/guercino",
              "predicate": "created_by", "direction": "->", "origin": "book"},
-            # 2) 两端实体都在窗口内，但关系本身出自第 30 段（窗口外书内边）-> 必须滤除！
+            # 2) 两端实体都在窗口内，系统自报这条关系出自第 30 段（窗口外）-> 窗口归属不看自报的段，照常计入，成为一条假阳性
             {"relation_id": "r_tail_book", "subject_id": "u/p/guercino", "object_id": "u/p/gregory",
              "predicate": "advised", "direction": "->", "origin": "book"},
             # 3) 两端实体都在窗口内，但关系来自 S5 外部补足（origin=external）-> 必须进扩展视图，不计书内 FP！
@@ -126,7 +128,7 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
             {"mention_id": "m3", "entity_id": "u/p/gregory", "segment_id": "chp-7:s1",
              "surface_form": "Pope Gregory XV", "start_char": 38, "end_char": 53},
         ],
-        # 合规样例须带段表：严格门禁要求实体/关系/提及引用的段都在其中，评分层按段原文判窗口归属
+        # 合规样例须带段表：严格门禁要求实体/关系/提及引用的段都在其中；窗口归属不读段表
         source_units=[
             {"unit_id": "chp-7:s1", "text": "Guercino painted Saint Petronilla for Pope Gregory XV in Rome, admired by Treccani."},
             {"unit_id": "chp-7:s30", "text": "Much later in chapter tail Guercino met Pope Gregory XV again."},
@@ -151,10 +153,10 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
     gate = runpack.validate(run_dir, strict_ours=True)
     assert gate == {"errors": [], "warnings": []}
 
-    # 2) 窗口子图裁剪：只保留 3 个书内实体与 1 条窗口内书内边
+    # 2) 窗口子图裁剪：保留 3 个书内实体与 2 条两端都在窗口内的书内边；纯外部实体 Treccani 虽在窗口文本里出现，也不混入
     proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
     assert set(proj["entities"]) == {"u/p/guercino", "u/w/petronilla", "u/p/gregory"}
-    assert [r["relation_id"] for r in proj["relations"]] == ["r_win_book"]
+    assert [r["relation_id"] for r in proj["relations"]] == ["r_win_book", "r_tail_book"]
     ext = proj["external_expansion"]
     assert ext["external_entities_total"] == 1
     assert ext["external_relations_total"] == 2
@@ -162,7 +164,8 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
     assert ext["external_provenance_rate"] == 1.0
     assert ext["external_ungrounded_endpoint_rate"] == 0.0
 
-    # 3) 规则层评分：Precision=1.0, Recall=1.0, F1=1.0（外部边绝不混算成 FP）
+    # 3) 规则层评分：实体全对；窗口内的书内边有 2 条而金标只有 1 条，多出的 r_tail_book 是假阳性；
+    #    两条外部边只进扩展统计，绝不混算成 FP
     from experiments.expkit.analysis import spans
     gold_dir = tmp_path / "gold"
     gold_dir.mkdir()
@@ -184,12 +187,13 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
     }
     scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)
     assert scored["entity"]["precision"] == 1.0 and scored["entity"]["f1"] == 1.0
-    assert scored["relation"]["strict"]["precision"] == 1.0
-    assert scored["relation"]["strict"]["f1"] == 1.0
-    assert scored["evidence_localization"] == {"localized": 1, "total": 1, "rate": 1.0}
+    assert scored["relation"]["endpoint_pair"]["tp"] == 1 and scored["relation"]["endpoint_pair"]["fp"] == 1
+    assert scored["relation"]["strict"]["precision"] == 0.5
+    assert scored["relation"]["strict"]["f1"] == pytest.approx(2 / 3)
+    assert scored["evidence_localization"] == {"localized": 2, "total": 2, "rate": 1.0}
     assert scored["external_expansion"]["external_relations_total"] == 2
 
-    # 4) 单盲池化抽样：不抽取 origin=external 或窗口外边
+    # 4) 单盲池化抽样：窗口内没被金标覆盖的书内边（r_tail_book）进入盲审池，外部边不进
     (gold_dir / "entities.csv").write_text("gold_id,name,type\ng1,Guercino,person\ng2,Saint Petronilla,work\ng3,Pope Gregory XV,person\n", encoding="utf-8")
     (gold_dir / "relations.csv").write_text("id,subj,obj,pred,dir\ngr1,g2,g1,created_by,->\n", encoding="utf-8")
     (gold_dir / "entity_matches.csv").write_text(
@@ -200,7 +204,10 @@ def test_e1_route2_dual_view_isolates_external_and_tail_relations(tmp_path: Path
         encoding="utf-8",
     )
     pool_res = blind_pool.build_blind_pool({"Ours-Full": run_dir}, gold_dir, wdir, tmp_path / "pool")
-    assert pool_res["pool_size"] == 0
+    assert pool_res["pool_size"] == 1
+    with open(Path(pool_res["sheet_path"]), encoding="utf-8-sig", newline="") as fh:
+        pooled = [(r["subj_name"], r["predicate"], r["obj_name"]) for r in csv.DictReader(fh)]
+    assert pooled == [("Guercino", "advised", "Pope Gregory XV")]
 
 
 def test_runpack_strict_ours_catches_unbacked_external_and_missing_segments(tmp_path: Path):

@@ -131,7 +131,7 @@ def match_all_runs(
 
         from experiments.expkit.eval import window_scope
         if windows_dir is not None:
-            proj = window_scope.project_run_to_window(run_dir, windows_dir, write_membership=False)
+            proj = window_scope.project_run_to_window(run_dir, windows_dir)
         else:
             proj = window_scope.filter_book_run(run_dir)   # 全章口径：与 rule_layer 同口径，只留书内对象
 
@@ -145,7 +145,7 @@ def match_all_runs(
             by_win_meta: dict[str, dict] = {}
             for ch, ch_gold_ents in win_groups:
                 proj_ch = window_scope.project_run_to_window(
-                    run_dir, windows_dir, chapters=(ch,), write_membership=False
+                    run_dir, windows_dir, chapters=(ch,)
                 )
                 ch_gold_rels = [
                     r for r in gold_relations

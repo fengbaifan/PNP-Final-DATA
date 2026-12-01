@@ -43,3 +43,27 @@ def test_render_e1_relations_d2_formats_schema_free_as_na():
     assert "| GraphRAG | r1 | 1.0000 (1/1) | 1 | 1 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |" in md
     assert "| GraphRAG | r1 | n/a（未使用受控词表） |" in md
     assert "| Ours-Full | r1 | 1.0000 | 1.0000 | 1.0000 |" in md
+
+
+def test_render_e1_relations_shows_pair_denominator_and_edges_per_pair():
+    """主表印的精确率分母是系统端点对数；每对平均边数只在结构属性栏披露，不进计分。"""
+    from experiments.expkit.analysis import metrics, reportgen as rg
+
+    g2s = {"g1": "s1", "g2": "s2"}
+    gold = [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->"}]
+    rel = metrics.score_relations(
+        gold,
+        [{"id": f"sr{i}", "subj": "s1", "obj": "s2", "pred": "created_by", "dir": "->"} for i in range(3)],
+        g2s, controlled_preds={"created_by"}, schema_constrained=True,
+    )
+    md = rg.render_e1_relations({"Ours-Full": {"r1": {"relation": rel}}})
+    lines = md.splitlines()
+
+    main_header = next(ln for ln in lines if ln.startswith("| 系统 | 轮次 | 金标端点对匹配率"))
+    assert "系统端点对数" in main_header and "系统边数" not in main_header
+    # 3 条边落在同一对上：主表印的 P 的分母是 1 对，不是 3 条
+    assert "| Ours-Full | r1 | 1.0000 (1/1) | 1 | 1 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |" in lines
+
+    struct_header = next(ln for ln in lines if ln.startswith("| 系统 | 轮次 | 词表契约状态"))
+    assert "端点对数" in struct_header and "每对平均边数" in struct_header
+    assert "| controlled_schema | 3 | 1 | 3.00x |" in md

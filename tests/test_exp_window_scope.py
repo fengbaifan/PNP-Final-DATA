@@ -1,6 +1,8 @@
+"""窗口归属规则：对所有系统只有一条，只看实体的名称是否出现在窗口原文里。"""
 from __future__ import annotations
 
-import json
+import csv
+from pathlib import Path
 
 import pytest
 
@@ -8,94 +10,118 @@ from experiments.expkit import run_bundle
 from experiments.expkit.eval import window_scope
 from experiments.runners import common
 
+S169, S170 = "chp-7:p169", "chp-7:p170"
+SEGMENTS = {
+    S169: "Guercino painted Saint Petronilla for Pope Gregory XV in Rome.",
+    S170: "Caravaggio worked in Rome; Salvator Rosa was born in Naples.",
+}
 
-def _make_windows(tmp_path):
+
+def _make_windows(tmp_path) -> Path:
     wdir = tmp_path / "windows"
     wdir.mkdir()
-    (wdir / "windows-ch7.csv").write_text(
-        "segment_id,chapter,source_file,line_start,line_end,text\n"
-        'chp-7:s1,7,07.md,1,2,"Guercino painted Saint Petronilla for Pope Gregory XV in Rome."\n',
-        encoding="utf-8",
-    )
+    with open(wdir / "windows-ch7.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["segment_id", "chapter", "source_file", "line_start", "line_end", "text"])
+        w.writeheader()
+        for i, (seg, text) in enumerate(SEGMENTS.items(), 1):
+            w.writerow({"segment_id": seg, "chapter": 7, "source_file": "07_CHP-7.md",
+                        "line_start": i, "line_end": i, "text": text})
     return wdir
 
 
-def test_window_scope_segment_provenance_s_series(tmp_path):
-    wdir = _make_windows(tmp_path)
-    run_dir = tmp_path / "Ours-Full" / "r1"
-    common.write_run_dir(
-        run_dir,
-        entities=[
-            {"entity_id": "e1", "name": "Guercino", "type": "person"},
-            {"entity_id": "e2", "name": "Saint Petronilla", "type": "work"},
-            {"entity_id": "e3", "name": "Tiepolo", "type": "person"},  # 窗口外第 30 段实体
-        ],
-        relations=[
-            {"relation_id": "r1", "subject_id": "e2", "object_id": "e1",
-             "predicate": "created_by", "direction": "->", "origin": "book"},
-            {"relation_id": "r2", "subject_id": "e3", "object_id": "e1",
-             "predicate": "influenced_by", "direction": "->", "origin": "book"},
-        ],
-        qualifiers=[],
-        evidence=[],
-        cost_rows=[],
-        entity_meta=[
-            {"entity_id": "e1", "name_en": "Guercino", "name_zh": "圭尔奇诺",
-             "aliases": "", "source_units": "chp-7:s1;chp-7:s30", "description": ""},
-            {"entity_id": "e2", "name_en": "Saint Petronilla", "name_zh": "",
-             "aliases": "", "source_units": "chp-7:s1", "description": ""},
-            {"entity_id": "e3", "name_en": "Tiepolo", "name_zh": "",
-             "aliases": "", "source_units": "chp-7:s30", "description": ""},
-        ],
-        relation_meta=[
-            {"relation_id": "r1", "undirected": "false", "source_units": "chp-7:s1", "description": ""},
-            {"relation_id": "r2", "undirected": "false", "source_units": "chp-7:s30", "description": ""},
-        ],
-    )
-    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
-    assert set(proj["entities"]) == {"e1", "e2"}
-    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
+def _write_run(run_dir: Path, entities: list[dict], relations: list[dict], **extra) -> Path:
+    common.write_run_dir(run_dir, entities=entities, relations=relations,
+                         qualifiers=[], evidence=[], cost_rows=[], **extra)
+    return run_dir
 
 
-def test_window_scope_straddling_and_outside_chunks(tmp_path):
+def _edge(rid: str, subj: str, obj: str) -> dict:
+    return {"relation_id": rid, "subject_id": subj, "object_id": obj,
+            "predicate": "worked_for", "direction": "->", "origin": "book"}
+
+
+def test_entity_is_in_window_when_any_of_its_names_appears_as_a_whole_word(tmp_path):
     wdir = _make_windows(tmp_path)
-    run_dir = tmp_path / "GraphRAG" / "r1"
-    common.write_run_dir(
-        run_dir,
-        entities=[
-            {"entity_id": "e1", "name": "Guercino", "type": ""},
-            {"entity_id": "e2", "name": "Pope Gregory XV", "type": ""},
-            {"entity_id": "e3", "name": "Rosalba Carriera", "type": ""},
-        ],
-        relations=[
-            {"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
-             "predicate": "worked for", "direction": "->", "origin": "framework"},
-            {"relation_id": "r2", "subject_id": "e1", "object_id": "e3",
-             "predicate": "later compared with", "direction": "->", "origin": "framework"},
-        ],
-        qualifiers=[],
-        evidence=[],
-        cost_rows=[],
+    run_dir = _write_run(
+        tmp_path / "Onestep" / "r1",
+        [{"entity_id": "exact", "name": "Guercino", "type": "person"},
+         {"entity_id": "case", "name": "ROME", "type": "place"},                 # 大小写不敏感
+         {"entity_id": "part-of-name", "name": "Gregory", "type": "person"},     # 名称的一部分，两侧是词边界
+         {"entity_id": "inside-word", "name": "Rom", "type": "place"},           # 只出现在 Rome 这个词里面，不算
+         {"entity_id": "absent", "name": "Tiepolo", "type": "person"},
+         {"entity_id": "english-name", "name": "圭尔奇诺", "type": "person"},     # 名称是中文，英文名在窗口里
+         {"entity_id": "alias", "name": "米开朗杰罗·梅里西", "type": "person"}],  # 靠别名 Caravaggio 入窗
+        [],
         entity_meta=[
-            {"entity_id": "e1", "name_en": "Guercino", "name_zh": "", "aliases": "", "source_units": "tu1", "description": ""},
-            {"entity_id": "e2", "name_en": "Pope Gregory XV", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
-            {"entity_id": "e3", "name_en": "Rosalba Carriera", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
-        ],
-        relation_meta=[
-            {"relation_id": "r1", "undirected": "true", "source_units": "tu2", "description": ""},
-            {"relation_id": "r2", "undirected": "true", "source_units": "tu2", "description": ""},
-        ],
-        source_units=[
-            {"unit_id": "tu1", "text": "Guercino painted Saint Petronilla"},
-            # tu2 前半段在窗口内（含 Pope Gregory XV），后半段跨出窗口（含 Rosalba Carriera）
-            {"unit_id": "tu2", "text": "for Pope Gregory XV in Rome. Much later in eighteenth-century Venice Rosalba Carriera painted pastels."},
+            {"entity_id": "english-name", "name_en": "Guercino", "name_zh": "圭尔奇诺", "aliases": "", "source_units": "", "description": ""},
+            {"entity_id": "alias", "name_en": "Michelangelo Merisi", "name_zh": "", "aliases": "Caravaggio;Cento", "source_units": "", "description": ""},
         ],
     )
+
     proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
-    assert set(proj["entities"]) == {"e1", "e2"}  # e3 因不在窗口文本中被跨界块规则精准滤除
-    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
-    saved = json.loads((run_dir / "window_membership.json").read_text(encoding="utf-8"))
-    assert saved["entities_in_window"] == 2
+
+    assert set(proj["entities"]) == {"exact", "case", "part-of-name", "english-name", "alias"}
+    assert proj["membership"]["entities_in_window"] == 5
+    assert proj["membership"]["mode"] == "text_grounded"
+
+
+def test_relation_is_in_window_only_when_both_endpoints_are(tmp_path):
+    wdir = _make_windows(tmp_path)
+    run_dir = _write_run(
+        tmp_path / "Onestep" / "r1",
+        [{"entity_id": "e1", "name": "Guercino", "type": "person"},
+         {"entity_id": "e2", "name": "Salvator Rosa", "type": "person"},
+         {"entity_id": "e3", "name": "Tiepolo", "type": "person"}],
+        [_edge("r-both-in", "e1", "e2"), _edge("r-one-out", "e1", "e3")],
+    )
+
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+
+    assert [r["relation_id"] for r in proj["relations"]] == ["r-both-in"]
+    assert proj["membership"]["relations_dropped_endpoint_outside"] == 1
+
+
+def test_window_membership_does_not_depend_on_what_the_run_reports_as_its_sources(tmp_path):
+    """同一份实体与关系，不报来源和报了来源（甚至报得与窗口相反）得到同样的窗口子图。"""
+    wdir = _make_windows(tmp_path)
+    entities = [{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                {"entity_id": "e2", "name": "Salvator Rosa", "type": "person"},
+                {"entity_id": "e3", "name": "Tiepolo", "type": "person"}]
+    relations = [_edge("r1", "e1", "e2"), _edge("r2", "e1", "e3")]
+    plain = _write_run(tmp_path / "Onestep" / "r1", entities, relations)
+    # 自报来源与窗口相反：窗口外的 Tiepolo 报成出自窗口内那一段，窗口内的 Salvator Rosa 和 r1 报成出自窗口外
+    claims = _write_run(
+        tmp_path / "GraphRAG" / "r1", entities, relations,
+        entity_meta=[{"entity_id": "e1", "name_en": "Guercino", "name_zh": "", "aliases": "", "source_units": "tu-in", "description": ""},
+                     {"entity_id": "e2", "name_en": "Salvator Rosa", "name_zh": "", "aliases": "", "source_units": "tu-out", "description": ""},
+                     {"entity_id": "e3", "name_en": "Tiepolo", "name_zh": "", "aliases": "", "source_units": "tu-in", "description": ""}],
+        relation_meta=[{"relation_id": "r1", "undirected": "true", "source_units": "tu-out", "description": ""},
+                       {"relation_id": "r2", "undirected": "true", "source_units": "tu-in", "description": ""}],
+        source_units=[{"unit_id": "tu-in", "text": SEGMENTS[S169]},
+                      {"unit_id": "tu-out", "text": "Much later Tiepolo arrived in Rome."}],
+    )
+
+    for run_dir in (plain, claims):
+        proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+        assert set(proj["entities"]) == {"e1", "e2"}
+        assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
+        assert proj["membership"]["entities_in_window"] == 2
+        assert not (run_dir / "window_membership.json").exists()     # 投影只读，不往运行目录里写
+
+
+def test_entity_sharing_a_name_with_one_in_the_window_is_counted_too(tmp_path):
+    """已知局限：判定只看名称。窗口外的一个实体只要与窗口里的实体同名，也会被计入。"""
+    wdir = _make_windows(tmp_path)
+    run_dir = _write_run(
+        tmp_path / "Onestep" / "r1",
+        [{"entity_id": "rome-city", "name": "Rome", "type": "place"},
+         {"entity_id": "rome-other-reference", "name": "Rome", "type": "event"}],
+        [],
+    )
+
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+
+    assert set(proj["entities"]) == {"rome-city", "rome-other-reference"}
 
 
 def test_projection_and_book_filter_refuse_a_directory_that_is_not_a_round(tmp_path):
@@ -112,56 +138,16 @@ def test_projection_and_book_filter_refuse_a_directory_that_is_not_a_round(tmp_p
         window_scope.filter_book_run(run_dir)
 
 
-def test_real_windows_anchor_nonempty_outside_and_reach_all_synth_quotes():
-    """M13 + M21 回归：真实 37 段窗口对整章文件提取非空窗口外文本，且全部草稿引文 100% 可达。"""
-    import csv
-    from pathlib import Path
-
-    wdir = Path("experiments/data/drafting/windows")
-    ctx = window_scope.load_window_context(wdir, chapters=(7, 15))
-    assert len(ctx["outside_norm_text"]) > 40000
-    assert ctx["chapter_stats"]["7"]["anchored_to_full_chapter"] is True
-    assert ctx["chapter_stats"]["7"]["outside_norm_chars"] > 40000
-
+def test_real_windows_reach_all_synth_quotes():
+    """真实窗口：空跑草稿里的每条引文都能在整章原文里找到。"""
     stmts_csv = Path("experiments/data/drafting/adapted-synth-draft/statements.csv")
-    if stmts_csv.is_file():
-        with open(stmts_csv, encoding="utf-8-sig", newline="") as fh:
-            quotes = [r["evidence_quote"] for r in csv.DictReader(fh) if r.get("evidence_quote")]
-        reach = window_scope.verify_window_quotes_reachable(quotes, chapters=(7, 15))
-        assert reach["unreachable_count"] == 0, f"不可达引文：{reach['unreachable_quotes']}"
+    if not stmts_csv.is_file():
+        pytest.skip("空跑草稿不在盘上")
+    with open(stmts_csv, encoding="utf-8-sig", newline="") as fh:
+        quotes = [r["evidence_quote"] for r in csv.DictReader(fh) if r.get("evidence_quote")]
+    assert quotes
 
+    reach = window_scope.verify_window_quotes_reachable(quotes, chapters=(7, 15))
 
-def test_straddle_policy_sensitivity_recorded(tmp_path):
-    """M21 回归：显式跨界规则（grounded / strict_in / inclusive）及敏感性差值写入 membership。"""
-    wdir = _make_windows(tmp_path)
-    run_dir = tmp_path / "GraphRAG" / "r1"
-    common.write_run_dir(
-        run_dir,
-        entities=[
-            {"entity_id": "e1", "name": "Guercino", "type": "person"},
-            {"entity_id": "e2", "name": "Pope Gregory XV", "type": "person"},
-            {"entity_id": "e3", "name": "Rosalba Carriera", "type": "person"},
-        ],
-        relations=[
-            {"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
-             "predicate": "worked for", "direction": "->", "origin": "framework"},
-        ],
-        qualifiers=[], evidence=[], cost_rows=[],
-        entity_meta=[
-            {"entity_id": "e1", "name_en": "Guercino", "name_zh": "", "aliases": "", "source_units": "tu1", "description": ""},
-            {"entity_id": "e2", "name_en": "Pope Gregory XV", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
-            {"entity_id": "e3", "name_en": "Rosalba Carriera", "name_zh": "", "aliases": "", "source_units": "tu2", "description": ""},
-        ],
-        relation_meta=[
-            {"relation_id": "r1", "undirected": "true", "source_units": "tu2", "description": ""},
-        ],
-        source_units=[
-            {"unit_id": "tu1", "text": "Guercino painted Saint Petronilla"},
-            {"unit_id": "tu2", "text": "for Pope Gregory XV in Rome. Much later in eighteenth-century Venice Rosalba Carriera painted pastels."},
-        ],
-    )
-    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,), straddle_policy="grounded")
-    sens = proj["membership"]["straddle_sensitivity"]
-    assert sens["strict_in"]["entities_in_window"] == 1
-    assert sens["grounded"]["entities_in_window"] == 2
-    assert sens["inclusive"]["entities_in_window"] == 3
+    assert reach["checked"] == len(quotes)
+    assert reach["unreachable_count"] == 0, f"不可达引文：{reach['unreachable_quotes']}"

@@ -1,10 +1,10 @@
 """运行产物（run bundle）：一轮 run 目录里的全部契约文件，读入后的整体。
 
-run 目录一轮一个（``data/runs/<系统>/<run_id>/``，E4 扰动轮为 ``data/runs/E4/perturb/<变体>/``）。
+run 目录一轮一个（``data/runs/<模型轨>/<系统>/<run_id>/``，E4 扰动轮为 ``data/runs/E4/perturb/<变体>/``）。
 验收（gate/runpack）校验它，评分各入口读取它，指的都是这个整体。文件名、列清单，以及“什么算外部”
 “快照是否背书”“书内对象有没有段级溯源”这几条事实只在这里定义一次，读方不再各写一份。
 
-本模块只认 run 目录本身：不读金标，不懂窗口（某段落不落在评测窗口里由 eval/window_scope 判定）。
+本模块只认 run 目录本身：不读金标，不懂窗口（哪些实体与关系落在评测窗口里由 eval/window_scope 判定）。
 契约外文件（raw/、window_membership.json、_meta.json 等）一概不管。
 
 打开一个 run 目录有两种结果要分清：

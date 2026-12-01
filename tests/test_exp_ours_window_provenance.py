@@ -1,8 +1,7 @@
-"""Ours-* 的窗口归属按段原文判定（与分块基线同一逻辑），不按段 ID。
+"""`Ours-*` 的窗口归属与其他系统是同一条规则：只看名称是否出现在窗口原文，不读段落锚点。
 
-背景：金标 37 段窗口取自分节文件的 S0 切分（段 ID 形如 chp-7:07_CHP-7_sec_i:l205-213），
-Ours-* 沙箱只有整章文件且排版不同，两者段 ID 不可能重合。修复前协议只要求段级溯源、不要求
-带原文的 source_units.jsonl，合规产物在窗口投影里被清零（0 实体 0 关系）而严格门禁不报错。
+段落锚点（`source_units.jsonl` 与各处 `source_units`）仍是 `Ours-*` 的验收契约：严格门禁要求书内实体、
+书内关系与提及引用的段都登记在段表里，供审计与人工复核定位原书段落；评分层的窗口归属不读它。
 """
 from __future__ import annotations
 
@@ -13,8 +12,6 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-
-import pytest
 
 from experiments.expkit.eval import window_scope
 from experiments.expkit.freeze import inputs
@@ -51,7 +48,7 @@ def _ours_rows(*, dangling_refs: bool = False, blank_relation: str | None = None
     dangling_refs=True：三处溯源指向段表里没有的段。
     blank_relation / blank_entity：把某条书内关系 / 某个书内实体的段级溯源抹空（模拟代理漏填）。
     drop_relation_meta：让某条书内关系在 relation_meta.csv 里没有行。
-    r3 两端实体都在窗口内，但支持它的段在窗口外：会被窗口投影丢弃。
+    r3 两端实体都在窗口内，支持它的段在窗口外：窗口归属不看段，r3 照常计入。
     """
     rel_units = {"r1": IN_ID, "r2": OUT_ID, "r3": OUT_ID}
     return dict(
@@ -194,19 +191,18 @@ def test_protocol_and_sandbox_entry_give_the_hash_formula():
         assert formula in text, where
 
 
-def test_ours_segments_are_windowed_by_text_when_ids_differ_from_gold(tmp_path: Path):
+def test_window_membership_ignores_segment_ids(tmp_path: Path):
+    """段 ID 与金标窗口的段 ID 无一相同，窗口子图照样按名称切出来；两端都在窗口内的书内边都计入。"""
     wdir = _make_windows(tmp_path)
     run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
 
     assert runpack.validate(run_dir, strict_ours=True) == {"errors": [], "warnings": []}
 
     proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
-    # 段 ID 与金标窗口段无一相同；归属只看段原文是否落在窗口文本里
     assert WINDOW_ID not in {u["unit_id"] for u in
                              map(json.loads, (run_dir / "source_units.jsonl").read_text(encoding="utf-8").splitlines())}
-    assert set(proj["entities"]) == {"e1", "e2"}
-    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]   # 窗口外书内边与外部边都不计
-    assert proj["membership"]["units_summary"] == {"in": 1, "straddle": 0, "out": 1}
+    assert set(proj["entities"]) == {"e1", "e2"}                          # e3 Tiepolo 的名称不在窗口原文里
+    assert [r["relation_id"] for r in proj["relations"]] == ["r1", "r3"]   # r2 的一端在窗口外，不计
 
 
 # ---------------- “无证据”消融的边界：段落锚点照常，只免行级证据 ----------------
@@ -242,36 +238,42 @@ def test_noevidence_trim_tells_the_agent_to_keep_segment_anchors(tmp_path: Path)
     assert any("段落锚点" in t for t in trimmed)
 
 
-# ---------------- Ours-* 缺段级溯源：拒评并报数，不静默算成 0 ----------------
+# ---------------- 段落锚点：验收契约要求，评分层的窗口归属不读 ----------------
 
-def test_window_projection_refuses_ours_relations_without_segment_provenance(tmp_path: Path):
-    """书内关系没有段级溯源时窗口投影只能把它丢掉；这种产物必须拒评，否则“无证据”消融会得到假的下拉。"""
+def test_window_projection_and_scoring_do_not_read_segment_anchors(tmp_path: Path):
+    """缺段落锚点的产物照常投影与评分，不会因缺锚点被整体丢弃或拒评。"""
     wdir = _make_windows(tmp_path)
-    for i, kwargs in enumerate(({"blank_relation": "r1"}, {"drop_relation_meta": "r1"})):
-        run_dir = _write_ours(tmp_path / "Ours-NoEvidence" / f"r{i}", **kwargs)
-        with pytest.raises(ValueError, match="段级溯源"):
-            window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1", blank_relation="r1", blank_entity="e2",
+                          drop_relation_meta="r3")
+
+    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
+    assert set(proj["entities"]) == {"e1", "e2"}
+    assert {r["relation_id"] for r in proj["relations"]} == {"r1", "r3"}
+
+    gold = {"entities": {"g1": {"gold_id": "g1", "type": "person"}, "g2": {"gold_id": "g2", "type": "person"}},
+            "relations": [], "span_resolver": None,
+            "matches": [{"system": "Ours-Full", "run_id": "r1", "gold_id": f"g{i}", "sys_id": f"e{i}", "confirmed": "true"}
+                        for i in (1, 2)]}
+    scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)
+    # r1 与 r3 是同一对实体的两条边：端点对层面是 1 个假阳性，三元组层面是 2 条
+    assert scored["relation"]["endpoint_pair"]["sys_pairs_total"] == 1
+    assert scored["relation"]["endpoint_pair"]["fp"] == 1
+    assert scored["relation"]["strict"]["fp"] == 2
 
 
-def test_window_projection_refuses_ours_book_entities_without_segment_provenance(tmp_path: Path):
-    wdir = _make_windows(tmp_path)
-    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1", blank_entity="e2")
-    with pytest.raises(ValueError, match="段级溯源"):
-        window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
-
-
-def test_strict_gate_catches_the_same_missing_provenance_as_the_scorer(tmp_path: Path):
-    """门禁与评分层口径一致：评分层拒评的缺锚点产物，门禁就必须先拦下，不能出现“门禁零错误、评分却报错”。"""
-    errors = runpack.validate(_write_ours(tmp_path / "Ours-Full" / "r1-a", blank_entity="e2"),
-                              strict_ours=True)["errors"]
+def test_strict_gate_requires_segment_anchors(tmp_path: Path):
+    """锚点是 `Ours-*` 的验收契约：书内实体、书内关系缺锚点，或关系在 relation_meta.csv 里没有行，门禁都拦。"""
+    blank = _write_ours(tmp_path / "Ours-Full" / "r1-a", blank_entity="e2", blank_relation="r1")
+    errors = runpack.validate(blank, strict_ours=True)["errors"]
     assert any("e2" in e and "source_units" in e for e in errors)
+    assert any("r1" in e and "source_units" in e for e in errors)
 
-    no_meta = _write_ours(tmp_path / "Ours-Full" / "r1-b", drop_relation_meta="r1")
-    assert any("r1" in e and "source_units" in e for e in runpack.validate(no_meta, strict_ours=True)["errors"])
+    no_row = _write_ours(tmp_path / "Ours-Full" / "r1-b", drop_relation_meta="r3")
+    assert any("r3" in e and "source_units" in e for e in runpack.validate(no_row, strict_ours=True)["errors"])
 
 
-def test_provenance_rule_holds_only_ours_runs(tmp_path: Path):
-    """分块框架没有关系级溯源表，投影照旧，不受 Ours-* 的拒评规则影响。"""
+def test_baselines_are_windowed_by_name_whatever_blocks_they_report(tmp_path: Path):
+    """分块框架自报的块来源不参与窗口归属：Tiepolo 只在窗口外的块里出现，照样不入窗。"""
     wdir = _make_windows(tmp_path)
     run_dir = tmp_path / "GraphRAG" / "r1"
     rows = _ours_rows()
@@ -280,25 +282,7 @@ def test_provenance_rule_holds_only_ours_runs(tmp_path: Path):
                          source_units=[{"unit_id": IN_ID, "text": WINDOW_TEXT}, {"unit_id": OUT_ID, "text": OUT_TEXT}])
     proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
     assert set(proj["entities"]) == {"e1", "e2"}
-
-
-def test_window_projection_reports_book_relations_dropped_by_provenance(tmp_path: Path):
-    wdir = _make_windows(tmp_path)
-    run_dir = _write_ours(tmp_path / "Ours-Full" / "r1")
-
-    proj = window_scope.project_run_to_window(run_dir, wdir, chapters=(7,))
-    assert [r["relation_id"] for r in proj["relations"]] == ["r1"]
-    # r3：两端实体都在窗口内，但支持它的段在窗口外——丢弃可以，但必须报数
-    assert proj["membership"]["relations_dropped_outside_window"] == 1
-    assert proj["membership"]["relations_dropped_no_provenance"] == 0
-
-    gold = {"entities": {"g1": {"gold_id": "g1", "type": "person"}, "g2": {"gold_id": "g2", "type": "person"},
-                         "g3": {"gold_id": "g3", "type": "person"}},
-            "relations": [], "span_resolver": None,
-            "matches": [{"system": "Ours-Full", "run_id": "r1", "gold_id": f"g{i}", "sys_id": f"e{i}", "confirmed": "true"}
-                        for i in (1, 2, 3)]}
-    scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)
-    assert scored["window_scope"]["relations_dropped_outside_window"] == 1
+    assert [r["relation_id"] for r in proj["relations"]] == ["r1", "r3"]
 
 
 # ---------------- rule_layer 的证据路径基准 ----------------

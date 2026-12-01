@@ -1,4 +1,4 @@
-"""规则层评分入口：data/runs/<system>/<run_id>/ × 答案键目录 →
+"""规则层评分入口：data/runs/<track>/<system>/<run_id>/ × 答案键目录 →
 data/output/scores/<version>/。
 
 仅计算金标无关可确定的部分（实体/关系/幻觉率/成本）；定位率需 --sources 提供
@@ -82,7 +82,7 @@ def score_run(
     from experiments.expkit.eval import window_scope
     if windows_dir is not None:
         # 严禁在评分阶段向只读冻结的 data/runs/ 目录反向写入文件；窗口成员清单仅按需落到 scores/ 下
-        proj = window_scope.project_run_to_window(run_dir, windows_dir, write_membership=False)
+        proj = window_scope.project_run_to_window(run_dir, windows_dir)
         membership = proj["membership"]
         if out_membership_path is not None:
             out_membership_path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,11 +105,9 @@ def score_run(
     if membership is not None:
         result["window_scope"] = {
             k: membership[k]
-            for k in ("mode", "straddle_policy", "book_only", "entities_total", "entities_book_total",
+            for k in ("mode", "book_only", "entities_total", "entities_book_total",
                       "entities_in_window", "relations_total", "relations_book_total",
-                      "relations_in_window", "units_summary", "straddle_sensitivity",
-                      "relations_dropped_endpoint_outside", "relations_dropped_outside_window",
-                      "relations_dropped_no_provenance")
+                      "relations_in_window", "relations_dropped_endpoint_outside")
             if k in membership
         }
     if (
@@ -126,7 +124,7 @@ def score_run(
         by_win_ent: dict[str, dict] = {}
         for ch, ch_gold_ents in win_groups:
             proj_ch = window_scope.project_run_to_window(
-                run_dir, windows_dir, chapters=(ch,), write_membership=False
+                run_dir, windows_dir, chapters=(ch,)
             )
             m_ch = match_table.confirmed_pairs_for_run(
                 gold["matches"],

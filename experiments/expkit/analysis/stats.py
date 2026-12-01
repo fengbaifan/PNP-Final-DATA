@@ -61,7 +61,7 @@ def bootstrap_metric_ci(gold: list[bool], pred: list[bool], metric: str = "f1",
     return (lo, hi, point)
 
 
-def _prf_from_counts(tp: float, fp: float, fn: float) -> tuple[float, float, float]:
+def prf_from_counts(tp: float, fp: float, fn: float) -> tuple[float, float, float]:
     p = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     r = tp / (tp + fn) if (tp + fn) > 0 else 0.0
     f1 = (2 * p * r / (p + r)) if (p + r) > 0 else 0.0
@@ -87,7 +87,7 @@ def cluster_bootstrap_counts(
     tot_tp = sum(c[0] for c in cluster_counts)
     tot_fp = sum(c[1] for c in cluster_counts)
     tot_fn = sum(c[2] for c in cluster_counts)
-    pt_p, pt_r, pt_f1 = _prf_from_counts(tot_tp, tot_fp, tot_fn)
+    pt_p, pt_r, pt_f1 = prf_from_counts(tot_tp, tot_fp, tot_fn)
 
     rng = random.Random(seed)
     p_vals, r_vals, f1_vals = [], [], []
@@ -98,7 +98,7 @@ def cluster_bootstrap_counts(
             b_tp += tp_i
             b_fp += fp_i
             b_fn += fn_i
-        bp, br, bf1 = _prf_from_counts(b_tp, b_fp, b_fn)
+        bp, br, bf1 = prf_from_counts(b_tp, b_fp, b_fn)
         p_vals.append(bp)
         r_vals.append(br)
         f1_vals.append(bf1)

@@ -124,8 +124,8 @@ def generate_from_window_gold(
             raw = ch_md.read_text(encoding="utf-8-sig")
             ch_rel_files[ch] = f"02-sources/02-Markdown/{ch:02d}_CHP-{ch}.md"
             lines = raw.splitlines()
-            ch_norm_lines[ch] = [window_scope._norm_space(ln) for ln in lines]
-            ch_norm_paras[ch] = [window_scope._norm_space(ln) for ln in lines if window_scope._norm_space(ln)]
+            ch_norm_lines[ch] = [window_scope.norm_text(ln) for ln in lines]
+            ch_norm_paras[ch] = [window_scope.norm_text(ln) for ln in lines if window_scope.norm_text(ln)]
 
     # 窗口段 -> 标准整章文件行号映射（若单测夹具无整章文件则回退窗口原文件行号）
     seg_to_span: dict[str, tuple[str, str, int]] = {}
@@ -138,7 +138,7 @@ def generate_from_window_gold(
             mapped_span = None
             if ch in ch_norm_lines:
                 mapped_span = _locate_span_in_chapter(
-                    w.get("text", ""), ch_norm_lines[ch], window_scope._norm_space
+                    w.get("text", ""), ch_norm_lines[ch], window_scope.norm_text
                 )
             if mapped_span and resolver(ch_rel_files[ch], mapped_span) is not None:
                 seg_to_span[sid] = (ch_rel_files[ch], mapped_span, ch)
@@ -159,7 +159,7 @@ def generate_from_window_gold(
         if sg and og and quote and seg_id in seg_to_span:
             _, _, ch = seg_to_span[seg_id]
             if ch in ch_norm_lines:
-                q_span = _locate_span_in_chapter(quote, ch_norm_lines[ch], window_scope._norm_space)
+                q_span = _locate_span_in_chapter(quote, ch_norm_lines[ch], window_scope.norm_text)
                 if q_span and resolver(ch_rel_files[ch], q_span) is not None:
                     stmt_quote_by_triple.setdefault((sg, str(st.get("pred") or ""), og), (ch_rel_files[ch], q_span))
 
@@ -284,12 +284,12 @@ def generate_from_window_gold(
         # 预计算每个实体在第 7、15 章全文出现的段落序号集合（词边界归一化匹配全部别名）
         para_hits: dict[str, set[tuple[int, int]]] = {}
         for gid in cand_ids:
-            all_nms = [window_scope._norm_space(x) for x in [names[gid][0]] + extra_aliases.get(gid, [])]
+            all_nms = [window_scope.norm_text(x) for x in [names[gid][0]] + extra_aliases.get(gid, [])]
             all_nms = [x for x in all_nms if len(x) >= 3]
             hits: set[tuple[int, int]] = set()
             for ch, paras in ch_norm_paras.items():
                 for p_idx, p_txt in enumerate(paras):
-                    if window_scope._appears_in_window(all_nms, p_txt):
+                    if window_scope.appears_in_text(all_nms, p_txt):
                         hits.add((ch, p_idx))
             para_hits[gid] = hits
 

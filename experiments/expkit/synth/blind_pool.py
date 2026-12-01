@@ -63,7 +63,7 @@ def build_blind_pool(
         run_id = rpath.name
 
         if windows_dir is not None:
-            proj = window_scope.project_run_to_window(rpath, windows_dir, write_membership=False)
+            proj = window_scope.project_run_to_window(rpath, windows_dir)
         else:
             proj = window_scope.filter_book_run(rpath)   # 全章口径：同样只留书内对象，外部扩展不进盲审池
         ents = proj["entities"]
@@ -206,7 +206,7 @@ def _discover_sibling_runs(
                 continue
             seen.add(key)
             proj = (
-                window_scope.project_run_to_window(ref.run_dir, windows_dir, write_membership=False)
+                window_scope.project_run_to_window(ref.run_dir, windows_dir)
                 if windows_dir is not None
                 else window_scope.filter_book_run(ref.run_dir)
             )

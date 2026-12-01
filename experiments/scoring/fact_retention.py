@@ -652,7 +652,7 @@ def main(argv: list[str] | None = None) -> None:
         rdir = ref.run_dir
         b = run_bundle.load_run_bundle(rdir)   # 限定表重复键、文件读不动，在打开运行产物时报错
         proj = (
-            window_scope.project_run_to_window(rdir, args.windows, write_membership=False)
+            window_scope.project_run_to_window(rdir, args.windows)
             if args.windows else window_scope.filter_book_run(rdir)
         )
         # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次

@@ -226,7 +226,7 @@ def agents_md(cond: str, run_id: str, *, track: str = "") -> str:
 
 按 PROTOCOL.md 执行 {cond} 运行（{ABLATION_DEF[cond]}）：
 
-- S0 在整章文件上切分：每一段的 ID 与逐字原文写入 `source_units.jsonl`（每行 `{{"unit_id","text"}}`）；`entity_meta.csv` 的 `source_units`、`relation_meta.csv` 的 `source_units`、`mentions.csv` 的 `segment_id` 只能引用其中的 `unit_id`。段 ID 不必与任何外部段表一致——评分层按段原文是否落在评测窗口里判定归属，不按段 ID 或提及偏移对齐。
+- S0 在整章文件上切分：每一段的 ID 与逐字原文写入 `source_units.jsonl`（每行 `{{"unit_id","text"}}`）；`entity_meta.csv` 的 `source_units`、`relation_meta.csv` 的 `source_units`、`mentions.csv` 的 `segment_id` 只能引用其中的 `unit_id`。段 ID 不必与任何外部段表一致；验收时校验这些引用，评分层的窗口归属不读段 ID、段原文与提及偏移，只看实体名称是否出现在窗口原文里。
 - 最终投影（运行目录根）：`entities.csv`（`name` 列统一填英文规范名 `name_en`）、`entity_meta.csv`（含 `origin,prov_ids`）、`mentions.csv`、`relations.csv`（v12 单向规范谓词，区分 `book/external`）、`relation_meta.csv`（`origin=book` 必填原书 `source_units` 段 ID，`origin=external` 必填 `prov_ids`）、`source_units.jsonl`（必供，每段带原文）、`qualifiers.csv`（非空才写）、
   {EVIDENCE_CLAUSE[cond]}、`external_provenance.jsonl`（含 external 项时必供）、`cost.jsonl`、`_meta.json`（含 ablation_delta、direction_decisions、external_sources_summary、会话要点）。
 - 流水线中间状态（切分、提及、断言、外部缓存等）与过程记录放 `work/`。

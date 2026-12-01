@@ -82,7 +82,7 @@ def _compat(a: str, b: str, compat_classes: set[frozenset]) -> bool:
     return any(a in cls and b in cls for cls in compat_classes)
 
 
-def _unordered_pair(a: str, b: str) -> tuple[str, str]:
+def unordered_pair(a: str, b: str) -> tuple[str, str]:
     return (a, b) if a <= b else (b, a)
 
 
@@ -101,9 +101,10 @@ def score_relations(
     1. 前置独立指标 `endpoint_alignment`（M1）：金标关系两端实体均获匹配的条数与比例，
        以及去重金标端点对的匹配比例——将"端点未匹配"显式剥离并前置披露。
     2. 主表指标 `endpoint_pair`（6.D2，全部系统可计分、谓词无关）：
-       - 金标关系按无向端点对 `{subj, obj}` 去重（窗口金标 258 条去重为 255 对，`gold_pair_merged=3`，
-         自动兼容 20 条对称谓词、`GraphRAG`/`LightRAG` 无向边以及 `Onestep` 自由主动语态谓词）；
-       - Precision 分母为系统自身关系条数 `len(sys_rels)`，P、R、F1 独立分列；
+       - 金标关系按无向端点对 `{subj, obj}` 去重（同一对实体的多条谓词边只算一对，兼容对称谓词、
+         `GraphRAG`/`LightRAG` 无向边以及 `Onestep` 自由主动语态谓词）；
+       - Precision 分母是系统在评测范围内去重后的无向端点对数（`sys_pairs_total`），P、R、F1 独立分列；
+         关系条数与每对平均边数（`edges_per_pair`）只作描述，在结构属性栏披露；
        - 同时提供端到端召回 `recall`（分母=全部金标端点对）与条件召回 `recall_given_aligned`
          （分母=两端均已匹配的金标端点对）。
     3. 补充表指标 三元组 P/R/F1（`strict` / `lenient` 及 M1 条件分母版 `aligned_triplet`）：
@@ -149,7 +150,7 @@ def score_relations(
     gold_rels_aligned_count = 0
 
     for gr in gold_rels:
-        g_pair = _unordered_pair(gr["subj"], gr["obj"])
+        g_pair = unordered_pair(gr["subj"], gr["obj"])
         s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
         both_aligned = (s_m is not None and o_m is not None)
         if both_aligned:
@@ -158,7 +159,7 @@ def score_relations(
             seen_gold_pairs.add(g_pair)
             gold_unique_pairs.add(g_pair)
             if both_aligned:
-                aligned_gold_pairs_list.append(_unordered_pair(s_m, o_m))
+                aligned_gold_pairs_list.append(unordered_pair(s_m, o_m))
 
     gold_pairs_n = len(gold_unique_pairs)
     gold_pair_merged = len(gold_rels) - gold_pairs_n
@@ -178,13 +179,28 @@ def score_relations(
     pair_used: set[int] = set()
     pair_tp = 0
     for sr in sys_rels:
-        s_ep = _unordered_pair(sr["subj"], sr["obj"])
+        s_ep = unordered_pair(sr["subj"], sr["obj"])
         for idx, g_sys_ep in enumerate(aligned_gold_pairs_list):
             if idx not in pair_used and s_ep == g_sys_ep:
                 pair_used.add(idx)
                 pair_tp += 1
                 break
-    endpoint_pair_prf = _prf(pair_tp, gold_pairs_n)
+    # 精确率分母 = 系统去重后的无向端点对数：这一项测的是实体配对准不准，与一对实体上写了几条边无关；
+    # 每对平均边数只作描述，由结构属性栏披露。
+    sys_pairs_n = len({unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels})
+    p_pair = pair_tp / sys_pairs_n if sys_pairs_n else 0.0
+    r_pair = pair_tp / gold_pairs_n if gold_pairs_n else 0.0
+    endpoint_pair_prf = {
+        "tp": pair_tp,
+        "fp": sys_pairs_n - pair_tp,
+        "fn": gold_pairs_n - pair_tp,
+        "precision": p_pair,
+        "recall": r_pair,
+        "f1": 2 * p_pair * r_pair / (p_pair + r_pair) if p_pair + r_pair else 0.0,
+        "sys_pairs_total": sys_pairs_n,
+        "sys_relations_total": len(sys_rels),
+        "edges_per_pair": round(len(sys_rels) / sys_pairs_n, 4) if sys_pairs_n else None,
+    }
     endpoint_pair_prf["gold_pairs_total"] = gold_pairs_n
     endpoint_pair_prf["gold_pair_merged"] = gold_pair_merged
     endpoint_pair_prf["aligned_pairs_total"] = aligned_pairs_n
@@ -229,7 +245,7 @@ def score_relations(
                 continue
             is_sym = sr_sym or _is_sym_gold(gr)
             if is_sym:
-                if _unordered_pair(sr["subj"], sr["obj"]) != _unordered_pair(s_m, o_m):
+                if unordered_pair(sr["subj"], sr["obj"]) != unordered_pair(s_m, o_m):
                     continue
             else:
                 if sr_undir:
@@ -251,7 +267,7 @@ def score_relations(
                 continue
             gr_sym = _is_sym_gold(gr)
             if sr_undir or gr_sym:
-                ep_ok = _unordered_pair(sr["subj"], sr["obj"]) == _unordered_pair(s_m, o_m)
+                ep_ok = unordered_pair(sr["subj"], sr["obj"]) == unordered_pair(s_m, o_m)
                 dir_ok = True
             else:
                 ep_ok = (sr["subj"], sr["obj"]) == (s_m, o_m)
@@ -289,10 +305,10 @@ def score_relations(
     }
 
     # ---- 5) 6.D2 + M1 附录二分归因 ----
-    sys_undir_pairs = {_unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels}
+    sys_undir_pairs = {unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels}
     has_edge_n = sum(
         1 for s_m, o_m, _ in aligned_gold_list
-        if _unordered_pair(s_m, o_m) in sys_undir_pairs
+        if unordered_pair(s_m, o_m) in sys_undir_pairs
     )
     missing_edge_n = aligned_gold_triplets_n - has_edge_n
     if schema_constrained:
@@ -305,7 +321,7 @@ def score_relations(
             1 for idx, (s_m, o_m, _) in enumerate(aligned_gold_list)
             if idx not in strict_used
             and idx not in lenient_used
-            and _unordered_pair(s_m, o_m) in sys_undir_pairs
+            and unordered_pair(s_m, o_m) in sys_undir_pairs
         )
         error_attribution = {
             "endpoint_unaligned": unmapped_n,

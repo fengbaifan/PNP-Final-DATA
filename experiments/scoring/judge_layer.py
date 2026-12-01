@@ -181,7 +181,7 @@ def score_e1(
                 names, rels, evidence_rows = {}, {}, []
             else:
                 if windows_dir is not None:
-                    proj = window_scope.project_run_to_window(run, windows_dir, write_membership=False)
+                    proj = window_scope.project_run_to_window(run, windows_dir)
                 else:
                     proj = window_scope.filter_book_run(run)
                 names = {eid: (r.get("name") or eid) for eid, r in proj["entities"].items()}

@@ -139,7 +139,7 @@ def test_d2_endpoint_pair_schema_gating_and_m1_decoupling():
     ep = res_free["endpoint_pair"]
     assert ep["gold_pairs_total"] == 2 and ep["gold_pair_merged"] == 1
     assert ep["tp"] == 1                                  # 主动语态无向端点对成功命中
-    assert abs(ep["precision"] - 0.5) < 1e-9              # 分母=系统自身关系数 2
+    assert abs(ep["precision"] - 0.5) < 1e-9              # 分母=系统去重后的端点对数 2（两条边分属两对）
     assert abs(ep["recall"] - 0.5) < 1e-9                 # 端到端分母=2
     assert abs(ep["recall_given_aligned"] - 1.0) < 1e-9   # 已对齐端点对(1对)上条件召回=100%
     sv = res_free["structural_validity"]
@@ -169,3 +169,23 @@ def test_d2_endpoint_pair_schema_gating_and_m1_decoupling():
         + attr["missing_edge"]
         == attr["aligned_triplets_total"]
     )
+
+
+def test_endpoint_pair_precision_counts_distinct_pairs_not_edges():
+    """端点对精确率的分母是系统去重后的实体对数：同一对实体的几条谓词边只算一对，写得多细不影响这一项。"""
+    gold = [{"id": "gr1", "subj": "g-work", "obj": "g-artist", "pred": "created_by", "dir": "->"}]
+    g2s = {"g-work": "s-work", "g-artist": "s-artist", "g-patron": "s-patron"}
+    sys_rels = [
+        {"id": "sr1", "subj": "s-work", "obj": "s-artist", "pred": "created_by", "dir": "->"},
+        {"id": "sr2", "subj": "s-work", "obj": "s-artist", "pred": "designed_by", "dir": "->"},
+        {"id": "sr3", "subj": "s-work", "obj": "s-artist", "pred": "commissioned_by", "dir": "->"},
+        {"id": "sr4", "subj": "s-work", "obj": "s-patron", "pred": "patronized_by", "dir": "->"},   # 金标里没有的一对
+    ]
+    res = metrics.score_relations(
+        gold, sys_rels, g2s, controlled_preds={"created_by"}, schema_constrained=True
+    )
+    ep = res["endpoint_pair"]
+    assert ep["sys_pairs_total"] == 2 and ep["tp"] == 1
+    assert ep["fp"] == 1 and abs(ep["precision"] - 0.5) < 1e-9
+    assert ep["edges_per_pair"] == 2.0                     # 4 条边落在 2 对上：只作描述，不计分
+    assert res["strict"]["precision"] == 1 / 4             # 三元组仍按边计：分母是系统关系条数

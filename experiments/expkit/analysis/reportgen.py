@@ -44,9 +44,11 @@ def render_e1_entities(results: dict) -> str:
 
 def render_e1_relations(results: dict) -> str:
     """按 2026-11-27 审查决策 6.D2 + M1 渲染 E1 关系轨四部分表格：
-    1) 主表：前置端点对匹配率 + 无向端点对 P / R / F1（谓词无关，全部系统参与，P 与 R 分列）；
+    1) 主表：前置端点对匹配率 + 无向端点对 P / R / F1（谓词无关，全部系统参与，P 与 R 分列；
+       P 的分母是系统去重后的端点对数，同一对实体的多条谓词边只算一对）；
     2) 补充表：同契约三元组 P / R / F1（未提供受控词表的系统显式标 `n/a（未使用受控词表）`，绝不写 `0.00`）；
-    3) 结构属性栏：关系条数、不同谓词写法数、关系类型复用率、词表覆盖率、字面 `unmapped` 占比（只解释不计分）；
+    3) 结构属性栏：关系条数、端点对数、每对平均边数、不同谓词写法数、关系类型复用率、词表覆盖率、
+       字面 `unmapped` 占比（只解释不计分）；
     4) 附录诊断：两端均对齐子集条件三元组 F1 与未命中原因分解。
     """
     main_lines = [
@@ -54,7 +56,7 @@ def render_e1_relations(results: dict) -> str:
         "",
         "## 1. 主表：前置端点匹配率与无向端点对 P / R / F1（谓词无关，全系统可比）",
         "",
-        "| 系统 | 轮次 | 金标端点对匹配率 | 系统边数 | 端点对 TP | 端点对 P | 端点对 R | 端点对 F1 | 两端已对齐条件 R |",
+        "| 系统 | 轮次 | 金标端点对匹配率 | 系统端点对数 | 端点对 TP | 端点对 P | 端点对 R | 端点对 F1 | 两端已对齐条件 R |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     trip_lines = [
@@ -68,8 +70,8 @@ def render_e1_relations(results: dict) -> str:
         "",
         "## 3. 结构有效性属性栏（仅解释图谱形态，不作准确率计分或排序）",
         "",
-        "| 系统 | 轮次 | 词表契约状态 | 关系条数 | 谓词写法数 | 关系类型复用率 | 受控词表覆盖率 | 字面 `unmapped` 占比 |",
-        "|---|---|---|---|---|---|---|---|",
+        "| 系统 | 轮次 | 词表契约状态 | 关系条数 | 端点对数 | 每对平均边数 | 谓词写法数 | 关系类型复用率 | 受控词表覆盖率 | 字面 `unmapped` 占比 |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     diag_lines = [
         "",
@@ -90,7 +92,7 @@ def render_e1_relations(results: dict) -> str:
             main_lines.append(
                 f"| {system} | {run_id} "
                 f"| {_fmt_f(ea.get('gold_pair_align_rate'))} ({ea.get('gold_unique_pairs_aligned', 0)}/{ea.get('gold_unique_pairs_total', 0)}) "
-                f"| {sv.get('total_relations', 0)} "
+                f"| {ep.get('sys_pairs_total', 0)} "
                 f"| {ep.get('tp', 0)} "
                 f"| {_fmt_f(ep.get('precision'))} "
                 f"| {_fmt_f(ep.get('recall'))} "
@@ -131,9 +133,12 @@ def render_e1_relations(results: dict) -> str:
             )
             reuse = sv.get("predicate_reuse_ratio")
             reuse_txt = f"{reuse:.2f}x" if isinstance(reuse, (int, float)) else "—"
+            edges = ep.get("edges_per_pair")
+            edges_txt = f"{edges:.2f}x" if isinstance(edges, (int, float)) else "—"
             struct_lines.append(
                 f"| {system} | {run_id} | {sv.get('schema_status', '')} "
-                f"| {sv.get('total_relations', 0)} | {sv.get('unique_predicates', 0)} "
+                f"| {sv.get('total_relations', 0)} | {ep.get('sys_pairs_total', 0)} | {edges_txt} "
+                f"| {sv.get('unique_predicates', 0)} "
                 f"| {reuse_txt} | {cov_txt} | {unmap_txt} |"
             )
 
