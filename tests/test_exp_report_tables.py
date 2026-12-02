@@ -270,8 +270,17 @@ def test_ablation_table_says_how_far_the_verdict_can_be_read():
 ANCHOR_ROUNDS = [0.60, 0.64, 0.62]          # 锚点三轮的关系端点对 F1，极差 0.04
 
 
+#: 消融表用例里两个条件在 glm 轨上的表成员标记（与 matrix.yaml 的声明一致；这里写字面值，不借矩阵算期望）
+ABLATION_ROLES = {
+    "Ours-Full": {"in_main_table": True, "in_ablation_anchor": True},
+    "Ours-NoAlign": {"in_ablation_table": True},
+}
+
+
 def _ablation_row_inputs(system: str, vals: list[float]) -> dict:
     return {"sys_key": f"glm/{system}", "track": "glm", "system": system, "n_rounds": len(vals),
+            "in_main_table": False, "in_ablation_table": False, "in_ablation_bridge": False,
+            "in_ablation_anchor": False, **ABLATION_ROLES[system],
             "entity_strict_f1_mean": 0.6, "entity_strict_f1_range": 0.0,
             "rel_pair_f1_mean": statistics.fmean(vals),
             "rel_pair_f1_range": max(vals) - min(vals),
@@ -334,3 +343,41 @@ def test_e3_table_prints_not_applicable_for_a_condition_without_per_item_sources
     rag_line = next(line for line in md.splitlines() if line.startswith("| GraphRAG |"))
     assert "| 0.7500 |" in kb_line
     assert "| n/a（上下文无逐条来源） |" in rag_line
+
+
+# ---------- 哪些系统进哪张表，由 matrix.yaml 的标记决定 ----------
+
+GLM_SYSTEMS = ["Twostage", "SingleShot-Contract", "Ours-Full", "Ours-2Stage", "Ours-NoAlign", "MysterySystem"]
+
+
+def _scores_of_glm_systems(tmp_path: Path, systems: list[str]) -> Path:
+    """glm 轨上一批系统的评分目录：评分块只够聚合器认出系统与轨，指标都是 0。"""
+    scores = tmp_path / "scores"
+    (scores / "e1").mkdir(parents=True)
+    (scores / "e1" / "rule_layer.json").write_text(
+        json.dumps({f"glm/{name}": {"r1": {"track": "glm"}} for name in systems}), encoding="utf-8")
+    return scores
+
+
+def test_main_table_lists_the_systems_the_matrix_puts_there(tmp_path: Path):
+    """主表的成员是 matrix.yaml 里在模型轨上标了 in_main_table 的系统：桥接条件、消融条件与矩阵没声明的系统不进主表；
+    机器可读的汇总仍保留全部系统。"""
+    scores = _scores_of_glm_systems(tmp_path, GLM_SYSTEMS)
+
+    bundle = report_tables.build_all_reports(scores, tmp_path / "reports")
+
+    md = (tmp_path / "reports" / "e1_main_table.md").read_text(encoding="utf-8")
+    printed = [line.split("|")[2].strip() for line in md.splitlines() if line.startswith("| glm |")]
+    assert printed == ["Twostage", "Ours-Full"]
+    with open(tmp_path / "reports" / "e1_main_table.csv", encoding="utf-8-sig", newline="") as fh:
+        assert [row["system"] for row in csv.DictReader(fh)] == ["Twostage", "Ours-Full"]
+    assert sorted(row["system"] for row in bundle["e1_systems"]) == sorted(GLM_SYSTEMS)
+
+
+def test_ablation_table_compares_the_systems_the_matrix_flags_against_the_flagged_anchor(tmp_path: Path):
+    """消融差值表只列矩阵标了 in_ablation_table 或 in_ablation_bridge 的系统，锚点是标了 in_ablation_anchor 的那个；
+    Twostage 只进主表，不作比较对象。"""
+    rows = report_tables.aggregate_e1_systems(_scores_of_glm_systems(tmp_path, GLM_SYSTEMS) / "e1")
+
+    compared = [(r["track"], r["system"]) for r in report_tables.build_ablation_delta_rows(rows, {})]
+    assert compared == [("glm", "SingleShot-Contract"), ("glm", "Ours-2Stage"), ("glm", "Ours-NoAlign")]

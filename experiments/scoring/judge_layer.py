@@ -10,7 +10,9 @@
   matrix.yaml 里标了 span_degraded 的条件（GraphRAG/LightRAG）交出的是一整块没有逐条来源的上下文，
   引用标记无从定位，这一项对它们不适用：不调裁判，摘要里记 n/a（na_reason），不记 0 分；
 - 分歧：同 (condition, question_id, metric) 双裁判 |Δscore| > gap 或
-  0/1 布尔翻转 → disputes.csv（Stage1-Dryrun 只记录不消耗人工，Stage2-Eval 统一处理）。
+  0/1 布尔翻转 → disputes.csv（Stage1-Dryrun 只记录不消耗人工，Stage2-Eval 统一处理）；
+- 裁判名单、两个指标阈值、校准门槛与分歧间隔只写在 configs/judges.json，各入口经
+  `load_judges_config` 读取；命令行的 --judges 只是显式改用别的裁判。
 
 真实路径：JudgeRuntime.build 经 models.json 角色构造 JudgeLLM 及全套指标；
 离线/测试路径：直接注入工厂与指标（不触 DeepEval 真调用）。
@@ -30,17 +32,49 @@ MULTI_EVALUATION_STEPS = [
     "完全等价给 1 分；部分正确（如只给出链路一侧）给 0.5 分；错误或未答给 0 分",
 ]
 
+DEFAULT_JUDGES_CONFIG = "experiments/configs/judges.json"
+
+#: 裁判层配置里代码会读的键。出现别的键，读取器就报错：免得配置里堆着改了也没有用的东西
+JUDGES_CONFIG_KEYS = ("comment", "judges", "thresholds", "dispute_score_gap")
+THRESHOLD_KEYS = ("calibration_agreement", "faithfulness", "multi_hop_correctness")
+
+
+def load_judges_config(path: Path | str) -> dict:
+    """读裁判层配置（configs/judges.json）。
+
+    裁判名单、两个指标阈值、校准门槛与分歧间隔只写在配置里，各入口都从这里取。
+    缺哪一项就点名哪一项，不拿代码里的缺省值顶替；出现代码不读的键也点名——配置写的与实际用的
+    不能悄悄分叉，无论是缺了还是多了。
+    """
+    cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    thresholds = cfg.get("thresholds") or {}
+    unknown = sorted(set(cfg) - set(JUDGES_CONFIG_KEYS))
+    unknown += [f"thresholds.{key}" for key in sorted(set(thresholds) - set(THRESHOLD_KEYS))]
+    if unknown:
+        raise ValueError(f"裁判层配置 {path} 有代码不读的键：{', '.join(unknown)}"
+                         f"（配置里只放代码会读的键：{', '.join(JUDGES_CONFIG_KEYS)}）")
+    missing = [key for key in ("judges", "dispute_score_gap") if cfg.get(key) in (None, "", [])]
+    missing += [f"thresholds.{key}" for key in THRESHOLD_KEYS if thresholds.get(key) is None]
+    if missing:
+        raise ValueError(f"裁判层配置 {path} 缺少必填项：{', '.join(missing)}")
+    return cfg
+
 
 class JudgeRuntime:
-    """一个裁判的全部依赖（真实构造或离线注入）。"""
+    """一个裁判的全部依赖（真实构造或离线注入）。
+
+    `thresholds` 是 configs/judges.json 里的 thresholds：真实构造的多跳正确率与忠实度两个指标
+    从它取及格线；离线注入指标时用不到。
+    """
 
     def __init__(self, name: str, chat_client=None,
                  multihop_factory=None, faith_factory=None,
                  qualifier_metric=None, citation_metric=None,
                  evidence_metric=None, fact_retention_metric=None,
-                 evidence_resolver=None):
+                 evidence_resolver=None, thresholds: dict | None = None):
         self.name = name
         self.evidence_resolver = evidence_resolver
+        self.thresholds = thresholds or {}
         self.cost_sink: list[dict] = []
         self.judge_llm = None
         if chat_client is not None:
@@ -79,17 +113,19 @@ class JudgeRuntime:
                                SingleTurnParams.EXPECTED_OUTPUT,
                                SingleTurnParams.ACTUAL_OUTPUT],
             evaluation_steps=MULTI_EVALUATION_STEPS,
-            model=self.judge_llm, threshold=0.5, async_mode=False)
+            model=self.judge_llm,
+            threshold=self.thresholds["multi_hop_correctness"], async_mode=False)
 
     def _real_faith_factory(self):
         from deepeval.metrics import FaithfulnessMetric
-        return FaithfulnessMetric(model=self.judge_llm, threshold=0.5,
+        return FaithfulnessMetric(model=self.judge_llm,
+                                  threshold=self.thresholds["faithfulness"],
                                   async_mode=False)
 
     @classmethod
     def build(cls, name: str, models_path="experiments/configs/models.json",
-              resolver=None, *, cache_namespace: str | None = None):
-        """真实路径：models.json 角色 → ChatClient → JudgeLLM → 全套指标。"""
+              resolver=None, *, thresholds: dict, cache_namespace: str | None = None):
+        """真实路径：models.json 角色 → ChatClient → JudgeLLM → 全套指标。`thresholds` 取自裁判层配置。"""
         from experiments.expkit import inputs
         from experiments.expkit.runtime import llm
         models = llm.load_models(models_path)
@@ -97,7 +133,8 @@ class JudgeRuntime:
         if resolver is None:
             from experiments.expkit.analysis import spans
             resolver = spans.make_resolver(inputs.REPO_ROOT)
-        return cls(name=name, chat_client=client, evidence_resolver=resolver)
+        return cls(name=name, chat_client=client, evidence_resolver=resolver,
+                   thresholds=thresholds)
 
     def run_metric(self, metric_type: str, payload: dict) -> dict:
         """校准题集统一分派入口（judge_calibration 用；payload 即 measure 入参）。"""
@@ -263,8 +300,9 @@ def score_e1(
 
 
 def score_e3(answers: list[dict], qa: dict, contexts: dict, judges: list,
-             out_dir, conditions: list[str], dispute_gap: float = 0.5,
-             *, resolved_disputes: dict[tuple[str, str, str], float] | None = None) -> dict:
+             out_dir, conditions: list[str], *, dispute_gap: float,
+             resolved_disputes: dict[tuple[str, str, str], float] | None = None) -> dict:
+    """E3 裁判评分。`dispute_gap` 是双裁判分差超过多少算分歧，取自 configs/judges.json 的 dispute_score_gap。"""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     resolved_disputes = resolved_disputes or {}
@@ -437,15 +475,21 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--windows", default=None, help="可选：32 个页块窗口目录（mode=e1 启用窗口裁剪）")
     ap.add_argument("--sources", default=None, help="源文解析根目录（mode=e1 缺省为仓库根）")
     ap.add_argument("--out", required=True, help="输出目录")
-    ap.add_argument("--judges", default="judge_a,judge_b")
+    ap.add_argument("--judges", default=None,
+                    help="可选：逗号分隔的裁判角色（models.json 里的角色名）；不传则用 --config 里的 judges")
     ap.add_argument("--models", default="experiments/configs/models.json")
-    ap.add_argument("--config", default="experiments/configs/judges.json")
+    ap.add_argument("--config", default=DEFAULT_JUDGES_CONFIG,
+                    help="裁判层配置（裁判名单、指标阈值、分歧间隔）")
     ap.add_argument("--resolved-disputes", default=None,
                     help="可选：已人工填妥 human_score 的 disputes.csv 路径（消除 0/1 静默折中）")
     args = ap.parse_args(argv)
+    cfg = load_judges_config(args.config)
+    j_names = ([n.strip() for n in args.judges.split(",") if n.strip()]
+               if args.judges else list(cfg["judges"]))
 
-    def _build_judges(j_names: list[str], resolver=None, ns_prefix: str = "judge") -> list[JudgeRuntime]:
-        rts = [JudgeRuntime.build(name=jn, models_path=args.models, resolver=resolver) for jn in j_names]
+    def _build_judges(resolver=None, ns_prefix: str = "judge") -> list[JudgeRuntime]:
+        rts = [JudgeRuntime.build(name=jn, models_path=args.models, resolver=resolver,
+                                  thresholds=cfg["thresholds"]) for jn in j_names]
         if not args.no_cache:
             from experiments.expkit.runtime import cache as cache_mod
             for rt in rts:
@@ -468,8 +512,7 @@ def main(argv: list[str] | None = None) -> None:
         sys_list = sorted({ref.system_key(multi_track) for ref in refs}) if refs else sorted(sys_filter or ())
         base_src = Path(args.sources) if args.sources else inputs.REPO_ROOT
         resolver = spans.make_resolver(base_src)
-        j_names = [n.strip() for n in args.judges.split(",") if n.strip()]
-        rts = _build_judges(j_names, resolver=resolver, ns_prefix="judge:e1")
+        rts = _build_judges(resolver=resolver, ns_prefix="judge:e1")
         rows = score_e1(
             runs_root=runs_root,
             systems=sys_list,
@@ -490,7 +533,6 @@ def main(argv: list[str] | None = None) -> None:
 
     if not args.answers or not args.qa:
         ap.error("mode=e3 需要 --answers 与 --qa")
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     answers_path = Path(args.answers)
     run_meta = json.loads(
         (answers_path.parent / "run.json").read_text(encoding="utf-8"))
@@ -524,13 +566,10 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.limit is not None and args.limit > 0:
         answers = answers[: args.limit]
-    judges = _build_judges(
-        [n.strip() for n in args.judges.split(",") if n.strip()],
-        ns_prefix="judge:e3",
-    )
+    judges = _build_judges(ns_prefix="judge:e3")
     score_e3(answers=answers, qa=qa_map, contexts=contexts,
              judges=judges, out_dir=args.out, conditions=conditions,
-             dispute_gap=cfg.get("dispute_score_gap", 0.5),
+             dispute_gap=cfg["dispute_score_gap"],
              resolved_disputes=resolved_map)
     print(f"judge summary written: {Path(args.out) / 'summary.json'}")
 

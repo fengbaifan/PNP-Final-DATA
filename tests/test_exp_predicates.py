@@ -1,5 +1,3 @@
-import yaml
-
 from experiments.expkit.match import predicates
 YML = """
 version: 1
@@ -13,41 +11,6 @@ version: 1
 domain_range:
   created_by: {domain: [work], range: [personn]}
 """
-
-
-def test_parse_direction(tmp_path):
-    f = tmp_path / "rr.yml"
-    f.write_text(YML, encoding="utf-8")
-    table = predicates.parse_domain_range(f)
-    assert table["created_by"] == (["work"], ["person"])
-    assert table["advised"] == (["person"], ["person"])
-
-
-def test_decide_direction_by_ku_types():
-    fwd = {"created_by": (["work"], ["person"])}
-    sym = {"advised": (["person"], ["person"])}
-    assert predicates.decide_direction("persons/g", "works/w", "created_by", fwd) == "<-"
-    assert predicates.decide_direction("works/w", "persons/g", "created_by", fwd) == "->"
-    assert predicates.decide_direction("persons/a", "persons/b", "advised", sym) == "ambiguous"
-    assert predicates.decide_direction("works/w", "persons/g", "cites", fwd) == "unconstrained"
-
-
-def test_decide_direction_unknown_paths():
-    fwd = {"created_by": (["work"], ["person"])}
-    # unknown 路径一：任一端 ku_type 解析不出类型
-    assert predicates.decide_direction("some/random/path", "persons/g", "created_by", fwd) == "unknown"
-    # unknown 路径二：两端类型均可解析，但对谓词既非正向也非反向（标签错配），同入裁决队列
-    assert predicates.decide_direction("works/w", "places/p", "created_by", fwd) == "unknown"
-
-
-def test_ku_type_variants():
-    assert predicates.ku_type("units/persons/guercino") == "person"
-    assert predicates.ku_type("units/works/altarpiece") == "work"
-    assert predicates.ku_type("persons/g") == "person"          # 无 units 前缀两段
-    assert predicates.ku_type("terms/venetian-society") == "term"
-    assert predicates.ku_type("some/random/path") is None
-    assert predicates.ku_type("units/persons/") is None        # 尾斜杠被 strip 成两段 units/persons，units 非类型段
-    assert predicates.ku_type("units/persons/a/b") is None     # 超三段
 
 
 def test_generate_writes_json(tmp_path):
@@ -90,13 +53,13 @@ def test_generate_rejects_unknown_types(tmp_path):
     assert raised
 
 
-def test_load_roundtrip_feeds_decide_direction(tmp_path):
+def test_load_roundtrip(tmp_path):
     src = tmp_path / "rr.yml"; src.write_text(YML, encoding="utf-8")
     out = tmp_path / "predicates.json"
     predicates.generate(src, out)
     table = predicates.load(out)
     assert table["created_by"] == (["work"], ["person"])
-    assert predicates.decide_direction("works/w", "persons/g", "created_by", table) == "->"
+    assert table["advised"] == (["person"], ["person"])
 
 
 def test_compat_and_symmetric_accept_path_and_dict(tmp_path):

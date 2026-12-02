@@ -1,4 +1,4 @@
-"""统计工具（spec §10）：Wilson 95% CI、bootstrap F1 CI、McNemar 精确检验、Holm。"""
+"""统计工具：Wilson 95% 区间、段级成对块重采样（也给单系统的区间）、McNemar 精确检验、Holm 步降校正。"""
 from __future__ import annotations
 
 import math
@@ -24,95 +24,11 @@ def wilson_ci(k: int, n: int, z: float = Z95) -> tuple[float, float]:
     return (centre - half, centre + half)
 
 
-def _f1(gold: list[bool], pred: list[bool]) -> float:
-    tp = sum(1 for g, p in zip(gold, pred) if g and p)
-    fp = sum(1 for g, p in zip(gold, pred) if not g and p)
-    fn = sum(1 for g, p in zip(gold, pred) if g and not p)
-    prec = tp / (tp + fp) if tp + fp else 0.0
-    rec = tp / (tp + fn) if tp + fn else 0.0
-    return 2 * prec * rec / (prec + rec) if prec + rec else 0.0
-
-
-def bootstrap_metric_ci(gold: list[bool], pred: list[bool], metric: str = "f1",
-                        n_boot: int = 2000, seed: int = 0) -> tuple[float, float, float]:
-    """封闭固定样本集上的经验 bootstrap 95% CI（仅适用于固定题本二分类，如 QA 题集）。
-
-    警告（M15）：开放实体/关系抽取中系统侧假阳性（FP）规模可变、条目宇宙不固定，
-    严禁将本函数用于开放抽取 F1（否则会退化为召回率变换区间）；开放抽取须使用下方的
-    `cluster_bootstrap_counts` 或 `paired_cluster_bootstrap` 按原文段落块重采样。
-
-    返回三元组 (lo, hi, point)：lo/hi 为 bootstrap 分布的 2.5%/97.5% 分位，
-    point 为原始全量样本上的点估计。
-    """
-    if metric != "f1":
-        raise ValueError("仅实现 f1；其他指标按需扩展")
-    if len(gold) != len(pred):
-        raise ValueError(f"gold/pred 长度不一致：{len(gold)} vs {len(pred)}")
-    fn = _f1
-    point = fn(gold, pred)
-    rng = random.Random(seed)
-    vals = []
-    for _ in range(n_boot):
-        idx = [rng.randrange(len(gold)) for _ in range(len(gold))]
-        vals.append(fn([gold[i] for i in idx], [pred[i] for i in idx]))
-    vals.sort()
-    lo = vals[int(0.025 * n_boot)]
-    hi = vals[min(n_boot - 1, int(0.975 * n_boot))]
-    return (lo, hi, point)
-
-
 def prf_from_counts(tp: float, fp: float, fn: float) -> tuple[float, float, float]:
     p = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     r = tp / (tp + fn) if (tp + fn) > 0 else 0.0
     f1 = (2 * p * r / (p + r)) if (p + r) > 0 else 0.0
     return p, r, f1
-
-
-def cluster_bootstrap_counts(
-    cluster_counts: list[tuple[float, float, float]],
-    n_boot: int = 2000,
-    seed: int = 0,
-) -> dict[str, tuple[float, float, float]]:
-    """开放抽取段级块重采样 Bootstrap 95% CI（M15）。
-
-    `cluster_counts` 每项为一个重采样单元（如一个窗口段）上的 `(tp, fp, fn)` 贡献。
-    每次有放回抽取 `K = len(cluster_counts)` 个段，累加 `(tp, fp, fn)` 后重算 P / R / F1，
-    完整保留系统假阳性波动与段内事实相关性。返回 `{"precision": (lo, hi, pt), "recall": ..., "f1": ...}`。
-    """
-    if not cluster_counts:
-        raise ValueError("cluster_counts 不能为空")
-    if n_boot <= 0:
-        raise ValueError(f"n_boot 须为正整数：{n_boot}")
-    k = len(cluster_counts)
-    tot_tp = sum(c[0] for c in cluster_counts)
-    tot_fp = sum(c[1] for c in cluster_counts)
-    tot_fn = sum(c[2] for c in cluster_counts)
-    pt_p, pt_r, pt_f1 = prf_from_counts(tot_tp, tot_fp, tot_fn)
-
-    rng = random.Random(seed)
-    p_vals, r_vals, f1_vals = [], [], []
-    for _ in range(n_boot):
-        b_tp = b_fp = b_fn = 0.0
-        for _ in range(k):
-            tp_i, fp_i, fn_i = cluster_counts[rng.randrange(k)]
-            b_tp += tp_i
-            b_fp += fp_i
-            b_fn += fn_i
-        bp, br, bf1 = prf_from_counts(b_tp, b_fp, b_fn)
-        p_vals.append(bp)
-        r_vals.append(br)
-        f1_vals.append(bf1)
-
-    p_vals.sort()
-    r_vals.sort()
-    f1_vals.sort()
-    lo_i = int(0.025 * n_boot)
-    hi_i = min(n_boot - 1, int(0.975 * n_boot))
-    return {
-        "precision": (p_vals[lo_i], p_vals[hi_i], pt_p),
-        "recall": (r_vals[lo_i], r_vals[hi_i], pt_r),
-        "f1": (f1_vals[lo_i], f1_vals[hi_i], pt_f1),
-    }
 
 
 def paired_cluster_bootstrap(

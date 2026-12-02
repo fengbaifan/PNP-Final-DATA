@@ -27,7 +27,6 @@ def test_models_cfg_schema():
         assert "base_url" not in entry and "api_key_env" not in entry
         assert set(entry["prices"]) == {"in_per_1m", "out_per_1m"}
         assert entry["prices"]["in_per_1m"] >= 0 and entry["prices"]["out_per_1m"] >= 0
-    assert cfg["fill_at_freeze"]
 
 
 def test_models_cfg_qa_judge_roles():
@@ -63,31 +62,33 @@ def test_models_cfg_draft_roles():
     assert db["prices"] == {"in_per_1m": 8.0, "out_per_1m": 28.0}
 
 
-def test_judges_cfg_schema():
-    cfg = json.loads(Path("experiments/configs/judges.json").read_text(encoding="utf-8"))
-    assert cfg["deepeval_version"] and not cfg["deepeval_version"].startswith("FILL")
-    assert cfg["judges"] == ["judge_a", "judge_b"]
-    assert cfg["temperature"] is None      # CLI 裁判通道不下发采样参数（S6）
-    assert cfg["thresholds"]["calibration_agreement"] == 0.85
-    assert cfg["thresholds"]["faithfulness"] == 0.5
-    assert cfg["dispute_score_gap"] == 0.5
+def test_judges_cfg_is_complete_and_names_judges_from_two_different_providers():
+    """仓库里的裁判配置：每个键都有代码读、必填项齐全（读取器把关），名单里的裁判都在 models.json 里且来自两家。"""
+    from experiments.scoring import judge_layer
+
+    cfg = judge_layer.load_judges_config("experiments/configs/judges.json")
+    roles = json.loads(CFG.read_text(encoding="utf-8"))["roles"]
+    assert all(judge in roles for judge in cfg["judges"])
+    assert len(cfg["judges"]) == 2 and len({roles[judge]["provider"] for judge in cfg["judges"]}) == 2
 
 
-def test_fill_at_freeze_entries_frozen():
+def test_every_role_has_a_real_model_and_price():
+    """models.json 里没有占位值：每个角色都写明了模型与两项单价。迭代期不钉版本，也就没有“冻结时才填”的值。"""
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
-    roles = cfg["roles"]
-    expected_keys = {
-        f"roles.{rname}.{suffix}"
-        for rname in roles
-        for suffix in ("model", "prices.in_per_1m", "prices.out_per_1m")
-    }
-    assert set(cfg["fill_at_freeze"]) == expected_keys
-    for dotted in cfg["fill_at_freeze"]:
-        node = cfg
-        for part in dotted.split("."):
-            node = node[part]
-        assert node is not None and str(node) != ""
-    assert "FILL_FREEZE" not in CFG.read_text(encoding="utf-8")
+    for name, entry in cfg["roles"].items():
+        assert entry["model"] and "FILL" not in str(entry["model"]), name
+        assert all(entry["prices"][k] is not None for k in ("in_per_1m", "out_per_1m")), name
+
+
+def test_framework_versions_agree_with_the_pins_that_install_them():
+    """写进运行记录的框架版本（frameworks.json）要和实际安装的钉定（pyproject.toml）是同一个数：两处手写，改了一处没改另一处就报错。"""
+    data = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    pins = {}
+    for req in data["project"]["optional-dependencies"]["frameworks"]:
+        parsed = Requirement(req)
+        pins[parsed.name] = next(iter(parsed.specifier)).version
+    declared = json.loads((ROOT / "experiments/configs/frameworks.json").read_text(encoding="utf-8"))
+    assert declared["graphrag"] == pins["graphrag"] and declared["lightrag"] == pins["lightrag-hku"]
 
 
 def test_pyproject_extras_parse_as_requirements():

@@ -63,7 +63,7 @@ def test_e3_flow_two_judges_and_dispute(tmp_path):
                          faith_factory=lambda: FakeFaith(1.0),
                          qualifier_metric=FakeQual())
     jl.score_e3(answers=answers, qa=qa, contexts=contexts, judges=[j1, j2],
-                out_dir=out, conditions=["KB"])
+                out_dir=out, conditions=["KB"], dispute_gap=0.5)
 
     judg = [json.loads(x) for x in
             (out / "judgements.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -178,7 +178,7 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
     metric = Metric()
     runtime = jl.JudgeRuntime("judge_a", evidence_metric=metric)
     monkeypatch.setattr(jl.JudgeRuntime, "build",
-                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+                        classmethod(lambda cls, name, models_path=None, resolver=None, thresholds=None: runtime))
 
     out = tmp_path / "out"
     jl.main(["--mode", "e1", "--runs", str(tmp_path / "glm"),
@@ -188,7 +188,7 @@ def test_main_e1_scores_evidence_rows_read_from_each_round(tmp_path, monkeypatch
         rows = {r["system"]: r for r in csv.DictReader(fh)}
     assert rows["Ours-Full"]["n"] == "1" and rows["Ours-Full"]["rate"] == "1.0"
     assert "evidence N/A" in rows["GraphRAG"]["note"]
-    # 默认 --judges judge_a,judge_b 同跑双裁判，各判 1 次
+    # 不传 --judges 时用配置里的名单（judge_a、judge_b）同跑双裁判，各判 1 次
     assert [c[0] for c in metric.calls] == ["祭坛画 created_by Guercino"] * 2
 
 
@@ -218,7 +218,7 @@ def test_main_e1_runs_dual_judges_and_writes_per_judge_and_disputes(tmp_path, mo
     rtb = jl.JudgeRuntime("judge_b", evidence_metric=ConstMetric(0))
     monkeypatch.setattr(
         jl.JudgeRuntime, "build",
-        classmethod(lambda cls, name, models_path=None, resolver=None: rta if name == "judge_a" else rtb),
+        classmethod(lambda cls, name, models_path=None, resolver=None, thresholds=None: rta if name == "judge_a" else rtb),
     )
 
     out = tmp_path / "out_dual"
@@ -284,7 +284,7 @@ def _score_one_answer(tmp_path, monkeypatch, condition, items):
         "judge_a", faith_factory=lambda: FakeFaith(1.0), qualifier_metric=_NoQualifier(),
         citation_metric=jm.CitationValidityMetric(judge, spans.make_resolver(src)))
     monkeypatch.setattr(jl.JudgeRuntime, "build",
-                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+                        classmethod(lambda cls, name, models_path=None, resolver=None, thresholds=None: runtime))
     out = tmp_path / "judge" / condition
     jl.main(["--mode", "e3", "--answers", str(run / "answers.csv"), "--qa", str(qa_path),
              "--judges", "judge_a", "--out", str(out)])
@@ -314,3 +314,102 @@ def test_citation_validity_is_judged_against_the_located_source_for_other_condit
 
     assert len(judge.prompts) == 1 and "Guercino painted the altarpiece." in judge.prompts[0]
     assert summary["citation_validity"] == {"n": 1, "mean": 1.0, "unresolved_disputes": 0}
+
+
+# ---------- 裁判名单、指标阈值与分歧间隔只写在 judges.json 里 ----------
+
+FULL_CFG = {
+    "judges": ["jx", "jy"],
+    "thresholds": {"calibration_agreement": 0.85, "faithfulness": 0.3, "multi_hop_correctness": 0.7},
+    "dispute_score_gap": 0.2,
+}
+
+
+def _config_at(tmp_path, cfg):
+    from pathlib import Path
+    path = Path(tmp_path) / "judges.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    return path
+
+
+def _write_answer_run(tmp_path):
+    """一道单跳题的作答目录（上下文为空）与对应题集：够命令入口把裁判层走一遍。"""
+    from pathlib import Path
+    run = Path(tmp_path) / "answers" / "KB"
+    run.mkdir(parents=True)
+    with open(run / "answers.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["question_id", "condition", "answer"])
+        w.writerow(["q1", "KB", "Guercino"])
+    (run / "contexts.jsonl").write_text("", encoding="utf-8")
+    (run / "run.json").write_text(json.dumps({"condition": "KB"}), encoding="utf-8")
+    qa_path = Path(tmp_path) / "qa.jsonl"
+    qa_path.write_text(json.dumps({
+        "question_id": "q1", "qtype": "single", "question": "谁画了这幅祭坛画？",
+        "gold_answer": "Guercino", "gold_aliases": ["Guercino"],
+        "gold_evidence": [], "qualifiers_expected": []}, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    return run / "answers.csv", qa_path
+
+
+def test_real_metric_thresholds_come_from_the_config_not_from_the_code():
+    """配置里的两个指标阈值要落到真实指标对象上。构造指标不调用模型。"""
+
+    class Client:
+        model = "fake-judge"
+        prices = {"in_per_1m": 0.0, "out_per_1m": 0.0}
+
+        def chat(self, messages, temperature=0.0, max_tokens=None):
+            raise AssertionError("构造指标时不应调用模型")
+
+    rt = jl.JudgeRuntime("judge_a", chat_client=Client(), thresholds=FULL_CFG["thresholds"])
+    assert rt.multihop_factory().threshold == 0.7
+    assert rt.faith_factory().threshold == 0.3
+
+
+def test_main_takes_the_judge_list_and_dispute_gap_from_the_config(tmp_path, monkeypatch):
+    """不传 --judges 时按配置里的名单构造裁判，分歧间隔也取配置；显式传了才以命令行为准。"""
+    answers, qa_path = _write_answer_run(tmp_path)
+    cfg_path = _config_at(tmp_path, FULL_CFG)
+    built, scored = [], {}
+
+    def fake_build(cls, name, models_path=None, resolver=None, thresholds=None):
+        built.append((name, thresholds))
+        return jl.JudgeRuntime(name, faith_factory=lambda: FakeFaith(1.0),
+                               qualifier_metric=_NoQualifier())
+
+    def fake_score_e3(**kwargs):
+        scored.clear()
+        scored.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(jl.JudgeRuntime, "build", classmethod(fake_build))
+    monkeypatch.setattr(jl, "score_e3", fake_score_e3)
+    argv = ["--mode", "e3", "--answers", str(answers), "--qa", str(qa_path),
+            "--config", str(cfg_path), "--out", str(tmp_path / "out")]
+
+    jl.main(argv)
+    assert [j.name for j in scored["judges"]] == ["jx", "jy"]
+    assert built == [("jx", FULL_CFG["thresholds"]), ("jy", FULL_CFG["thresholds"])]
+    assert scored["dispute_gap"] == 0.2
+
+    jl.main(argv + ["--judges", "jz"])
+    assert [j.name for j in scored["judges"]] == ["jz"]
+
+
+def test_judges_config_missing_a_value_names_it_instead_of_falling_back(tmp_path):
+    """配置缺项就点名缺哪一项，不拿代码里的缺省值顶替：否则配置写的与实际用的会悄悄分叉。"""
+    cfg_path = _config_at(tmp_path, {"judges": ["judge_a"],
+                                     "thresholds": {"calibration_agreement": 0.85}})
+    with pytest.raises(ValueError, match="thresholds.faithfulness"):
+        jl.load_judges_config(cfg_path)
+
+
+def test_judges_config_rejects_a_key_nothing_reads(tmp_path):
+    """配置里出现代码不读的键就报错点名：没人读的键会让人以为改了它有用。"""
+    stale = _config_at(tmp_path, {**FULL_CFG, "pinned_at": "2026-11-24"})
+    with pytest.raises(ValueError, match="pinned_at"):
+        jl.load_judges_config(stale)
+    nested = _config_at(tmp_path, {**FULL_CFG, "thresholds": {**FULL_CFG["thresholds"], "confidence": 0.9}})
+    with pytest.raises(ValueError, match="thresholds.confidence"):
+        jl.load_judges_config(nested)

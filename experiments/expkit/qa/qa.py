@@ -134,11 +134,19 @@ def _edge_segments(r: dict) -> set[str]:
     return {f"{sf}:{ss}"} if (sf or ss) else set()
 
 
+def _is_affirmed(r: dict) -> bool:
+    """这条关系是不是原书肯定的一件事。polarity=negated 是原书否认这件事，不能当事实用。"""
+    return str(r.get("polarity") or "affirmed").strip().lower() != "negated"
+
+
 def _is_book_locatable(r: dict, resolver=None) -> bool:
     """E3 有据题准入铁律：必须为 status=='formal' 且 origin=='book'，且具备可解析的原书 .md 行号跨度。
     彻底排除 origin=='external' 的外部网站关系混入「书中记载」题集导致对纯书基线（BookRAG/GraphRAG/LightRAG）的信息源不公。
+    被否定的关系（polarity=negated）是原书否认这件事，同样不出题。
     """
     if r.get("status") != "formal":
+        return False
+    if not _is_affirmed(r):
         return False
     origin = str(r.get("origin") or "book").strip().lower()
     if origin != "book":
@@ -154,34 +162,77 @@ def _is_book_locatable(r: dict, resolver=None) -> bool:
     return True
 
 
+def single_hop_valid_answers(rel: dict, rels: list[dict], templates: dict | None = None) -> list[str]:
+    """`rel` 出的那道单跳题有哪些同样正确的答案（实体 id）；出题关系自己的答案排第一。
+
+    题面问的是关系的一端，答的是另一端。问同一端、同一谓词的其他关系给出同样正确的答案
+    （同一幅画由两人委托，两人都对）；对称谓词不分方向，问的那一端落在主语还是宾语都算。
+    被否定的关系是原书否认这件事，不算答案。出题器和题集检查共用这一条规则。
+    """
+    answer_side = (templates or load_templates())["single"][rel["predicate"]]["answer"]
+
+    def asked_and_answer(x: dict) -> tuple[str, str]:
+        s, o = x["subject_ku_id"], x["object_ku_id"]
+        return (o, s) if answer_side == "subj" else (s, o)
+
+    asked, answer = asked_and_answer(rel)
+    out = [answer]
+    for x in rels:
+        if x.get("predicate") != rel["predicate"] or not _is_affirmed(x):
+            continue
+        x_asked, x_answer = asked_and_answer(x)
+        if rel.get("symmetric") and x_asked != asked:
+            x_asked, x_answer = x_answer, x_asked
+        if x_asked == asked and x_answer not in out:
+            out.append(x_answer)
+    return out
+
+
 def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
                    templates: dict | None = None, resolver=None,
                    extra_aliases: dict[str, list[str]] | None = None) -> list[dict]:
-    """formal + origin=='book' + 模板已列 + 原书行号可解析的关系 → 单跳题；按谓词族分组轮转取样。"""
-    tpl = (templates or load_templates())["single"]
+    """能出题的关系 → 单跳题，按谓词族分组轮转取样。
+
+    能出题的关系：formal、origin=='book'、谓词有模板、原书行号可解析、未被否定。
+    出题的单位是题，不是关系：题面问的是关系的一端，问同一端、同一谓词的几条关系是同一道题，只问一次，
+    它们给出的答案都收进 gold_aliases（见 single_hop_valid_answers）。
+    """
+    all_templates = templates or load_templates()
+    tpl = all_templates["single"]
     rng = random.Random(seed)
-    by_pred: dict[str, list[dict]] = {}
-    for r in rels:
-        if r.get("predicate") not in tpl or not _is_book_locatable(r, resolver=resolver):
-            continue
-        by_pred.setdefault(r["predicate"], []).append(r)
-    groups = [by_pred[p] for p in sorted(by_pred)]
-    for g in groups:
-        rng.shuffle(g)
-    picked: list[dict] = []
-    while len(picked) < n and any(groups):
-        for g in groups:
-            if g and len(picked) < n:
-                picked.append(g.pop(0))
+    admitted = [r for r in rels
+                if r.get("predicate") in tpl and _is_book_locatable(r, resolver=resolver)]
+
+    def asked_of(r: dict) -> str:
+        s, o = r["subject_ku_id"], r["object_ku_id"]
+        return o if tpl[r["predicate"]]["answer"] == "subj" else s
+
+    questions_by_pred: dict[str, list[list[dict]]] = {}
+    for pred in sorted({r["predicate"] for r in admitted}):
+        pool = [r for r in admitted if r["predicate"] == pred]
+        rng.shuffle(pool)
+        same_question: dict[str, list[dict]] = {}
+        for r in pool:
+            same_question.setdefault(asked_of(r), []).append(r)
+        questions_by_pred[pred] = list(same_question.values())
+    picked: list[list[dict]] = []
+    while len(picked) < n and any(questions_by_pred.values()):
+        for pred in sorted(questions_by_pred):
+            if questions_by_pred[pred] and len(picked) < n:
+                picked.append(questions_by_pred[pred].pop(0))
+
     out: list[dict] = []
-    for i, r in enumerate(picked):
+    for i, backing in enumerate(picked):
+        r = backing[0]            # 代表关系：组里排在最前的那条，决定题面与证据
         t = tpl[r["predicate"]]
         q = (t["q"]
              .replace("{subj}", ku_display(names, r["subject_ku_id"]))
              .replace("{obj}", ku_display(names, r["object_ku_id"])))
-        answer_ku = (r["subject_ku_id"] if t["answer"] == "subj"
-                     else r["object_ku_id"])
-        aliases = _aliases(names, answer_ku, extra_aliases=extra_aliases)
+        aliases: list[str] = []
+        for ku in single_hop_valid_answers(r, rels, all_templates):
+            for a in _aliases(names, ku, extra_aliases=extra_aliases):
+                if a not in aliases:
+                    aliases.append(a)
         prov = {"generator": "single", "seed": seed,
                 "kb_refs": [r["relation_id"]]}
         if r.get("source_origin_tag"):
@@ -198,12 +249,11 @@ def gen_single_hop(rels: list[dict], names: dict, n: int, seed: int,
 
 def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int,
                   resolver=None, *,
-                  extra_aliases: dict[str, list[str]] | None = None,
-                  cross_segment_first: bool = False) -> list[dict]:
+                  extra_aliases: dict[str, list[str]] | None = None) -> list[dict]:
     """2-hop 链 A–e1–B–e2–C（双边均须 origin=='book' 且原书行号可定位）→ 多跳题；金标答案 = 中间实体 B。
 
-    cross_segment_first=True（M9 独立窗口金标模式）：优先选取双边来自不同原文段落的跨段 2-hop 链，
-    并在 provenance.cross_segment 显式标记，正面评测跨段关系整合能力而非将其误罚为无据题。
+    优先选取双边来自不同原文段落的跨段 2-hop 链，并在 provenance.cross_segment 显式标记：
+    跨段关系整合是要正面评测的能力，不是无据题。
     """
     rng = random.Random(seed)
     edges = [r for r in rels if _is_book_locatable(r, resolver=resolver)]
@@ -238,15 +288,11 @@ def gen_multi_hop(rels: list[dict], names: dict, n: int, seed: int,
                     s1, s2 = _edge_segments(e1), _edge_segments(e2)
                     is_cross = bool(s1 and s2 and s1.isdisjoint(s2))
                     cands.append((a, c, b, e1, e2, is_cross))
-    if cross_segment_first:
-        cross_cands = [x for x in cands if x[5]]
-        intra_cands = [x for x in cands if not x[5]]
-        rng.shuffle(cross_cands)
-        rng.shuffle(intra_cands)
-        cands = (cross_cands + intra_cands)[:n]
-    else:
-        rng.shuffle(cands)
-        cands = cands[:n]
+    cross_cands = [x for x in cands if x[5]]
+    intra_cands = [x for x in cands if not x[5]]
+    rng.shuffle(cross_cands)
+    rng.shuffle(intra_cands)
+    cands = (cross_cands + intra_cands)[:n]
     out: list[dict] = []
     for i, (a, c, b, e1, e2, is_cross) in enumerate(cands):
         q = (f"在 Haskell 的书中，{ku_display(names, a)} 与 {ku_display(names, c)} "

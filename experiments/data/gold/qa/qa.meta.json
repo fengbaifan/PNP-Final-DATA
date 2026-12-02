@@ -5,7 +5,7 @@
     15
   ],
   "gold_dir": "experiments/data/drafting/adapted-synth-draft",
-  "windows_dir": "experiments/data/drafting/windows",
+  "windows_dir": "experiments/data/windows",
   "counts": {
     "single": 50,
     "multi": 35,

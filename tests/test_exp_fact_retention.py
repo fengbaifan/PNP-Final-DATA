@@ -101,7 +101,8 @@ def test_score_fact_retention_dual_judges_and_epistemic_fidelity(tmp_path):
     rt_a = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(ja))
     rt_b = judge_layer.JudgeRuntime("judge_b", fact_retention_metric=fact_retention.FactRetentionMetric(jb))
 
-    summary = fact_retention.score_fact_retention(stmts, subgraphs, [rt_a, rt_b], tmp_path / "out")
+    summary = fact_retention.score_fact_retention(stmts, subgraphs, [rt_a, rt_b], tmp_path / "out",
+                                                  dispute_gap=0.5)
     # generalization 自动排除，仅评 2 条（st_aff, st_neg）
     assert summary["B2"]["n_statements"] == 2
     assert abs(summary["B2"]["fact_retention_rate"] - 0.75) < 1e-9
@@ -164,7 +165,8 @@ def test_plain_statement_null_verdict_stays_out_of_epistemic_denominator(tmp_pat
     rt = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(judge))
     out_dir = tmp_path / "out"
 
-    summary = fact_retention.score_fact_retention([plain, hedged], subgraphs, [rt], out_dir)["B1"]
+    summary = fact_retention.score_fact_retention([plain, hedged], subgraphs, [rt], out_dir,
+                                                  dispute_gap=0.5)["B1"]
 
     assert summary["n_statements"] == 2                 # 两条都评事实保留度
     assert summary["n_epistemic_marked"] == 1           # 只有带语气的那条进认识论分母
@@ -215,7 +217,10 @@ def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, mo
         "gold_id,sys_id,match_type,confirmed,reason\n"
         "g1,e1,exact,true,init\ng2,e2,exact,true,init\n",
         encoding="utf-8-sig")
-    (tmp_path / "judges.json").write_text('{"dispute_score_gap": 0.5}', encoding="utf-8")
+    (tmp_path / "judges.json").write_text(
+        '{"judges": ["judge_a"], "thresholds": {"calibration_agreement": 0.85, '
+        '"faithfulness": 0.5, "multi_hop_correctness": 0.5}, "dispute_score_gap": 0.5}',
+        encoding="utf-8")
     common.write_run_dir(
         tmp_path / "glm" / "Twostage" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
@@ -242,7 +247,7 @@ def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, mo
     runtime = judge_layer.JudgeRuntime(
         "judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(rec))
     monkeypatch.setattr(judge_layer.JudgeRuntime, "build",
-                        classmethod(lambda cls, name, models_path=None, resolver=None: runtime))
+                        classmethod(lambda cls, name, models_path=None, resolver=None, thresholds=None: runtime))
 
     out = tmp_path / "out"
     fact_retention.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold),
@@ -260,6 +265,50 @@ def test_main_builds_each_round_neighborhood_from_its_run_directory(tmp_path, mo
     assert "Guercino da Cento" in prompt               # 别名进入邻域
     assert "1630" in prompt                            # qualifiers.csv 的限定进入邻域
     assert "active_at" in prompt
+
+
+def test_main_takes_the_judge_list_and_dispute_gap_from_the_config(tmp_path, monkeypatch):
+    """不传 --judges 时按配置里的名单构造裁判，分歧间隔取配置：这两样只写在 judges.json 里。"""
+    from experiments.runners import common
+
+    gold = tmp_path / "gold"
+    gold.mkdir()
+    (gold / "statements.csv").write_text(
+        "statement_id,statement_kind,subj_gold_id,obj_gold_id,polarity,modality,attribution,evidence_quote\n"
+        "st1,relational,g1,g2,affirmed,stated,,Guercino was active at Rome.\n",
+        encoding="utf-8-sig")
+    (gold / "entity_matches.csv").write_text(
+        "gold_id,sys_id,match_type,confirmed,reason\ng1,e1,exact,true,init\ng2,e2,exact,true,init\n",
+        encoding="utf-8-sig")
+    cfg = {"judges": ["jx"],
+           "thresholds": {"calibration_agreement": 0.85, "faithfulness": 0.3, "multi_hop_correctness": 0.7},
+           "dispute_score_gap": 0.2}
+    cfg_path = tmp_path / "judges.json"
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+    common.write_run_dir(
+        tmp_path / "glm" / "Twostage" / "r1",
+        entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "e2", "name": "Rome", "type": "place"}],
+        relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
+                    "predicate": "active_at", "direction": "->", "origin": "book"}],
+        qualifiers=[], evidence=[], cost_rows=[],
+    )
+
+    built, scored = [], {}
+
+    def fake_build(cls, name, models_path=None, resolver=None, thresholds=None):
+        built.append((name, thresholds))
+        return judge_layer.JudgeRuntime(name)
+
+    monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(fake_build))
+    monkeypatch.setattr(fact_retention, "score_fact_retention",
+                        lambda *args, **kwargs: scored.update(kwargs) or {})
+
+    fact_retention.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold),
+                         "--out", str(tmp_path / "out"), "--config", str(cfg_path)])
+
+    assert built == [("jx", cfg["thresholds"])]
+    assert scored["dispute_gap"] == 0.2
 
 
 def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path, monkeypatch):
@@ -282,7 +331,7 @@ def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path
                     {"relation_id": "r1", "qual_key": "time", "qual_value": "1665"}],
         evidence=[], cost_rows=[])
 
-    def _no_real_judge(cls, name, models_path=None, resolver=None):
+    def _no_real_judge(cls, name, models_path=None, resolver=None, thresholds=None):
         raise AssertionError("走到了真实裁判的构造：重复键应当在打开运行产物时就被拦下")
 
     monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(_no_real_judge))
@@ -316,9 +365,12 @@ def test_main_stops_when_a_round_has_no_confirmed_pair_reaching_it(tmp_path, mon
             relations=[{"relation_id": "r1", "subject_id": "e1", "object_id": "e2",
                         "predicate": "active_at", "direction": "->", "origin": "book"}],
             qualifiers=[], evidence=[], cost_rows=[])
-    (tmp_path / "judges.json").write_text('{"dispute_score_gap": 0.5}', encoding="utf-8")
+    (tmp_path / "judges.json").write_text(
+        '{"judges": ["judge_a"], "thresholds": {"calibration_agreement": 0.85, '
+        '"faithfulness": 0.5, "multi_hop_correctness": 0.5}, "dispute_score_gap": 0.5}',
+        encoding="utf-8")
 
-    def _no_real_judge(cls, name, models_path=None, resolver=None):
+    def _no_real_judge(cls, name, models_path=None, resolver=None, thresholds=None):
         raise AssertionError("走到了真实裁判的构造：没有已确认配对的轮次应当在构造裁判之前就被拦下")
 
     monkeypatch.setattr(judge_layer.JudgeRuntime, "build", classmethod(_no_real_judge))
@@ -378,7 +430,7 @@ def test_m4_conditional_epistemic_separates_silence_from_distortion(tmp_path):
         '{"entailment": 0, "fact_present": true, "epistemic_preserved": false, "reason": "将否定写成肯定"}',
     ])
     rt = judge_layer.JudgeRuntime("judge_b", fact_retention_metric=fact_retention.FactRetentionMetric(judge))
-    s = fact_retention.score_fact_retention(stmts, subgraphs, [rt], tmp_path / "out")["SysA"]
+    s = fact_retention.score_fact_retention(stmts, subgraphs, [rt], tmp_path / "out", dispute_gap=0.5)["SysA"]
     assert s["n_epistemic_marked"] == 3
     assert s["n_epistemic_present"] == 2
     assert abs(s["marked_fact_retention_rate"] - 2 / 3) < 1e-9
@@ -475,7 +527,7 @@ def test_edge_cap_sensitivity_rate_is_zero_when_the_cap_changes_the_context_and_
     judge = ScriptJudge(['{"entailment": 1, "epistemic_preserved": null, "reason": "覆盖"}'])
     rt = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(judge))
 
-    summary = fact_retention.score_fact_retention(stmts, subgraphs, [rt], tmp_path / "out")
+    summary = fact_retention.score_fact_retention(stmts, subgraphs, [rt], tmp_path / "out", dispute_gap=0.5)
 
     rate = {k: summary[k]["neighborhood_truncation"]["cap_8_12_24_identical_context_rate"] for k in ("hub", "small")}
     assert rate == {"hub": 0.0, "small": 1.0}
@@ -542,7 +594,7 @@ def test_score_fact_retention_dual_splits_structure_only_and_reuses_no_desc_call
     cj = ContextAwareJudge()
     rt = judge_layer.JudgeRuntime("judge_a", fact_retention_metric=fact_retention.FactRetentionMetric(cj))
     out_dir = tmp_path / "dual_out"
-    res = fact_retention.score_fact_retention_dual(stmts, subgraphs, [rt], out_dir)
+    res = fact_retention.score_fact_retention_dual(stmts, subgraphs, [rt], out_dir, dispute_gap=0.5)
 
     # Twostage 的 2 条断言在双版中上下文完全相同，因此：
     # structure_only 跑 4 次（2系统×2断言，其实同上下文跨系统也复用，共 2 次唯一上下文）+ full 仅 Ours-Full 有描述的 2 条变化 = 总调用 <= 4（远小于未复用的 8 次）

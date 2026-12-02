@@ -4,18 +4,19 @@ r"""ESWA 论文正式汇总表、成对统计检验（Bootstrap / McNemar / Holm
 `e3/rule`、`e3/judge`、`audit_summary.json`）到论文可投稿表格与 Debug 诊断视图的“最后一公里”：
 
 1. 多轮聚合（均值 ± 标准差 + 轮间极差 $\Delta_{\text{noise}}$）并按 `configs/matrix.yaml` 阶梯排序、按模型轨分层；
+   哪些系统进主表、哪些进消融表，由 `matrix.yaml` 在（系统，模型轨）上的 in_main_table / in_ablation_* 标记决定，
+   出表层不另列名单；
 2. 接线 `expkit.analysis.stats`：
    - E1 各窗口段上的 `paired_cluster_bootstrap` 95% CI 与双侧配对 p 值 + 指标族内 `holm` 步降校正
      （多轮系统各轮分别计入后对轮取均值，点估计与主表的多轮均值是同一个数）；
    - E3 固定 120 题上的 `mcnemar_exact` 配对检验 + `holm` 校正 + 上下文预算并列披露；
-3. M14 消融归因表：自动计算相对 `Ours-Full` 的 $\Delta$，并按“超过噪声极差且段级检验显著”两个条件裁定，
-   缺数据判“无法判定”；
+3. 消融归因表：对矩阵标出的消融条件与交互桥条件，计算相对锚点条件（标了 in_ablation_anchor）的 $\Delta$，
+   并按“超过噪声极差且段级检验显著”两个条件裁定，缺数据判“无法判定”；
 4. 错误案例诊断单（`error_diagnosis.md`）：拆分实体类型误判、漏抽实体、关系三类未命中（端点未配对 / 漏边 / 谓词不符），
    直接辅助提示词与规则调优。
 """
 from __future__ import annotations
 
-import argparse
 import csv
 import json
 import statistics
@@ -26,8 +27,10 @@ from experiments.expkit.analysis import metrics, stats
 from experiments.expkit.eval import window_scope
 from experiments.expkit import inputs
 from experiments.expkit.match import match_table
-from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 from experiments.scoring import qa_rule, rule_layer
+
+#: matrix.yaml 里决定“进哪张表”的四个标记，按（系统，模型轨）声明
+TABLE_ROLES = ("in_main_table", "in_ablation_table", "in_ablation_bridge", "in_ablation_anchor")
 
 
 def _fmt_mean_std(vals: list[float], *, digits: int = 4) -> str:
@@ -99,6 +102,9 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
         spec = sys_specs.get(base_sys)
         schema_ok = spec.schema_constrained if spec else matrix.is_schema_constrained(base_sys)
         line_ev_ok = spec.line_evidence if spec else matrix.has_line_evidence(base_sys)
+        # 进哪张表由 matrix.yaml 在（系统，模型轨）上的标记决定；矩阵没声明的组合哪张表都不进
+        track_spec = spec.tracks.get(track) if spec else None
+        table_roles = {role: bool(getattr(track_spec, role, False)) for role in TABLE_ROLES}
 
         ent_f1s, ent_ps, ent_rs, ent_rel_f1s, type_errs = [], [], [], [], []
         pair_ps, pair_rs, pair_f1s, pair_r_aligned = [], [], [], []
@@ -155,9 +161,9 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
             "track": track,
             "system": base_sys,
             "order": spec.order if spec else 999,
-            "group": spec.group if spec else "other",
             "schema_constrained": schema_ok,
             "line_evidence": line_ev_ok,
+            **table_roles,
             "n_rounds": len(runs_map),
             "run_ids": sorted(runs_map.keys()),
             "entity_strict_p_vals": ent_ps,
@@ -467,18 +473,18 @@ def judge_ablation_delta(
 
 
 def build_ablation_delta_rows(agg_rows: list[dict], boot_stats: dict[str, dict]) -> list[dict]:
-    """按 M14 规则构建相对 Ours-Full 的消融与交互桥对比表。"""
+    """消融差值表。
+
+    比较对象是 matrix.yaml 标了 in_ablation_table 的消融条件与标了 in_ablation_bridge 的交互桥条件，
+    锚点是同轨标了 in_ablation_anchor 的条件；裁定规则见 `judge_ablation_delta`。
+    """
     out: list[dict] = []
     by_track: dict[str, list[dict]] = {}
     for r in agg_rows:
         by_track.setdefault(r["track"], []).append(r)
 
-    target_names = {
-        "SingleShot-Contract", "Twostage", "Ours-2Stage",
-        "Ours-NoAlign", "Ours-NoEvidence", "Ours-NoContext",
-    }
     for trk, trows in by_track.items():
-        anchor = next((r for r in trows if r["system"] == "Ours-Full"), None)
+        anchor = next((r for r in trows if r["in_ablation_anchor"]), None)
         if anchor is None:
             continue
         ent_noise = float(anchor["entity_strict_f1_range"])
@@ -487,7 +493,7 @@ def build_ablation_delta_rows(agg_rows: list[dict], boot_stats: dict[str, dict])
         trip_noise = (max(trip_vals) - min(trip_vals)) if len(trip_vals) > 1 else 0.0
 
         for r in trows:
-            if r["system"] not in target_names:
+            if not (r["in_ablation_table"] or r["in_ablation_bridge"]):
                 continue
             d_ent = (r["entity_strict_f1_mean"] - anchor["entity_strict_f1_mean"]) if (
                 r["entity_strict_f1_mean"] is not None and anchor["entity_strict_f1_mean"] is not None
@@ -727,6 +733,8 @@ def render_e1_main_markdown(agg_rows: list[dict], boot_stats: dict[str, dict]) -
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in agg_rows:
+        if not r["in_main_table"]:      # 桥接条件、消融条件与矩阵没声明的系统不进主表
+            continue
         bi = boot_stats.get(r["sys_key"], {})
         trip_txt = (
             _fmt_mean_std(r["triplet_strict_f1_vals"])
@@ -887,6 +895,8 @@ def build_all_reports(
         w = csv.DictWriter(fh, fieldnames=csv_cols)
         w.writeheader()
         for r in agg_e1:
+            if not r["in_main_table"]:
+                continue
             w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in csv_cols})
 
     diag_list: list[dict] = []
@@ -919,31 +929,3 @@ def build_all_reports(
         json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     return bundle
-
-
-def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="生成 ESWA 论文汇总表、统计检验与错误诊断单")
-    ap.add_argument("--scores", required=True, help="评分版本目录（如 experiments/data/output/scores/synth-draft）")
-    ap.add_argument("--out", required=True, help="报告输出目录（如 experiments/data/output/reports/synth-draft）")
-    ap.add_argument("--runs", default="experiments/data/runs", help="runs 目录（用于计算段级成对 Bootstrap 与错误诊断）")
-    ap.add_argument("--gold", default=None, help="金标/答案键目录（如 experiments/data/gold/pooled）")
-    ap.add_argument("--windows", default=DEFAULT_WINDOWS_DIR, help=f"窗口目录（如 {DEFAULT_WINDOWS_DIR}）")
-    ap.add_argument("--n-boot", type=int, default=1000, help="段级 Bootstrap 重采样次数（默认 1000）")
-    args = ap.parse_args(argv)
-
-    bundle = build_all_reports(
-        args.scores,
-        args.out,
-        runs_root=args.runs if args.runs and Path(args.runs).is_dir() else None,
-        gold_dir=args.gold if args.gold and Path(args.gold).is_dir() else None,
-        windows_dir=args.windows if args.windows and Path(args.windows).is_dir() else None,
-        n_boot=args.n_boot,
-    )
-    print(
-        f"ESWA reports generated ({len(bundle['e1_systems'])} E1 entries, "
-        f"{len(bundle['e3_qa']['rows'])} E3 conditions) -> {args.out}"
-    )
-
-
-if __name__ == "__main__":
-    main()

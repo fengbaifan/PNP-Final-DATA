@@ -244,6 +244,17 @@ def test_run_meta_says_the_sampling_went_through_the_framework(tmp_path, monkeyp
     assert "框架" in meta["temperature_note"]
 
 
+def test_run_meta_records_the_framework_version_declared_in_the_config(tmp_path, monkeypatch):
+    """运行记录里的框架版本取自 configs/frameworks.json：读错了键，记录里就一直是空的。"""
+    from pathlib import Path
+    monkeypatch.setattr(lightrag_runner, "_build_index", lambda text, workdir, models_cfg: ([], []))
+    run_dir = lightrag_runner.run(chapter_text="CH7 TEXT", out_root=tmp_path,
+                                  run_id="r1", workdir=tmp_path / "w")
+    meta = json.loads((run_dir / "_meta.json").read_text(encoding="utf-8"))
+    declared = json.loads(Path("experiments/configs/frameworks.json").read_text(encoding="utf-8"))
+    assert declared["lightrag"] and meta["framework_version"] == declared["lightrag"]
+
+
 def test_reset_workdir_refuses_foreign_directory(tmp_path):
     # 护栏：非空且无 LightRAG 工件特征、也不在默认工作根下——拒绝清空。
     foreign = tmp_path / "foreign"

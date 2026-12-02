@@ -1,5 +1,6 @@
 import csv
 
+from experiments.expkit.audit import diff as ad
 from experiments.expkit.synth import diff as sd
 
 
@@ -8,7 +9,7 @@ def test_diff_audit_merged_and_disputes(tmp_path):
         (tmp_path / f"{tag}.csv").write_text(
             "relation_id,predicate,verdict,audit_note\nr1,cites,accept,x\n"
             f"r2,trained_by,{verdict},y\n", encoding="utf-8")
-    res = sd.diff_audit(tmp_path / "a.csv", tmp_path / "b.csv", key="relation_id",
+    res = ad.diff_audit(tmp_path / "a.csv", tmp_path / "b.csv", key="relation_id",
                         fields=["verdict", "audit_note"], layer="relations",
                         out_dir=tmp_path)
     assert res["agreed"] == 1 and res["disputed"] == 1

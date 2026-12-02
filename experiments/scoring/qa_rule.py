@@ -19,8 +19,7 @@ QTYPES = ("single", "multi", "qualifier", "unsupported")
 
 
 def _citations(row) -> list[int]:
-    c = row.get("citations") or []
-    return [int(x) for x in c] if not isinstance(c, str) else []
+    return [int(x) for x in row.get("citations") or []]
 
 
 def score_rows(rows: list[dict], contexts: dict | None = None,

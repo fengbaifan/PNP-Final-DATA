@@ -2,7 +2,7 @@
 
 密钥与环境装载同 llm.ChatClient；transport 可注入以便离线测试。
 rerank 端点按 vLLM /rerank（Cohere 兼容）契约实现，对照真实服务冒烟核实
-（runners/smoke-qa.md）；
+（docs/experiments/runbooks/smoke-qa.md）；
 路径经 rerank_path 可配（/rerank 与 /v1/rerank 皆可）。
 """
 from __future__ import annotations
@@ -101,10 +101,3 @@ def embedder_for_role(models: dict, role: str = "embed_unified", **kw) -> EmbedC
     if role not in models.get("roles", {}):
         raise KeyError(f"models.json 无向量角色 {role}")
     return EmbedClient(models["roles"][role], **kw)
-
-
-def reranker_for_role(models: dict, role: str = "rerank_unified", **kw) -> RerankClient:
-    """按 models.json 角色名构造 RerankClient。"""
-    if role not in models.get("roles", {}):
-        raise KeyError(f"models.json 无重排角色 {role}")
-    return RerankClient(models["roles"][role], **kw)

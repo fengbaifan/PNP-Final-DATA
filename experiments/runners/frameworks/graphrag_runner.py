@@ -2,7 +2,7 @@
 
 两层结构：
 - adapt()：框架产物行 → runs 布局行的纯适配，无框架依赖，离线可测
-  （tests/test_exp_graphrag.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md）。
+  （tests/test_exp_graphrag.py 只测这层与 run 编排；框架层真实调用冒烟见 docs/experiments/runbooks/smoke.md）。
 - _build_index()：对照已安装 graphrag 3.3.0 实装（本机 site-packages 源码逐一
   核实，见各处"graphrag 3.3.0:"注释），官方 CLI 路线：代码生成 settings.yaml
   → subprocess 调 `python -m graphrag index --root <workdir>` → 读
@@ -235,7 +235,7 @@ def _build_index(chapter_text: str, workdir: Path,
     notes 为 None（正常）或受控容忍披露文本（社区报告链失败但产物边界
     finalize_graph 已达成，见模块 docstring 与 _tolerable_community_failure）。
 
-    graphrag 3.3.0 路线（本函数不在装置测试中真实调用，冒烟记录见 runners/smoke.md）：
+    graphrag 3.3.0 路线（本函数不在装置测试中真实调用，冒烟记录见 docs/experiments/runbooks/smoke.md）：
     1. workdir/input/chapter.txt 放全章文本（input.type=text 时框架默认
        扫描 input/ 下 *.txt，file_pattern 默认见 graphrag_input）。
     2. settings.yaml 由 _write_settings 从 models_cfg 生成；不跑 `graphrag

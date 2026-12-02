@@ -4,6 +4,46 @@
 
 ---
 
+## 2026-12-02：清掉配置里代码不读的键与钉定、冻结机制的遗留
+
+- **背景**：上一条清掉 `judges.json` 里四个没人读的键后，用户要求把同类问题都清掉。做法是逐个核对 `experiments/configs` 下每个文件的每个键有没有生产代码读它（只有测试读不算），并追查钉定、冻结机制移除那次提交（`df05239d`）漏掉了什么——它只清了 `ablations.yaml` 与 `inputs-manifest.json`。
+- **钉定与冻结机制的遗留**：`frameworks.json` 的 `pinned_at`；`models.json` 的 `fill_at_freeze`（原是“冻结时才填的值”清单，只剩测试在读）；`matrix.yaml` 里 `glm` 轨的 `requires_pinned_snapshot`（那道检查早已对两条轨无条件生效，这个键会让人以为 deepseek 轨不要求）。
+- **其他没有代码读的键**：`matrix.yaml` 的 `paper_target`、`evaluation_scope` 下三个描述窗口的键（与 `data/windows/_meta.json` 重复）、两条轨各四个描述性的键（模型名与接口 id 和 `models.json` 的角色重复）、每个系统的 `display_name` 与 `group`、问答条件的 `order` 与 `requires_context`；`frameworks.json` 的两段接口探明说明（两个运行器的模块说明与行内注释里都有，而且更细）；题面模板文件的 `version`。`matrix.yaml` 的 `tracks` 因此改成名单 `[deepseek, glm]`。删 `display_name` 与 `group` 的同时去掉了 `SystemSpec` 里对应的字段与聚合行里的 `group`。矩阵改写前后逐键比对过：除了这些键，其余内容与顺序完全一致。
+- **顺带修掉**：LightRAG 运行器读框架版本时读的是 `lightrag_hku`，配置里的键叫 `lightrag`，运行记录里的 `framework_version` 一直是空的；四个文件里六处仍指向已迁走的冒烟记录路径。
+- **防再犯**：三个有读取器或校验入口的配置现在都会点名代码不读的键——`judges.json`（读取器）、`matrix.yaml`（`validate-matrix`，管到系统、模型轨、问答条件各层以及 `tracks` 的写法）、`models.json`（读取器管顶层键；角色内部的键因通道而异，不设白名单）。另加一项测试核对 `frameworks.json` 里的版本与 `pyproject.toml` 的安装钉定是同一个数。
+- **没动的**：`runners/common.py` 里对占位模型名、占位版本号的拦截是安全检查，保留；`--require-pinned-snapshot` 是现行参数（检查无条件执行，名字沿用）；`predicates.json` 的 `source` / `version` / `predicates` 是派生文件自带的结构；预裁决枚举表里 `corrected_type`、`merge_target`、`audit_note` 等是留给人填的裁决列，不是配置项；客户端适配器里从没在配置里设过的可选键（`use_json_schema`、`input_mode`、`cli_args`、`dimensions`）是代码选项，不属于这一类——其中 `use_json_schema` 关系到“严格 JSON Schema 未落实”那个仍开着的问题。
+- **测试**：新增 3 项行为测试（都先看着失败再实现）与 1 项数据一致性核对；原 `test_fill_at_freeze_entries_frozen` 改为直接核对每个角色的模型与单价都已填实。实验测试 492 通过、1 跳过。
+
+## 2026-12-02：单跳题的答案键收全正确答案，题集检查对得上出题器；裁判配置只留代码会读的键
+
+- **背景**：上一批处理留下两处待定，用户指示修复：`qa_lint` 的单跳多答案检查从不触发；`configs/judges.json` 里有四个没有代码读的键。
+- **根因（单跳题）**：出题器以“一条关系”为单位出单跳题，答案键只收这一条关系的答案端。同一幅画金标记了两位作者时，只答其中另一位会被判错。题集检查里对应的那道检查读的是 `provenance.subject_id` 与 `predicate`，而出题器写的一直是 `kb_refs`——检查是 11-28 照着并不存在的字段写的，所以题错了也没人发现。排查时还发现出题器不排除被否定的关系（`polarity=negated`，即原书否认这件事；在盘空跑金标 359 条关系里有 1 条）。
+- **出题器**：新增 `qa.single_hop_valid_answers`：题面问的是关系的一端，问同一端、同一谓词的各条关系都是这道题的答案，对称谓词不分方向，被否定的关系不算。单跳题按这条规则收全答案，同一道题只出一次（此前两条关系会出两道相同的题）。被否定的关系不再出任何有据题（单跳、多跳、限定）。出题入口把金标的对称标记带进了关系行。
+- **题集检查**：`single_multi_answer` 改为按出题所依据的关系（`kb_refs`）用同一条规则核对，缺哪个答案就点名。另加两条，免得检查悄悄跳过：出题所依据的关系不在金标里（题集与金标不同源）时报 `single_source_relation_not_in_gold`；题出在被否定的关系上时报 `single_answer_is_denied`。
+- **在盘空跑题集已重新生成**（同一种子，正式命令）：120 题的编号、题面与首选答案不变，多跳、限定、无据三类一字未动；5 道单跳题多收了同样正确的答案。修好的检查在重新生成前报这 5 道，重新生成后为 0。分析计划的 E3 单跳口径与“口径修订记录”已同步。
+- **裁判配置**：删掉 `deepeval_version`（版本钉在 `pyproject.toml` 的 judge extra）、`temperature` 与 `temperature_note`（裁判经无头 CLI 通道执行、不下发采样参数，实际设置由运行记录如实写出）、`pinned_at`（钉定机制已整体移除）。`load_judges_config` 现在拒绝任何代码不读的键，配置里只剩 `judges`、`thresholds`、`dispute_score_gap` 与说明。分析计划里“裁判温度为 0”的说法改为实际情形。
+- **测试**：新增 12 项，都先看着失败再实现——出题器 6 项（答案收全、同题只出一次、对称谓词两头算、被否定的关系不出题也不算答案，多跳与限定各一），题集检查 5 项（新文件 `tests/test_exp_qa_lint.py`），裁判配置 1 项；原先逐键比对配置内容的 `test_judges_cfg_schema` 改为通过读取器核对仓库里的配置。实验测试 489 通过、1 跳过。
+
+## 2026-12-02：裁判层与出表层改为读配置，混装两个实验的模块拆开，清掉一批死代码
+
+- **背景**：第二次全面审查后的第二批处理。用户对第一批留下的几项作了裁决：Twostage 不作消融表的比较对象；裁判配置让代码去读、删掉代码里写死的值；混装两个实验的模块按「E2 审计那部分进 `expkit/audit/`」拆开；同类死代码确认无用即可清。改动前全仓库测试 789 通过、1 跳过。
+- **裁判名单、指标阈值与分歧间隔只写在 `configs/judges.json`**：此前代码里有四处写死“judge_a,judge_b”（裁判层、事实保留评分、裁判校准、总控 `e3-eval`），两个指标写死 0.5，读配置时还留着 0.85 与 0.5 的兜底值，配置写了什么并不影响运行。现在新增 `judge_layer.load_judges_config`，四个入口都从它读：不传 `--judges` 就用配置里的名单，缺哪一项就点名报错，不再拿代码里的值顶替；三个评分函数的分歧间隔改为必填。README 与两份手册里的命令去掉了重复的名单（空跑手册里只跑一个裁判的那条是有意为之，保留）。
+- **哪张表里有哪些系统，由 `matrix.yaml` 的标记决定**（用户裁决：Twostage 只进主表）：此前出表层按写死的名字定消融表的比较对象和锚点，矩阵里的 `in_main_table`、`in_ablation_*` 没人读，两边还不一致。现在主表与同名的 CSV 只列标了 `in_main_table` 的（系统，模型轨），消融差值表只列标了 `in_ablation_table` 或 `in_ablation_bridge` 的条件，锚点取 `in_ablation_anchor`。要调整成员，改矩阵标记即可。两点说明：桥接条件 `SingleShot-Contract` 与四个消融条件按矩阵声明不进主表，机器可读的 `report_bundle.json` 仍保留全部系统；段级成对检验的参照系统（同轨的 `Ours-Full`，没有则 `Twostage`）是统计口径不是表成员，没有动。
+- **混装两个实验的模块拆开**：`expkit/synth/preannotate.py` 与 `expkit/synth/diff.py` 原先各自同时装着窗口金标和 E2 审计两套代码。现在窗口金标一支留在 `synth/`（`preannotate.py` 507→324 行，`diff.py` 632→449 行），E2 审计一支进 `audit/preannotate.py`（审计行预裁决）与 `audit/diff.py`（审计草稿比对与合表回写）；两边共用的小件（带错误反馈重试的调用、任务级断点日志、有界线程池、成本行追加）进 `runtime/batch.py`；两个 diff 模块各自私有的读表、写表并进全装置共用的 `expkit/inputs.py`（新增 `write_csv_rows`）。随拆分改名的两个函数：`diff_fields` → `controlled_fields`，`_enums` → `adjudication_enums`。命令行子命令不变。
+- **死代码**（逐个核对过调用方）：统计模块的 `bootstrap_metric_ci`、`cluster_bootstrap_counts`（生产只用 `paired_cluster_bootstrap`）；谓词表模块的 `ku_type`、`parse_domain_range`、`decide_direction`；`cost.per_formal_relation`；`embed.reranker_for_role`；`cli_match._NON_E1_SYSTEM_DIRS`；`prepare_ours.STAGE1_CONDITIONS` 与 `ablations.yaml` 里只为它存在的 `stage1_included`；`prepare_e4 --date`（传进去没人用）；`qa_lint.sanitize_qa_rows` 与 `--fix-out`（出题时已做过同样的清洗，它正是守则第 4 条禁止的“先写残表再二次回填”；无据题核验表改为一律原地回写）；`qa.gen_multi_hop` 的 `cross_segment_first` 开关（跨段优先是唯一的出题方式）；`qa_rule._citations` 里只有测试夹具走得到的分支；`iter_e1_runs` 的 `known_tracks` 参数（没有调用方传过）；拆分时顺带删掉 `preannotate._span_ok` 与 `diff.WINDOW_LAYERS` 两个无人引用的定义。
+- **核实后没删的**：`rule_layer.is_schema_constrained_system` 有生产调用方；`qa_lint` 的无据题退化检查读的两个字段生成器都写了，是活的；`qa_lint` 的单跳多答案检查从不触发，原因是它读 `subject_id`、`predicate`，而生成器给单跳题只写 `kb_refs`——这是坏了的防线而不是没用的代码，留着没动，待定是修还是废。
+- **测试**：新增 9 项，都先看着失败再实现——裁判配置 6 项（阈值落到真实指标对象、名单与分歧间隔取自配置、缺项点名、校准入口、事实保留入口、总控不替裁判层传名单），表成员 2 项，写出 CSV 1 项；随死函数删除 5 项；其余按新签名更新，断言不变。改动后全仓库测试 793 通过、1 跳过。
+
+## 2026-12-01：清理没有调用方的代码——匹配模块三个旧函数、命令转发壳、两个旧渲染函数、第二个出表命令行
+
+- **背景**：第二次全面审查后做“只删不加的清理”。逐项核对最新代码后，下面四处在生产路径上没有任何调用方，只活在测试里，或对应已经放弃的设计。
+- **匹配模块**（`expkit/match/matching.py`）：删除 `propose_matches`、`write_match_draft`、`scan_duplicate_endpoints` 三个函数，以及只被它们用到的 `_MAX_ENTITIES`、`_entity_lines`。第一个是三级漏斗之前的旧匹配协议（系统实体超过 200 条就报错），第二个是把候选写成人工确认草稿的旧出口，第三个是为已放弃的“边界分解表”做的重复端点扫描。现行流程只用 `match_entities_funnel` 与 `adjudicate_match_pairs`；模块说明原先整段描述的是这三个旧函数，已改为描述现行的两级。
+- **命令转发壳**：删除 `expkit/match/__main__.py`（4 行，只转调 `cli_match.main`）。匹配入口只剩 `python -m experiments.expkit.match.cli_match`，以及总控 `eval` 内部的调用。
+- **旧渲染函数**（`expkit/analysis/reportgen.py`）：删除 `render_e3`、`render_e4`。E3 论文表由 `scoring/report_tables.py` 生成；`render_e4` 对应的是已取消的“四个集合各算 Jaccard”的稳定性设计，现行 E4 结果由 `scoring/stability.py` 自己写成 `stability.md`。
+- **第二个出表命令行**（`scoring/report_tables.py`）：删除模块自带的 `main` 与 `__main__` 入口，出表只走总控 `python -m experiments report`（`eval` 与 `e3-eval` 内部调的是同一个函数）；随之删掉只有这个入口在用的 `argparse` 与窗口目录缺省值两条导入。
+- **测试**：`test_exp_matching.py` 原有 17 项。其中 5 项是借 `write_match_draft` 的外壳测裁决逻辑和“丢弃计数”这两项现行行为，改挂到 `adjudicate_match_pairs` 与 `match_entities_funnel` 上，断言按真实行为写（比原先多了逐条比对）；6 项只测被删的函数，随之删除；6 项不涉及，原样保留，文件剩 11 项。`test_exp_reportgen.py` 删 1 项，剩 2 项。装置测试改动前 480 通过、1 跳过，改动后 473 通过、1 跳过。
+- **同一份清理清单里没动的七项**：段落锚点契约、收口门禁的 `--full`、矩阵的表成员标记、裁判配置里的名单与阈值、把混装两个实验的模块拆开、实验参数收进配置、边界案例台账移出装置。它们都不是“删掉就对了”，各有取舍，待定后另行处理。
+
 ## 2026-12-01：撤销虚构端点率，E3 引证有效率对没有逐条来源的条件标 n/a
 
 - **背景**：第二次全面审查核实了两处“名义上存在、实际恒为 0”的指标。一是 E1 的虚构端点率：raw 口径把系统自己声明的实体都算作有据，只有悬空引用才计数，恒为 0；refined 口径原本为了抓“名字在原书里根本不出现的幽灵实体”，而评测范围已改为按名称入窗，这类实体进不了评测范围，该口径量到的只剩“只靠别名入窗又没匹配上金标”的实体，与幻觉无关。二是 E3 的引证有效率：`GraphRAG` / `LightRAG` 交出的检索上下文是一整块没有文件与行号的文字，评分器把“定位不到”直接记成无效，这两个条件恒为 0；分析计划写的“整块上下文作为被引对象”从未实现。

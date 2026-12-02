@@ -43,6 +43,58 @@ def test_gen_single_hop_seeded_deterministic(tmp_path):
     assert not any("unknown_pred" in str(q["provenance"]) for q in a)  # 无模板跳过
 
 
+# ---------- 单跳题：一道题的正确答案是金标给出的全部，不只是出题那一条关系的答案 ----------
+
+TWO_AUTHORS = [_rel("r1", "units/works/w1", "units/persons/g1", "created_by"),
+               _rel("r2", "units/works/w1", "units/persons/g2", "created_by")]
+
+
+def test_single_hop_question_accepts_every_answer_the_gold_gives_for_it():
+    """金标说这幅画有两位作者：答其中任何一位都算对。别名要收全，不能只收出题那一条关系的答案。"""
+    out = qa.gen_single_hop(TWO_AUTHORS, NAMES, n=1, seed=7)
+    assert len(out) == 1
+    assert set(out[0]["gold_aliases"]) == {"桂尔奇诺", "Guercino", "里奇", "Ricciardi"}
+    assert qa.score_single("由 Ricciardi 创作", out[0]["gold_aliases"]) == 1
+
+
+def test_single_hop_asks_a_question_once_however_many_relations_back_it():
+    """出题的单位是题，不是关系：两条关系撑起的是同一道题，不重复问。"""
+    out = qa.gen_single_hop(TWO_AUTHORS, NAMES, n=5, seed=7)
+    assert len(out) == 1
+
+
+def test_single_hop_friends_are_counted_from_both_sides():
+    """朋友是对称关系：这对朋友在金标里记在哪一端，另一端都是正确答案。"""
+    names = {**NAMES, "units/persons/g3": ("贝尼尼", "Bernini")}
+    rels = [_rel("r1", "units/persons/g2", "units/persons/g1", "friend_of", symmetric=True),
+            _rel("r2", "units/persons/g1", "units/persons/g3", "friend_of", symmetric=True)]
+    out = qa.gen_single_hop(rels, names, n=5, seed=7)
+    (about_guercino,) = [q for q in out if "Bernini" in q["gold_aliases"]]
+    assert set(about_guercino["gold_aliases"]) == {"里奇", "Ricciardi", "贝尼尼", "Bernini"}
+
+
+def test_denied_relation_is_neither_a_question_nor_an_answer():
+    """polarity=negated 是原书否认这件事：不拿它出有据题，它的答案端也不算正确答案。"""
+    rels = [_rel("r1", "units/works/w1", "units/persons/g1", "created_by"),
+            _rel("r2", "units/works/w1", "units/persons/g2", "created_by", polarity="negated"),
+            _rel("r3", "units/persons/g1", "units/persons/g2", "friend_of", polarity="negated")]
+    out = qa.gen_single_hop(rels, NAMES, n=5, seed=7)
+    assert len(out) == 1
+    assert set(out[0]["gold_aliases"]) == {"桂尔奇诺", "Guercino"}
+
+
+def test_multi_hop_chain_does_not_pass_through_a_denied_relation():
+    rels = [_rel("r1", "units/works/w1", "units/persons/g1", "created_by"),
+            _rel("r2", "units/persons/g1", "units/persons/g2", "friend_of", polarity="negated")]
+    assert qa.gen_multi_hop(rels, NAMES, n=3, seed=7) == []
+
+
+def test_qualifier_question_is_not_asked_about_a_denied_relation():
+    rels = [_rel("r1", "units/works/w1", "units/persons/g1", "created_by",
+                 time="约1665年", polarity="negated")]
+    assert qa.gen_qualifier(rels, NAMES, n=1, seed=7) == []
+
+
 def test_score_single_match_variants():
     gold = ["Guercino", "桂尔奇诺"]
     assert qa.score_single("Guercino", gold) == 1

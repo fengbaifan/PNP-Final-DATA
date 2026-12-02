@@ -1,24 +1,13 @@
-"""LLM 辅助候选匹配协议（spec §5.3）的"候选生成"半边 + 重复端点扫描预备。
+"""E1 评分前的实体匹配：三级漏斗与一对一裁决。
 
-spec §5.3：系统输出与金标的实体匹配不靠名称匹配，采用"LLM 辅助候选匹配 +
-歧义项人工确认"两步协议。本模块只做第一步的机器半边：
-
-- propose_matches：注入两侧实体清单（id/名称/类型），LLM 返回候选配对数组；
-  逐项校验 id 与 match_type，不合法项静默丢弃（LLM 输出噪声是预期，不值得
-  中断整轮）；确认全部留给人工——本模块不产生任何最终匹配决定。
-- write_match_draft：候选配对落两份 CSV——主表（confirmed 列全空，留人工
-  确认）与歧义队列（低置信 + 同侧多配对落败对）。多配对裁决（质量审查
-  修正确认的口径）：任一侧多配对时该侧最优保留、落败对入队；金标侧先裁、
-  系统侧在后（先出局者不再参与另一侧竞争，避免已落败对继续压制存留对）；
-  同侧最优 = 分组内 confidence 最高，并列取首见。
-- scan_duplicate_endpoints：金标内同一 (subj, obj) 端点对挂多条关系的分组
-  扫描——基础层接线备注③（121 组重复端点对）的裁决预备，交匹配协议方向口径人工裁决，本模块只聚合不裁定。
-
-真实 LLM 调用（match_assist 角色）冒烟记录见 runners/smoke.md；离线测试注入假 client。
+`match_entities_funnel` 把系统实体配到抽取金标实体上，分三级依次收窄：Tier 1 按同段字符跨度重叠或
+唯一的名称、别名直接锁定；Tier 2 按字形和词项（可选再加向量相似度）为每个未锁定的金标实体召回
+排名前几的候选；Tier 3 把候选连同实体描述和相邻的边交给模型消歧。
+`adjudicate_match_pairs` 对候选做一对一竞争裁决并分流歧义：哪一对保留进主表、哪一对进歧义队列、
+哪一对可以预先确认。确认与落盘由 `cli_match` 负责。
 """
 from __future__ import annotations
 
-import csv
 import math
 import re
 import unicodedata
@@ -28,110 +17,11 @@ from experiments.expkit.runtime import jsonio
 _PROMPT_PATH = (Path(__file__).resolve().parents[2] / "configs" / "prompts"
                 / "matching.md")
 
-#: 单侧全量注入上限（双侧 ≤ 此值时单次调用；分批复用同一预算约束合计注入量）
-_MAX_ENTITIES = 200
-
 _MATCH_TYPES = ("exact", "partial")
 
 
 def _entity_name(row: dict, fallback: str = "") -> str:
     return str(row.get("name") or row.get("canonical_name") or fallback)
-
-
-def _entity_lines(entities: dict) -> str:
-    """实体清单渲染为提示行：`id | 名称 (类型)`，保持传入顺序。"""
-    return "\n".join(f'{eid} | {_entity_name(e)} ({e.get("type", "")})'
-                     for eid, e in entities.items())
-
-
-def propose_matches(gold: dict, sys_entities: dict, client, run_id: str,
-                    batch: int = 40, prompt_path: Path | None = None,
-                    cost_rows_out: list | None = None,
-                    dropped_out: list[int] | None = None) -> list[dict]:
-    """LLM 辅助候选匹配：返回通过校验的候选配对列表（确认留给人工）。
-
-    gold/sys_entities 为 {id: {"name","type"}}；client 需满足 llm.ChatClient
-    协议（chat/cost_row）。调用规模守卫：双侧均 ≤ _MAX_ENTITIES 时单次调用；
-    否则按金标分批（每批 batch 个）、系统实体全量注入每批——若单批金标 +
-    全量系统仍超 _MAX_ENTITIES（或系统侧自身超限，分批复用无法缓解），
-    raise ValueError 提示分批人工处理。批量预算数学：调用数=⌈G/B⌉、每次
-    全量注入 SYS 表，注入量≈⌈G/B⌉×(B+S)（G=金标数、S=系统数、B=batch）。
-
-    输出解析用 jsonio.extract_json_array（提示要求输出 JSON 数组）；逐项
-    校验 gold_id ∈ gold、sys_id ∈ sys_entities、match_type ∈ {exact, partial}、
-    confidence 可转 float 且非 NaN，重复 (gold_id, sys_id) 提议首见胜出——
-    不合法/重复项静默丢弃（LLM 噪声预期，不中断整轮）。丢弃计数口径
-    （论文诚实信号）：LLM 解析出的提议 N = len(返回 pairs) + 丢弃数，
-    dropped_out 每次调用 append 一个 int（本次 propose_matches 全部丢弃
-    条数，含无效字段与重复提议）；None 则不记录。
-
-    cost 行经 client.cost_row（system="match"、stage="match"）追加到
-    cost_rows_out（调用方传入列表则收集，每次 LLM 调用一行；None 则只
-    丢弃用量信息）。
-    """
-    if batch <= 0:
-        raise ValueError(f"batch 须为正整数：{batch}")
-    tmpl = (Path(prompt_path) if prompt_path is not None else _PROMPT_PATH
-            ).read_text(encoding="utf-8")
-
-    if len(gold) <= _MAX_ENTITIES and len(sys_entities) <= _MAX_ENTITIES:
-        gold_batches = [gold]
-    elif len(sys_entities) > _MAX_ENTITIES:
-        # 系统侧全量注入自身超预算：金标分批无法缓解，交人工分批处理
-        raise ValueError(f"match 系统实体 {len(sys_entities)} 条全量注入超 "
-                         f"{_MAX_ENTITIES} 预算：请分批或人工处理")
-    else:
-        keys = list(gold)
-        gold_batches = [{k: gold[k] for k in keys[i:i + batch]}
-                        for i in range(0, len(keys), batch)]
-        for gb in gold_batches:
-            if len(gb) + len(sys_entities) > _MAX_ENTITIES:
-                raise ValueError(
-                    f"match 单次调用注入 {len(gb)} 金标 + {len(sys_entities)} "
-                    f"系统实体超 {_MAX_ENTITIES} 预算：请减小 batch 或分批人工处理")
-
-    pairs: list[dict] = []
-    dropped = 0
-    seen_pairs: set[tuple[str, str]] = set()     # 重复 (g,s) 去重：首见胜出
-    sys_text = _entity_lines(sys_entities)
-    for gb in gold_batches:
-        content = (tmpl.replace("{GOLD}", _entity_lines(gb))
-                   .replace("{SYS}", sys_text))
-        with jsonio.Timer() as t:
-            text, usage = client.chat([{"role": "user", "content": content}])
-        if cost_rows_out is not None:
-            cost_rows_out.append(client.cost_row(usage, system="match",
-                                                 run_id=run_id, stage="match",
-                                                 seconds=t.seconds))
-        try:
-            items = jsonio.extract_json_array(text)
-        except ValueError as exc:
-            raise ValueError(f"match 匹配输出无法解析为 JSON 数组：{exc}") from exc
-        for e in items:
-            if not isinstance(e, dict):
-                dropped += 1
-                continue
-            gid, sid = str(e.get("gold_id", "")), str(e.get("sys_id", ""))
-            mtype = str(e.get("match_type", ""))
-            if gid not in gold or sid not in sys_entities \
-                    or mtype not in _MATCH_TYPES:
-                dropped += 1
-                continue
-            try:
-                conf = float(e.get("confidence"))
-            except (TypeError, ValueError):
-                dropped += 1
-                continue
-            if math.isnan(conf) or (gid, sid) in seen_pairs:
-                dropped += 1
-                continue
-            seen_pairs.add((gid, sid))
-            pairs.append({"gold_id": gid, "sys_id": sid, "match_type": mtype,
-                          "confidence": conf,
-                          "reason": str(e.get("reason") or "")})
-    if dropped_out is not None:
-        dropped_out.append(dropped)
-    return pairs
 
 
 def adjudicate_match_pairs(
@@ -221,69 +111,6 @@ def adjudicate_match_pairs(
 
     return rows, queue
 
-
-def write_match_draft(
-    pairs: list[dict],
-    out_csv,
-    ambiguity_csv,
-    threshold: float = 0.8,
-    *,
-    auto_confirm: bool = False,
-    system: str = "",
-    run_id: str = "",
-) -> tuple[list[dict], int]:
-    """候选配对落人工确认草稿：返回（主表行, 歧义队列条数）。
-
-    默认（auto_confirm=False, system='', run_id=''）输出五列主表且 confirmed 全空，
-    供人工审填；传入 system/run_id 时输出带轮次隔离列的多轮匹配表；传入
-    auto_confirm=True 时对非歧义高置信保留对（>= threshold）预置 confirmed='true'，
-    歧义项不预置并写入 ambiguity_csv。
-    """
-    rows, queue = adjudicate_match_pairs(
-        pairs, threshold=threshold, auto_confirm=auto_confirm,
-        system=system, run_id=run_id,
-    )
-    scoped = bool(system or run_id)
-    main_header = (
-        ["system", "run_id", "gold_id", "sys_id", "match_type", "tier", "confirmed", "reason"]
-        if scoped
-        else ["gold_id", "sys_id", "match_type", "confirmed", "reason"]
-    )
-    amb_header = (
-        ["system", "run_id", "gold_id", "sys_id", "match_type", "tier",
-         "confidence", "reason", "reason_code"]
-        if scoped
-        else ["gold_id", "sys_id", "match_type", "confidence", "reason", "reason_code"]
-    )
-
-    # utf-8-sig：两份 CSV 均供人工在 Excel 中审填（中文内容防乱码）
-    for path, header, out_rows in ((out_csv, main_header, rows),
-                                   (ambiguity_csv, amb_header, queue)):
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", newline="", encoding="utf-8-sig") as fh:
-            w = csv.DictWriter(fh, fieldnames=header)
-            w.writeheader()
-            w.writerows(out_rows)
-    return rows, len(queue)
-
-
-def scan_duplicate_endpoints(gold_rels: list[dict]) -> list[dict]:
-    """按 (subj, obj) 聚合金标关系中挂多条关系的端点对（保持首见顺序）。
-
-    接线备注③（金标 121 组重复端点对）的裁决预备：只聚合分组，不裁定
-    合并/拆键——该决定属匹配协议方向口径的人工裁决。
-    """
-    groups: dict[tuple[str, str], list[str]] = {}
-    for r in gold_rels:
-        groups.setdefault((r["subj"], r["obj"]), []).append(r["id"])
-    return [{"endpoint": ep, "relation_ids": ids}
-            for ep, ids in groups.items() if len(ids) > 1]
-
-
-# ---------------------------------------------------------------------------
-# 可扩展三级漏斗实体匹配（spec 2026-11-24 §3.3：支持 1,600+ 实体无截断匹配）
-# ---------------------------------------------------------------------------
 
 _PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
@@ -415,8 +242,8 @@ def match_entities_funnel(
 ) -> list[dict]:
     """三级漏斗实体匹配（Tier 1 跨度/唯一全名锚定 -> Tier 2 字符3-gram+词项+可选向量 Top-K 召回 -> Tier 3 上下文分批 LLM 消歧）。
 
-    相比旧 propose_matches（|sys| > 200 即抛异常），本函数可将 1,600+ 系统实体通过
-    Tier 1 + Tier 2 压缩为每批仅注入 ≤ batch_size × top_k 候选上下文行，彻底消除规模瓶颈。
+    系统实体的数量不设上限：Tier 1 与 Tier 2 先把每个未锁定的金标实体的候选压到 top_k 个，
+    交给模型的每一批只有 batch_size 个金标实体及其候选的上下文。
     """
     if batch_size <= 0 or top_k <= 0:
         raise ValueError("batch_size 与 top_k 须为正整数")

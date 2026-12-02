@@ -1,7 +1,7 @@
 """E4 稳定性实验自包含沙箱组装脚本（与 prepare_ours.py 同构，落实 e4-runs.md）。
 
 用法（仓库根）：
-    python -m experiments.runners.e4.prepare_e4 [--date YYYYMMDD]
+    python -m experiments.runners.e4.prepare_e4
 
 一键在 `experiments/.work/e4/perturb/` 下组装 6 个第 7 章排版中性扰动隔离沙箱：
 - `perturb/{reflow,headers,footnotes}-{p1,p2}`：调用 `expkit.stability.perturb.transform`
@@ -72,7 +72,7 @@ def _agents_md(group: str, slot: str, cost_system: str, extra_task: str) -> str:
 """
 
 
-def assemble_all(*, date_tag: str) -> list[Path]:
+def assemble_all() -> list[Path]:
     _extract_base()
     ch7_base = BASE / "02-sources/02-Markdown/07_CHP-7.md"
     raw_text = ch7_base.read_text(encoding="utf-8")
@@ -127,9 +127,8 @@ def assemble_all(*, date_tag: str) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="组装 E4 第 7 章排版中性扰动 6 个隔离沙箱")
-    ap.add_argument("--date", default=datetime.now().strftime("%Y%m%d"), help="轮次日期后缀 YYYYMMDD")
     args = ap.parse_args(argv)
-    boxes = assemble_all(date_tag=args.date)
+    boxes = assemble_all()
     for b in boxes:
         print(f"ok  {b.relative_to(REPO)}")
     print(f"done ({len(boxes)} E4 sandboxes)")

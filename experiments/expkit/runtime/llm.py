@@ -119,8 +119,17 @@ class ChatClient:
                 "seconds": round(seconds, 3)}
 
 
+#: models.json 顶层代码会读的键。出现别的键，读取器就报错：免得配置里堆着改了也没有用的东西。
+#: 角色内部的键因通道而异（接口角色、命令行角色各读各的），不在这里列白名单。
+MODELS_TOP_LEVEL_KEYS = ("comment", "roles")
+
+
 def load_models(path) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    models = json.loads(Path(path).read_text(encoding="utf-8"))
+    unknown = sorted(set(models) - set(MODELS_TOP_LEVEL_KEYS))
+    if unknown:
+        raise ValueError(f"models.json 有代码不读的顶层键：{', '.join(unknown)}（{path}）")
+    return models
 
 
 def client_for_role(models: dict, role: str, *, cache_namespace: str | None = None,

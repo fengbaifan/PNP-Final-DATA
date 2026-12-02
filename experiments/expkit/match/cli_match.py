@@ -42,9 +42,6 @@ SCOPED_AMB_HEADER = [
     "confidence", "reason", "reason_code",
 ]
 
-# E4 与 QA 子目录下放的不是 E1 的 run 目录
-_NON_E1_SYSTEM_DIRS = frozenset({"E4", "qa"})
-
 
 def _read_required_csv(path: Path) -> list[dict]:
     if not path.exists():

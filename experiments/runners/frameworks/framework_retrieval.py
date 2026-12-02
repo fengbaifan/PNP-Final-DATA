@@ -25,7 +25,7 @@ graphrag 3.3.0：
 - GraphRAG 索引产物（产物边界=finalize_graph）entities.parquet **无描述嵌入列**、
   无 lancedb 目录 → 实体向量库在装配时用 embed_unified 对实体描述现建
   （本机 bge-m3，免计费）；社区报告缺失 → reports=[]，实体/关系/文本单元
-  上下文照常构建（与 GraphRAG 计分口径一致，smoke.md 修复记录）。
+  上下文照常构建（与 GraphRAG 计分口径一致，docs/experiments/runbooks/smoke.md 的修复记录）。
 - builder 以 entity.id 键实体字典（self.entities = {entity.id: entity}），
   故向量库文档 id 必须用 entity.id（embedding_vectorstore_key 默认 ID）。
 """

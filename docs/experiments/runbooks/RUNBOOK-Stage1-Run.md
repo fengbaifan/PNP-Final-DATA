@@ -13,7 +13,7 @@
 
 ## 1 前置检查
 
-1. 核对 `experiments/configs/models.json` 终评目标矩阵与单价（`fill_at_freeze` 清单）：
+1. 核对 `experiments/configs/models.json` 里的模型角色与单价：
    - 双裁判异源：`judge_a` 走本机 `claude -p` 执行 `glm-5.4`；`judge_b` 走本机 Antigravity CLI（`agy -p`）执行 `gemini-4-hydrogen`；
    - 合成草稿异构：`draft_a`（单发 API 侧）、`draft_b`（本机 `claude -p` 执行 `glm-5.3`）；匹配辅助 `match_assist`；
    - 问答作答与本系统主代理：`answer_open` / `answer_closed` / `ours_main` 走本机 `claude -p` 执行 `glm-5.3`；四基线 `onestep_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 各绑独立环境变量（依次 `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），在 `experiments/configs/.env` 按批填值。

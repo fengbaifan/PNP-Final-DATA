@@ -1,5 +1,3 @@
-import pytest
-
 from experiments.expkit.analysis import stats
 def test_wilson_known_value():
     lo, hi = stats.wilson_ci(8, 10)
@@ -10,22 +8,6 @@ def test_wilson_known_value():
     assert stats.wilson_ci(10, 10)[1] <= 1.0
 
 
-def test_bootstrap_f1_ci_deterministic_and_brackets():
-    import random
-    rng = random.Random(0)
-    gold = [rng.random() < 0.7 for _ in range(200)]
-    pred = [g if rng.random() < 0.8 else not g for g in gold]
-    r1 = stats.bootstrap_metric_ci(gold, pred, metric="f1", n_boot=500, seed=1)
-    r2 = stats.bootstrap_metric_ci(gold, pred, metric="f1", n_boot=500, seed=1)
-    assert r1 == r2
-    lo, hi, point = r1
-    assert lo <= point <= hi
-    # 换 seed 应改变重采样，(lo, hi) 不全等
-    lo2, hi2, _ = stats.bootstrap_metric_ci(gold, pred, metric="f1", n_boot=500, seed=2)
-    assert (lo, hi) != (lo2, hi2)
-    # 长度守卫：gold/pred 不等长直接拒绝
-    with pytest.raises(ValueError, match="长度不一致"):
-        stats.bootstrap_metric_ci([True] * 10, [True] * 9, metric="f1", n_boot=50)
 
 
 def test_mcnemar_exact_known_value():
@@ -45,19 +27,14 @@ def test_holm_known_values():
     assert stats.holm([]) == []
 
 
-def test_cluster_bootstrap_open_extraction_prf_and_paired_diff():
-    """M15 回归：开放抽取段级块重采样保留假阳性（FP）波动，并支持双系统成对比较。"""
+def test_paired_cluster_bootstrap_open_extraction():
+    """开放抽取的段级成对块重采样：系统 B 的大量假阳性进入重采样，差值区间与 p 值如实反映两者的差距。"""
     import random
 
     rng = random.Random(42)
     # 模拟 32 个窗口段上系统 A（高精度）与系统 B（大量假阳性）的 (tp, fp, fn)
     clusters_a = [(rng.randint(2, 5), rng.randint(0, 2), rng.randint(1, 3)) for _ in range(32)]
     clusters_b = [(c[0], rng.randint(8, 15), c[2]) for c in clusters_a]
-
-    res_a = stats.cluster_bootstrap_counts(clusters_a, n_boot=500, seed=7)
-    for k in ("precision", "recall", "f1"):
-        lo, hi, pt = res_a[k]
-        assert 0.0 <= lo <= pt <= hi <= 1.0
 
     def _f1_of(table):
         def _eval(sampled_idxs):

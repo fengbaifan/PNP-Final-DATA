@@ -1,20 +1,24 @@
-"""E3 问答题集质量自动审计与清洗工具（QA Lint）。
+"""E3 问答题集质量自动审计与无据题人工核验表工具（QA Lint）。
 
-检查并定位影响 E3 指标准确性的五类题面/答案键风险：
+检查并定位影响 E3 指标准确性的七类题面/答案键风险：
 1. `embedded_newline`：题面、`gold_answer` 或 `gold_aliases` 残留 OCR 硬换行（如 `"Mattia\\nPreti"`）；
 2. `article_only_alias`：别名带前导 `the ` 但未同步收录去冠词形式；
 3. `all_caps_alias`：全大写 OCR 标题别名；
-4. `single_multi_answer`：单跳题对应的 `(subj, pred)` 在金标 `relations.csv` 存在多个不同答案实体，但未全部并入 `gold_aliases`；
-5. `unsupported_non_person_social`：无据题使用社交谓词（交往/书信/合作）但两端实体均非人物/家族/机构（语义退化题）。
+4. `single_multi_answer`：单跳题在金标里还有同样正确的答案没收进 `gold_aliases`，答了会被判错；
+5. `single_source_relation_not_in_gold`：单跳题出题所依据的关系不在金标里（题集与金标不同源），无从核对答案；
+6. `single_answer_is_denied`：单跳题出在一条被否定的关系上，标准答案是原书否认的事；
+7. `unsupported_non_agent_social`：无据题使用社交谓词（交往/书信/合作）但两端实体均非人物/家族/机构（语义退化题）。
+
+第 4–6 类只在给了金标目录时检查；第 4 类判断“还有哪些同样正确的答案”用的是出题器同一条规则（`qa.single_hop_valid_answers`）。
 """
 from __future__ import annotations
 
 import argparse
 import json
-import re
 from pathlib import Path
 
 from experiments.expkit import inputs
+from experiments.expkit.qa import qa
 
 _SOCIAL_KEYWORDS = ("交往", "往来", "合作", "朋友", "师承", "书信", "受雇", "资助", "委托")
 
@@ -36,18 +40,21 @@ def lint_qa_dataset(
         if (gpath / "relations.csv").is_file():
             gold_rels = inputs.read_csv_rows(gpath / "relations.csv")
 
-    # 索引金标 (subj_id, pred) -> 所有合法 obj 名称集
-    gold_answers_by_sp: dict[tuple[str, str], set[str]] = {}
-    for gr in gold_rels:
-        s_id, o_id, pred = gr.get("subj", ""), gr.get("obj", ""), gr.get("pred", "")
-        if s_id and o_id and pred and o_id in gold_ents:
-            oname = (
-                gold_ents[o_id].get("canonical_name")
-                or gold_ents[o_id].get("name")
-                or ""
-            ).strip()
-            if oname:
-                gold_answers_by_sp.setdefault((s_id, pred), set()).add(" ".join(oname.split()))
+    # 金标关系换成出题器用的行格式，「这道题还有哪些同样正确的答案」才能用出题器那条规则来判
+    gold_rels_of_questions = [
+        {"relation_id": gr.get("id", ""), "subject_ku_id": gr.get("subj", ""),
+         "object_ku_id": gr.get("obj", ""), "predicate": gr.get("pred", ""),
+         "polarity": gr.get("polarity", "affirmed"),
+         "symmetric": str(gr.get("symmetric") or "").strip().lower() == "true"}
+        for gr in gold_rels
+    ]
+    gold_rel_by_id = {gr["relation_id"]: gr for gr in gold_rels_of_questions}
+
+    def _name_forms(gid: str) -> list[str]:
+        """金标实体的规范名与窗口内别名——出题器给一个实体起别名时用的就是这些写法（外加派生变体）。"""
+        ent = gold_ents.get(gid, {})
+        canonical = " ".join((ent.get("canonical_name") or ent.get("name") or gid).split())
+        return [canonical, *(a.strip() for a in str(ent.get("aliases_in_window") or "").split(";"))]
 
     issues: list[dict] = []
     counts: dict[str, int] = {}
@@ -79,18 +86,23 @@ def lint_qa_dataset(
             _flag(qid, "all_caps_alias", f"含全大写 OCR 别名: {aliases}")
 
         prov = r.get("provenance") or {}
-        if qtype == "single" and gold_answers_by_sp:
-            subj_id = str(prov.get("subject_id") or prov.get("subj") or "")
-            pred = str(prov.get("predicate") or prov.get("pred") or "")
-            valid_objs = gold_answers_by_sp.get((subj_id, pred), set())
-            if len(valid_objs) > 1:
-                missing_objs = [o for o in sorted(valid_objs) if o.lower() not in lower_als]
-                if missing_objs:
-                    _flag(
-                        qid,
-                        "single_multi_answer",
-                        f"1-to-many 金标共有 {len(valid_objs)} 个有效答案，未纳入 gold_aliases: {missing_objs}",
-                    )
+        if qtype == "single" and gold_rel_by_id:
+            # 出题器把出题所依据的关系记在 provenance.kb_refs；对不上就点名，不悄悄跳过
+            source_ids = [str(x) for x in (prov.get("kb_refs") or [])]
+            rel = gold_rel_by_id.get(source_ids[0]) if source_ids else None
+            if rel is None:
+                _flag(qid, "single_source_relation_not_in_gold",
+                      f"出题所依据的关系 {source_ids[:1]} 不在金标 relations.csv 里，无从核对答案：题集与金标可能不同源")
+            elif str(rel.get("polarity") or "affirmed").strip().lower() == "negated":
+                _flag(qid, "single_answer_is_denied",
+                      f"这道题出在被否定的关系 {rel['relation_id']} 上，标准答案「{gans}」是原书否认的事")
+            else:
+                missing = [_name_forms(gid)[0]
+                           for gid in qa.single_hop_valid_answers(rel, gold_rels_of_questions)
+                           if not any(form.lower() in lower_als for form in _name_forms(gid) if form)]
+                if missing:
+                    _flag(qid, "single_multi_answer",
+                          f"金标里这道题还有同样正确的答案没收进 gold_aliases，答了会被判错：{missing}")
 
         if qtype == "unsupported" and any(k in qtext for k in _SOCIAL_KEYWORDS):
             # 若 provenance 记录了实体类型且两端均是 work/place/term 等非行动主体，提示退化题面
@@ -106,68 +118,6 @@ def lint_qa_dataset(
         "total_issues": len(issues),
         "issues": issues,
     }
-
-
-def sanitize_qa_rows(rows: list[dict], *, gold_dir: Path | str | None = None) -> tuple[list[dict], int]:
-    """无损规范化清洗（不改语义与题目，仅折叠 OCR 硬换行、补齐去冠词别名与同谓词并列合法金标答案）。"""
-    gold_ents: dict[str, dict] = {}
-    gold_rels: list[dict] = []
-    if gold_dir is not None and Path(gold_dir).is_dir():
-        gpath = Path(gold_dir)
-        if (gpath / "entities.csv").is_file():
-            gold_ents = {r["gold_id"]: r for r in inputs.read_csv_rows(gpath / "entities.csv")}
-        if (gpath / "relations.csv").is_file():
-            gold_rels = inputs.read_csv_rows(gpath / "relations.csv")
-
-    sibling_aliases_by_sp: dict[tuple[str, str], list[str]] = {}
-    for gr in gold_rels:
-        s_id, o_id, pred = gr.get("subj", ""), gr.get("obj", ""), gr.get("pred", "")
-        if s_id and o_id and pred and o_id in gold_ents:
-            ent = gold_ents[o_id]
-            bucket = sibling_aliases_by_sp.setdefault((s_id, pred), [])
-            for cand in [ent.get("canonical_name", ""), ent.get("name", ""), *str(ent.get("aliases_in_window", "")).split(";")]:
-                c = " ".join(str(cand).split()).strip()
-                if c and c not in bucket:
-                    bucket.append(c)
-
-    fixed = 0
-    cleaned: list[dict] = []
-    for r in rows:
-        nr = json.loads(json.dumps(r, ensure_ascii=False))
-        changed = False
-        for fld in ("question", "gold_answer"):
-            if fld in nr and isinstance(nr[fld], str):
-                collapsed = re.sub(r"\s+", " ", nr[fld]).strip()
-                if collapsed != nr[fld]:
-                    nr[fld] = collapsed
-                    changed = True
-        if isinstance(nr.get("gold_aliases"), list):
-            new_als: list[str] = []
-            seen: set[str] = set()
-            for a in nr["gold_aliases"]:
-                ca = re.sub(r"\s+", " ", str(a)).strip()
-                if ca and ca.casefold() not in seen:
-                    seen.add(ca.casefold())
-                    new_als.append(ca)
-                if ca.lower().startswith("the ") and len(ca) > 7:
-                    bare = ca[4:].strip()
-                    if bare and bare.casefold() not in seen:
-                        seen.add(bare.casefold())
-                        new_als.append(bare)
-            prov = nr.get("provenance") or {}
-            if nr.get("qtype") == "single":
-                sp = (str(prov.get("subject_id") or prov.get("subj") or ""), str(prov.get("predicate") or prov.get("pred") or ""))
-                for extra in sibling_aliases_by_sp.get(sp, ()):
-                    if extra.casefold() not in seen:
-                        seen.add(extra.casefold())
-                        new_als.append(extra)
-            if new_als != nr["gold_aliases"]:
-                nr["gold_aliases"] = new_als
-                changed = True
-        if changed:
-            fixed += 1
-        cleaned.append(nr)
-    return cleaned, fixed
 
 
 def export_unsupported_sheet(
@@ -225,17 +175,12 @@ def export_unsupported_sheet(
     }
 
 
-def apply_unsupported_sheet(
-    qa_path: Path | str,
-    sheet_csv: Path | str,
-    *,
-    out_qa_path: Path | str | None = None,
-) -> dict:
+def apply_unsupported_sheet(qa_path: Path | str, sheet_csv: Path | str) -> dict:
     """将人工填写的 unsupported_review.csv 回写至 qa.jsonl 与同目录 qa.meta.json。"""
     import csv
 
     qpath = Path(qa_path)
-    target_path = Path(out_qa_path) if out_qa_path else qpath
+    target_path = qpath
     rows = [json.loads(ln) for ln in qpath.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
     verdicts: dict[str, tuple[str, str]] = {}
@@ -297,12 +242,11 @@ def apply_unsupported_sheet(
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="E3 问答题集质量检查、无损清洗与无据题人工核验回写工具")
+    ap = argparse.ArgumentParser(description="E3 问答题集质量检查与无据题人工核验表工具")
     ap.add_argument("--qa", default="experiments/data/gold/qa/qa.jsonl", help="qa.jsonl 路径")
     ap.add_argument("--gold", default="experiments/data/drafting/adapted-synth-draft", help="对应窗口金标目录（核查 1-to-many 多答案）")
-    ap.add_argument("--fix-out", default=None, help="可选：将折叠换行与补齐别名后的题集写出至指定路径")
     ap.add_argument("--export-unsupported", default=None, help="导出 20 道无据题人工原书核验表 CSV")
-    ap.add_argument("--apply-unsupported", default=None, help="将填妥的无据题人工核验表 CSV 回写至 --qa（或 --fix-out）")
+    ap.add_argument("--apply-unsupported", default=None, help="将填妥的无据题人工核验表 CSV 回写至 --qa")
     args = ap.parse_args(argv)
 
     if args.export_unsupported:
@@ -314,7 +258,7 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     if args.apply_unsupported:
-        res = apply_unsupported_sheet(args.qa, args.apply_unsupported, out_qa_path=args.fix_out)
+        res = apply_unsupported_sheet(args.qa, args.apply_unsupported)
         print(
             f"Applied unsupported verification: verified={res['verified_unsupported']}, "
             f"dropped={res['dropped']}, total_questions={res['total_questions_after']} -> {res['out_qa_path']}"
@@ -327,14 +271,6 @@ def main(argv: list[str] | None = None) -> None:
         print(f"  - [{item['question_id']}] {item['issue']}: {item['detail']}")
     if len(report["issues"]) > 20:
         print(f"  ... 其余 {len(report['issues']) - 20} 条详见 JSON 返回")
-
-    if args.fix_out:
-        raw_rows = [json.loads(ln) for ln in Path(args.qa).read_text(encoding="utf-8").splitlines() if ln.strip()]
-        cleaned, n_fixed = sanitize_qa_rows(raw_rows, gold_dir=args.gold)
-        out_p = Path(args.fix_out)
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in cleaned), encoding="utf-8")
-        print(f"Sanitized {n_fixed}/{len(cleaned)} questions -> {out_p}")
 
 
 if __name__ == "__main__":

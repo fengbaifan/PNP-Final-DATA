@@ -198,14 +198,13 @@ def iter_e1_runs(
     systems: set[str] | None = None,
     tracks: set[str] | None = None,
     strict_rounds: bool = False,
-    known_tracks: tuple[str, ...] | None = None,
 ) -> tuple[list[RunRef], bool]:
     """扫描标准双轨 E1 运行轮次，返回 (RunRef 列表, 是否以双轨总根传入)。
 
     仅接受两种规范目录形态（拒绝无模型轨的单层平铺目录）：
     1. 双轨总根 `--runs experiments/data/runs`（下含 `deepseek/<Sys>/<rid>`、`glm/<Sys>/<rid>`）：
        返回 `has_track_subdirs=True`；
-    2. 单轨子根 `--runs experiments/data/runs/glm`（目录名本身属于 `known_tracks`）：
+    2. 单轨子根 `--runs experiments/data/runs/glm`（目录名本身是模型轨名）：
        返回 `has_track_subdirs=False`，每条 `RunRef.track='glm'`。
 
     `strict_rounds=True`（供 `rule_layer` 使用）：系统目录下的任何非 `_` 子目录均视为一轮返回，
@@ -215,12 +214,11 @@ def iter_e1_runs(
     if not root.is_dir():
         raise FileNotFoundError(f"--runs 目录不存在：{root}")
 
-    if known_tracks is None:
-        try:
-            from experiments.expkit import matrix
-            known_tracks = matrix.known_tracks() or DEFAULT_TRACKS
-        except Exception:
-            known_tracks = DEFAULT_TRACKS
+    try:
+        from experiments.expkit import matrix
+        known_tracks = matrix.known_tracks() or DEFAULT_TRACKS
+    except Exception:
+        known_tracks = DEFAULT_TRACKS
     track_set = set(known_tracks)
 
     def _sys_matches(sys_name: str, trk: str) -> bool:

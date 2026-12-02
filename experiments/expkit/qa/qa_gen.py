@@ -256,6 +256,7 @@ def generate_from_window_gold(
             "polarity": str(r.get("polarity") or "affirmed").strip(),
             "modality": str(r.get("modality") or "stated").strip(),
             "attribution": str(r.get("attribution") or "").strip(),
+            "symmetric": str(r.get("symmetric") or "").strip().lower() == "true",
             "origin": "book",
             "status": "formal",
             "source_id": ";".join(r_segs),
@@ -272,7 +273,7 @@ def generate_from_window_gold(
     )
     rows += qa.gen_multi_hop(
         adapted_rels, names, counts.get("multi", 0), seed,
-        resolver=resolver, extra_aliases=extra_aliases, cross_segment_first=True,
+        resolver=resolver, extra_aliases=extra_aliases,
     )
     rows += qa.gen_qualifier(
         adapted_rels, names, counts.get("qualifier", 0), seed, resolver=resolver,

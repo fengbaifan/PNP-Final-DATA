@@ -30,6 +30,8 @@ import argparse
 import json
 from pathlib import Path
 
+from experiments.expkit.audit import diff as audit_diff
+from experiments.expkit.audit import preannotate as audit_preannotate
 from experiments.expkit.synth import calibration_set, deriver, diff, preannotate, text_windows
 
 DEFAULT_MODELS = "experiments/configs/models.json"
@@ -94,7 +96,7 @@ def cmd_preannotate(args) -> None:
         role_dir = Path(args.out) / role
         for layer in _load_layer_specs(args.layers_config):
             src = Path(args.audit) / f"{layer}.csv"
-            preannotate.fill_audit(src, layer, client, role_dir / f"{layer}.csv",
+            audit_preannotate.fill_audit(src, layer, client, role_dir / f"{layer}.csv",
                                    retries=args.retries,
                                    concurrency=args.concurrency)
         print(f"OK {role_dir}/（审计抽样表五层；"
@@ -109,9 +111,9 @@ def cmd_diff(args) -> None:
         layers_cfg = _load_layer_specs(args.layers_config)
         for layer in layers_cfg:
             key = layers_cfg[layer]["id"]
-            res = diff.diff_audit(Path(args.drafts) / roles[0] / f"{layer}.csv",
+            res = audit_diff.diff_audit(Path(args.drafts) / roles[0] / f"{layer}.csv",
                                   Path(args.drafts) / roles[1] / f"{layer}.csv",
-                                  key=key, fields=preannotate.diff_fields(layer),
+                                  key=key, fields=audit_preannotate.controlled_fields(layer),
                                   layer=layer, out_dir=args.out)
             print(f"{layer}: agreed={res['agreed']} disputed={res['disputed']} "
                   f"rate={res['disagreement_rate']}")
@@ -186,7 +188,7 @@ def cmd_calibration(args) -> None:
 
 def cmd_apply_audit(args) -> None:
     """将 E2 审计侧 merged-* 一致项与人工填妥的 disputes-* 分歧项合并回审计表目录。"""
-    summary = diff.apply_audit_adjudication(
+    summary = audit_diff.apply_audit_adjudication(
         args.audit,
         args.synth,
         args.out,

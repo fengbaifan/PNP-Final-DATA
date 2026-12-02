@@ -91,10 +91,10 @@ python -m experiments.scoring.audit_score \
 ```bash
 python -m experiments.scoring.judge_calibration \
     --set experiments/data/drafting/synth/calibration-set.jsonl \
-    --judges judge_a,judge_b --out experiments/data/output/scores/synth-draft/calibration
+    --out experiments/data/output/scores/synth-draft/calibration
 ```
 
-`agreement < 0.85`（`judges.json` 冻结门槛）→ 改 rubric 或换裁判模型，复测通过后再继续；本步不改 `runs/`。
+`agreement < 0.85`（`judges.json` 里的门槛）→ 改 rubric 或换裁判模型，复测通过后再继续；本步不改 `runs/`。
 
 ## 6 汇总报表与收口
 

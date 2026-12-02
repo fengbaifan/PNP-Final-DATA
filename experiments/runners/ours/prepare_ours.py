@@ -40,9 +40,6 @@ PROTO_SRC = REPO / "experiments" / "protocols" / "agent-runs.md"
 
 _COND_SPECS: dict[str, dict] = dict(_RAW_ABL.get("conditions") or {})
 CONDITIONS: list[str] = list(_COND_SPECS.keys())
-STAGE1_CONDITIONS: list[str] = [
-    k for k, v in _COND_SPECS.items() if v.get("stage1_included", True)
-]
 ABLATION_DEF: dict[str, str] = {
     k: str(v["ablation_def"]).strip() for k, v in _COND_SPECS.items()
 }

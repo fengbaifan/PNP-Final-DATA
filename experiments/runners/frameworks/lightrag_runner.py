@@ -2,7 +2,7 @@
 
 两层结构：
 - adapt()：框架产物行 → runs 布局行的纯适配，无框架依赖，离线可测
-  （tests/test_exp_lightrag.py 只测这层与 run 编排；框架层真实调用冒烟见 runners/smoke.md）。
+  （tests/test_exp_lightrag.py 只测这层与 run 编排；框架层真实调用冒烟见 docs/experiments/runbooks/smoke.md）。
 - _build_index()：对照已安装 lightrag-hku 1.5.7 实装（本机 site-packages
   源码逐一核实，见各处"lightrag-hku 1.5.7:"注释），Python API 路线（与
   GraphRAG 的 CLI 路线不同）：LightRAG(working_dir=…, addon_params=九类标签
@@ -174,7 +174,7 @@ def _build_index(chapter_text: str, workdir: Path,
     调用线程无运行中的事件循环，Jupyter 等已在循环内的环境会 RuntimeError
     （同 lightrag 自家同步包装 _run_sync 的限制），须改用 ainsert 系
     异步入口自行编排。
-    lightrag-hku 1.5.7 路线（本函数不在装置测试中真实调用，冒烟记录见 runners/smoke.md；
+    lightrag-hku 1.5.7 路线（本函数不在装置测试中真实调用，冒烟记录见 docs/experiments/runbooks/smoke.md；
     全部接口经本机 site-packages 源码 + mock 探针实测核实）：
     1. 重建 workdir（_reset_workdir：无 CLI、无分目录，全量重建防陈旧，
        带工件特征护栏防误删无关目录）。
@@ -523,7 +523,7 @@ def run(chapter_text: str, out_root: Path, run_id: str,
         out_run_dir, system="LightRAG", run_id=run_id,
         role=role, role_cfg=role_cfg,
         sampling=common.sampling_record(role_cfg, "framework"),
-        extra={"framework": "lightrag-hku", "framework_version": fw_cfg.get("lightrag_hku", "")},
+        extra={"framework": "lightrag-hku", "framework_version": fw_cfg.get("lightrag", "")},
     )
     return out_run_dir
 

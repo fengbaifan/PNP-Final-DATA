@@ -1,22 +1,19 @@
-"""草稿审定链预标注（spec §4.2 合成阶段，2026-11-24 升级为 Schema v3）：
-- fill_audit：审计抽样表逐行填 LLM 裁决草稿；枚举校验不过带错误反馈重试一次；
-- extract_windows：原文窗口逐段穷尽抽取（Schema v3）：
-  1. 废除 LLM 自数行号，改为逐字子串输出（text + 可选 occurrence / left_context），
-     在 make_extract_check 校验环内由 grounding.resolve_substring_offset 确定性反算
-     [start_char, end_char) 与物理行号 span；无法接地的改写/幻觉文本当场触发反馈重试！
-  2. 注入 v12 单向规范谓词及 (domain -> range) 判别定义（GoLLIE 范式）；
-  3. 显式提取 statement_kind (relational / attribute) 与双层受控限定
-     （认识论层 polarity / modality / attribution + 范围层 time / role / scope）。
-  4. 支持可选 JSON Schema 原生结构化输出透传，保持有界线程池并发与任务级断点恢复。
+"""草稿审定链的预标注：原文窗口逐段穷尽抽取（Schema v3）。
+
+1. 模型只输出逐字原文子串（text 与可选的 occurrence / left_context），由 grounding.resolve_substring_offset
+   确定性反算 [start_char, end_char) 与行号 span；接不了地的改写或幻觉文本当场触发反馈重试；
+2. 提示词注入 v12 单向规范谓词及其 (domain -> range) 判别定义；
+3. 显式抽取 statement_kind（relational / attribute）与双层受控限定
+   （认识论层 polarity / modality / attribution，范围层 time / role / scope）；
+4. 结构化输出按通道透传（通道不支持时退回普通调用），并发有界，任务级断点恢复。
+
+E2 审计行的预裁决在 expkit/audit/preannotate.py；两者共用 expkit/runtime/batch.py 的批量调用件。
 """
 from __future__ import annotations
 
 import csv
 import json
 import re
-import threading
-import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from experiments.expkit.entity_types import ENTITY_TYPE_LABELS, MENTION_TYPE_ALLOWED
@@ -24,7 +21,7 @@ from experiments.expkit.match.predicates import (
     load as load_predicate_table,
     prompt_glossary_lines,
 )
-from experiments.expkit.runtime import jsonio
+from experiments.expkit.runtime.batch import ProgressLog, append_cost_row, chat_until_ok, run_pool
 from experiments.expkit.synth import grounding
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
@@ -91,191 +88,11 @@ EXTRACT_JSON_SCHEMA = {
 }
 
 _GROUP_RE = re.compile(r"^E\d+$")
-_SPAN_RE = re.compile(r"L(\d+)-L(\d+)")
 
 
 def _predicates_line() -> str:
     """生成带 (domain -> range) 与简明中文释义的 v12 谓词清单。"""
     return prompt_glossary_lines(CONFIGS / "predicates.json", lang="zh")
-
-
-def _enums() -> dict[str, dict[str, list[str]]]:
-    return json.loads((CONFIGS / "preannotate.json").read_text(encoding="utf-8"))
-
-
-def diff_fields(layer: str) -> list[str]:
-    return [f for f, v in _enums()[layer].items() if v != [""]]
-
-
-_COST_LOCK = threading.Lock()
-
-
-def _cost(client, usage, cost_path: Path, stage: str, seconds: float,
-          run_id: str = "synth") -> None:
-    row = client.cost_row(usage, system="synth", run_id=run_id,
-                          stage=stage, seconds=round(seconds, 3))
-    row.setdefault("system", "synth")
-    with _COST_LOCK:
-        with open(cost_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
-def _call_client_chat(client, messages: list[dict], json_schema: dict | None = None):
-    if json_schema is not None:
-        try:
-            return client.chat(messages, json_schema=json_schema)
-        except TypeError:
-            return client.chat(messages)
-    return client.chat(messages)
-
-
-def _chat_until_ok(client, prompt: str, check, retries: int,
-                   json_schema: dict | None = None):
-    """统一「带错误反馈重试」的调用：chat → 解析 JSON → check(obj)。"""
-    messages: list[dict] = [{"role": "user", "content": prompt}]
-    problems: list[str] | None = None
-    accepted = None
-    usage_sum: dict = {}
-    elapsed = 0.0
-    for attempt in range(retries + 1):
-        t0 = time.monotonic()
-        reply, usage = _call_client_chat(client, messages, json_schema=json_schema)
-        elapsed += time.monotonic() - t0
-        for k, v in usage.items():
-            usage_sum[k] = usage_sum.get(k, 0) + v
-        try:
-            obj = jsonio.extract_json_object(reply)
-        except (ValueError, json.JSONDecodeError) as exc:
-            problems, accepted = [f"输出无法解析为 JSON 对象（{exc}）"], None
-        else:
-            problems, accepted = check(obj)
-        if not problems:
-            return accepted, None, dict(usage_sum), elapsed
-        if attempt < retries:
-            messages = messages + [
-                {"role": "assistant", "content": reply},
-                {"role": "user", "content":
-                    "以下问题需修正：" + "；".join(problems)
-                    + "。只输出要求的 JSON，不要任何其他文字。"},
-            ]
-    return accepted, problems, dict(usage_sum), elapsed
-
-
-class _ProgressLog:
-    """任务级断点日志（spec 2026-11-21 §2.3）。"""
-
-    def __init__(self, path):
-        self.path = Path(path)
-        self.done: dict[str, dict] = {}
-        if self.path.exists():
-            with open(self.path, encoding="utf-8", errors="replace") as fh:
-                for line in fh:
-                    try:
-                        rec = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(rec, dict) and "key" in rec:
-                        self.done[str(rec["key"])] = rec
-        self._lock = threading.Lock()
-
-    def record(self, key, accepted, problems, usage, seconds) -> None:
-        rec = {"key": str(key), "accepted": accepted, "problems": problems,
-               "usage": usage, "seconds": round(seconds, 3)}
-        with self._lock:
-            if self.path.exists() and self.path.stat().st_size:
-                with open(self.path, "rb") as fh:
-                    fh.seek(-1, 2)
-                    tail_is_newline = fh.read(1) == b"\n"
-                if not tail_is_newline:
-                    with open(self.path, "a", encoding="utf-8") as fh:
-                        fh.write("\n")
-            with open(self.path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            self.done[str(key)] = rec
-
-
-def _run_pool(items: list, work, concurrency: int) -> None:
-    if not items:
-        return
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-        futures = [pool.submit(work, it) for it in items]
-        first_exc: Exception | None = None
-        try:
-            for fut in futures:
-                try:
-                    fut.result()
-                except Exception as exc:
-                    if first_exc is None:
-                        first_exc = exc
-        except BaseException:
-            pool.shutdown(wait=False, cancel_futures=True)
-            raise
-        if first_exc is not None:
-            raise first_exc
-
-
-def fill_audit(sheet_csv, layer: str, client, out_csv, retries: int = 1,
-               concurrency: int = 1) -> Path:
-    sheet_csv = Path(sheet_csv)
-    out_csv = Path(out_csv)
-    out_csv.parent.mkdir(parents=True, exist_ok=True)
-    enums = _enums()[layer]
-    template = (PROMPTS / "audit.md").read_text(encoding="utf-8")
-    fields_desc = "\n".join(
-        f"- {f}: {' | '.join(v) if v != [''] else '（自由文本）'}"
-        for f, v in enums.items())
-
-    def check(obj: dict) -> tuple[list[str], dict]:
-        got = obj.get("values") if isinstance(obj.get("values"), dict) else obj
-        bad = [f for f, v in got.items()
-               if f in enums and str(v) not in enums[f]]
-        valid = {f: str(v) for f, v in got.items() if f in enums and f not in bad}
-        return ([f"字段 {f} 取值非法" for f in bad], valid)
-
-    with open(sheet_csv, encoding="utf-8-sig", newline="") as fh:
-        dr = csv.DictReader(fh)
-        sheet_cols = list(dr.fieldnames or [])
-        rows = list(dr)
-    new_cols = [f for f in enums if f not in sheet_cols]
-
-    progress = _ProgressLog(out_csv.parent / f"{out_csv.stem}.progress.jsonl")
-    cost_path = out_csv.parent / "cost.jsonl"
-
-    def work(i: int) -> None:
-        prompt = (template.replace("{LAYER}", layer)
-                  .replace("{FIELDS}", fields_desc)
-                  .replace("{ROW_JSON}", json.dumps(rows[i], ensure_ascii=False)))
-        valid, problems, usage, elapsed = _chat_until_ok(
-            client, prompt, check, retries)
-        _cost(client, usage, cost_path, stage="fill_audit", seconds=elapsed)
-        progress.record(str(i), valid, problems, usage, elapsed)
-
-    pending = [i for i in range(len(rows)) if str(i) not in progress.done]
-    _run_pool(pending, work, concurrency)
-
-    invalid_total = 0
-    out_rows: list[dict] = []
-    for i, row in enumerate(rows):
-        rec = progress.done[str(i)]
-        if rec["problems"]:
-            invalid_total += len(rec["problems"])
-        out = dict(row)
-        out.update(rec["accepted"] or {})
-        out_rows.append(out)
-
-    with open(out_csv, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=sheet_cols + new_cols)
-        w.writeheader()
-        w.writerows(out_rows)
-    print(f"fill_audit[{layer}]: {len(out_rows)} 行（并发 {concurrency}，"
-          f"断点跳过 {len(rows) - len(pending)} 行），"
-          f"重试用尽后仍非法字段 {invalid_total} 个")
-    return out_csv
-
-
-def _span_ok(span: str, n_lines: int) -> bool:
-    m = _SPAN_RE.fullmatch(str(span).strip())
-    return bool(m) and 1 <= int(m.group(1)) <= int(m.group(2)) <= n_lines
 
 
 def _extract_qualifiers(raw_qual) -> tuple[dict, str, str, str, str, str, str]:
@@ -370,7 +187,7 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1,
     types_line = "/".join(ENTITY_TYPE_LABELS)
     preds_line = _predicates_line()
     pred_table = load_predicate_table(CONFIGS / "predicates.json")
-    progress = _ProgressLog(out_dir / "_progress.jsonl")
+    progress = ProgressLog(out_dir / "_progress.jsonl")
 
     with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
         windows = list(csv.DictReader(fh))
@@ -381,16 +198,16 @@ def extract_windows(windows_csv, client, out_dir, retries: int = 1,
                   .replace("{TYPES}", types_line)
                   .replace("{PREDS}", preds_line))
         check = make_extract_check(pred_table, seg_text=seg_text)
-        obj, problems, usage, elapsed = _chat_until_ok(
+        obj, problems, usage, elapsed = chat_until_ok(
             client, prompt, check, retries, json_schema=EXTRACT_JSON_SCHEMA)
-        _cost(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
+        append_cost_row(client, usage, out_dir / "cost.jsonl", stage="extract_windows",
               seconds=elapsed)
         if problems is not None and obj is None:
             raise ValueError(f"段 {seg['segment_id']} JSON 解析重试用尽：{problems}")
         progress.record(str(seg["segment_id"]), obj, problems, usage, elapsed)
 
     pending = [w for w in windows if str(w["segment_id"]) not in progress.done]
-    _run_pool(pending, work, concurrency)
+    run_pool(pending, work, concurrency)
 
     bufs: dict[str, list[dict]] = {k: [] for k in EXTRACT_COLUMNS}
     ungrounded_mentions = 0

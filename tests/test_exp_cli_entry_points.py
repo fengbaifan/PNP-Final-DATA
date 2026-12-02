@@ -214,6 +214,32 @@ def test_run_defaults_to_the_only_formal_track_when_the_other_is_an_optional_zer
     assert f"--out-root {Path('experiments/data/runs') / 'glm'}" in out.replace("'", "")
 
 
+def test_e3_eval_leaves_the_judge_list_to_the_config_unless_one_is_given(tmp_path, monkeypatch):
+    """总控不替裁判层写死名单：没给 --judges 就不传，由 judges.json 决定用哪些裁判。"""
+    from experiments.scoring import judge_layer, qa_rule, report_tables
+
+    run = tmp_path / "qa" / "KB" / "answer_open" / "r1"
+    run.mkdir(parents=True)
+    (run / "answers.csv").write_text("question_id,condition,answer\nq1,KB,Guercino\n", encoding="utf-8")
+    qa_path = tmp_path / "qa.jsonl"
+    qa_path.write_text(json.dumps({"question_id": "q1", "qtype": "single"}) + "\n", encoding="utf-8")
+    handed_on = []
+    monkeypatch.setattr(qa_rule, "main", lambda argv: None)
+    monkeypatch.setattr(judge_layer, "main", lambda argv: handed_on.append(argv))
+    monkeypatch.setattr(report_tables, "build_all_reports",
+                        lambda *args, **kwargs: {"e1_systems": [], "e3_qa": {"rows": []}})
+    argv = ["e3-eval", "--conditions", "KB", "--qa", str(qa_path), "--runs-qa", str(tmp_path / "qa"),
+            "--scores-root", str(tmp_path / "scores"), "--reports-root", str(tmp_path / "reports")]
+
+    for extra in ([], ["--judges", "jz"]):
+        with pytest.raises(SystemExit) as exc:
+            exp_cli.main(argv + extra)
+        assert exc.value.code == 0
+
+    assert [("--judges" in a) for a in handed_on] == [False, True]
+    assert handed_on[1][handed_on[1].index("--judges") + 1] == "jz"
+
+
 # ---------- status：数据位置由 --data-root 决定，读过的表关掉 ----------
 
 def test_status_reads_gold_and_audit_from_the_data_root_not_from_the_runs_parent(tmp_path, capsys):

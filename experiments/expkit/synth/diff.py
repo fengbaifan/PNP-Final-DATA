@@ -1,27 +1,25 @@
-"""双通道预标注对齐、段落并集审定表与跨段共指预聚类（Schema v3，2026-11-24）：
-- diff_audit：审计抽样表按行键逐字段比对；
-- diff_windows：修复旧版按全局 mention_text 字典去重吞掉跨段/同段重复提及的缺陷：
-  1. 严格限定在同一 segment_id 内比对：有 start_char/end_char 时按字符区间 IoU >= 0.5
-     贪婪一对一最大重叠配对；无偏移时按同段归一化表面词逐次一对一配对；
-  2. statements 在同一 segment_id 内经两侧已对齐组号/首提及归一后比对，对称谓词忽略主宾顺序；
-  3. 同步产出：
-     - disputes-windows-{mentions,statements}.csv（单侧独有或类型冲突队列）
-     - review-windows-{mentions,statements}.csv（按段序+偏移排序的完整双通道并集审定底表）
-     - cluster-draft.csv（跨段同指实体簇预合并草案 G0001…，消解子串简称膨胀）
-     - review-windows.md（若传入 windows_csv，生成顺读式段落对照审定稿）
+"""窗口草稿的双通道对齐、段落并集审定表与跨段共指预聚类（Schema v3）。
+
+两份窗口草稿（draft_a 与 draft_b）严格限定在同一 segment_id 内对齐，产出：
+- disputes-windows-{mentions,statements}.csv（单侧独有或类型冲突队列）；
+- review-windows-{mentions,statements}.csv（按段序与偏移排序的完整双通道并集审定底表）；
+- cluster-draft.csv（跨段同指实体簇预合并草案 G0001…，供人工确认）；
+- review-windows.md（若传入 windows_csv，生成顺读式段落对照审定稿）。
+
+E2 审计草稿的比对与合表在 expkit/audit/diff.py。
 """
 from __future__ import annotations
 
-import csv
 import re
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
+from experiments.expkit import inputs
 from experiments.expkit.match.predicates import symmetric_predicates
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
-WINDOW_LAYERS = ("mentions", "statements")
+
 _HONORIFICS_RE = re.compile(
     r"^(?:the|a|an|don|donna|cardinal|pope|saint|st\.?|san|santa|monsignor|marchese|count|conte|prince|duke|signor|abate|padre|fra)\s+",
     re.IGNORECASE,
@@ -47,187 +45,6 @@ def _core_entity_key(s: str) -> str:
         prev = s
         s = _HONORIFICS_RE.sub("", s).strip()
     return s
-
-
-def _read(path: Path) -> list[dict]:
-    with open(path, encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
-
-
-def _write(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=fieldnames, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-
-
-def diff_audit(a_csv, b_csv, key, fields, layer, out_dir) -> dict:
-    """审计抽样表双模型对齐：merged 一致项草稿 + 带原文上下文与人工裁决列的分歧优先队列。"""
-    a_csv, b_csv, out_dir = Path(a_csv), Path(b_csv), Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    a_rows = _read(a_csv)
-    b_rows = _read(b_csv)
-    b_by_key = {r[key]: r for r in b_rows}
-    base_cols = list((a_rows or b_rows)[0].keys()) if (a_rows or b_rows) else [key]
-    ctx_cols = [c for c in base_cols if c != key and c not in fields]
-
-    merged_rows, dispute_rows = [], []
-    agreed = disputed = 0
-    seen_b = set()
-    for row in a_rows:
-        k = row[key]
-        seen_b.add(k)
-        other = b_by_key.get(k)
-        if other is None:
-            differing = ["missing_side_b"]
-        else:
-            differing = [f for f in fields if (row.get(f) or "") != (other.get(f) or "")]
-        out = dict(row)
-        if not differing:
-            out["disagree_fields"] = ""
-            agreed += 1
-        else:
-            for f in differing:
-                if f in out:
-                    out[f] = ""
-            out["disagree_fields"] = ",".join(differing)
-            disputed += 1
-            diff_set = set(differing)
-            dispute_rows.append({
-                key: k,
-                "differing_fields": ",".join(differing),
-                **{c: row.get(c, "") for c in ctx_cols},
-                **{f"a_{f}": row.get(f, "") for f in fields},
-                **{f"b_{f}": (other or {}).get(f, "") for f in fields},
-                # 双侧已一致的字段自动预填进 human_<f>，人工只需补填分歧字段
-                **{
-                    f"human_{f}": ("" if (f in diff_set or "missing_side_b" in diff_set) else row.get(f, ""))
-                    for f in fields
-                },
-            })
-        merged_rows.append(out)
-    for k, other in b_by_key.items():
-        if k not in seen_b:
-            disputed += 1
-            dispute_rows.append({
-                key: k,
-                "differing_fields": "missing_side_a",
-                **{c: other.get(c, "") for c in ctx_cols},
-                **{f"a_{f}": "" for f in fields},
-                **{f"b_{f}": other.get(f, "") for f in fields},
-                **{f"human_{f}": "" for f in fields},
-            })
-
-    _write(out_dir / f"merged-{layer}.csv", base_cols + ["disagree_fields"], merged_rows)
-    _write(
-        out_dir / f"disputes-{layer}.csv",
-        [key, "differing_fields"]
-        + ctx_cols
-        + [f"a_{f}" for f in fields]
-        + [f"b_{f}" for f in fields]
-        + [f"human_{f}" for f in fields],
-        dispute_rows,
-    )
-    total = agreed + disputed
-    return {"agreed": agreed, "disputed": disputed,
-            "disagreement_rate": round(disputed / total, 6) if total else None}
-
-
-def apply_audit_adjudication(
-    audit_dir: Path | str,
-    synth_dir: Path | str,
-    out_dir: Path | str,
-    *,
-    layers_cfg_path: Path | str | None = None,
-    strict: bool = True,
-) -> dict[str, dict]:
-    """将 E2 五层审计的双模型一致项（merged-<layer>.csv）与人工分歧裁决（disputes-<layer>.csv）
-    合并回写为可供 `scoring.audit_score` 直接读取的标准审计表目录。
-    """
-    import json
-    import shutil
-    from experiments.expkit.synth import preannotate
-
-    adir, sdir, odir = Path(audit_dir), Path(synth_dir), Path(out_dir)
-    odir.mkdir(parents=True, exist_ok=True)
-    lcfg_file = Path(layers_cfg_path) if layers_cfg_path else (CONFIGS / "layers.json")
-    layers_cfg = json.loads(lcfg_file.read_text(encoding="utf-8"))["layers"]
-    enums_all = preannotate._enums()
-
-    # 若输出到独立目录，同步拷贝 _meta.json 保证 audit_score 母体同源校验通过
-    meta_src = adir / "_meta.json"
-    meta_dst = odir / "_meta.json"
-    if meta_src.is_file() and meta_src.resolve() != meta_dst.resolve():
-        shutil.copy2(meta_src, meta_dst)
-
-    summary: dict[str, dict] = {}
-    for layer in layers_cfg:
-        src_csv = adir / f"{layer}.csv"
-        merged_csv = sdir / f"merged-{layer}.csv"
-        disputes_csv = sdir / f"disputes-{layer}.csv"
-        if not src_csv.is_file() or not merged_csv.is_file():
-            continue
-        key = layers_cfg[layer]["id"]
-        layer_enums = enums_all[layer]
-        controlled_fields = preannotate.diff_fields(layer)
-
-        orig_rows = _read(src_csv)
-        orig_cols = list(orig_rows[0].keys()) if orig_rows else [key]
-        out_cols = orig_cols + [f for f in layer_enums if f not in orig_cols]
-
-        merged_by_k = {r[key]: r for r in _read(merged_csv)}
-        disputes_by_k = {r[key]: r for r in _read(disputes_csv)} if disputes_csv.is_file() else {}
-
-        out_rows: list[dict] = []
-        n_agreed = 0
-        n_adjudicated = 0
-        n_pending = 0
-        for row_idx, r in enumerate(orig_rows, start=2):
-            k = r[key]
-            mrow = merged_by_k.get(k)
-            if mrow is None:
-                raise ValueError(f"{merged_csv}: 缺少原审计表主键 {key}={k!r}")
-            out_r = dict(r)
-            disagree_raw = str(mrow.get("disagree_fields") or "").strip()
-            if not disagree_raw and k not in disputes_by_k:
-                for f in layer_enums:
-                    if f in mrow:
-                        out_r[f] = mrow[f]
-                n_agreed += 1
-            else:
-                drow = disputes_by_k.get(k, {})
-                row_complete = True
-                for f, allowed in layer_enums.items():
-                    h_val = str(
-                        drow.get(f"human_{f}")
-                        if f"human_{f}" in drow
-                        else drow.get(f, "")
-                    ).strip()
-                    val = h_val if h_val != "" else str(mrow.get(f, "") or "").strip()
-                    if f in controlled_fields:
-                        if val not in allowed:
-                            row_complete = False
-                            if strict:
-                                raise ValueError(
-                                    f"E2 审计分歧表存在未裁决或取值非法行：{disputes_csv} "
-                                    f"主键 {key}={k!r} 字段 human_{f}={val!r}（合法值：{allowed}）"
-                                )
-                    out_r[f] = val
-                if row_complete:
-                    n_adjudicated += 1
-                else:
-                    n_pending += 1
-            out_rows.append(out_r)
-
-        _write(odir / f"{layer}.csv", out_cols, out_rows)
-        summary[layer] = {
-            "total": len(out_rows),
-            "agreed_auto": n_agreed,
-            "disputes_adjudicated": n_adjudicated,
-            "disputes_pending": n_pending,
-        }
-    return summary
 
 
 def _parse_offsets(row: dict) -> tuple[int, int] | None:
@@ -418,10 +235,10 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
     pred_json = CONFIGS / "predicates.json"
     sym_preds = symmetric_predicates(pred_json) if pred_json.exists() else set()
 
-    a_m = _read(a_dir / "mentions.csv") if (a_dir / "mentions.csv").exists() else []
-    b_m = _read(b_dir / "mentions.csv") if (b_dir / "mentions.csv").exists() else []
-    a_s = _read(a_dir / "statements.csv") if (a_dir / "statements.csv").exists() else []
-    b_s = _read(b_dir / "statements.csv") if (b_dir / "statements.csv").exists() else []
+    a_m = inputs.read_csv_rows(a_dir / "mentions.csv") if (a_dir / "mentions.csv").exists() else []
+    b_m = inputs.read_csv_rows(b_dir / "mentions.csv") if (b_dir / "mentions.csv").exists() else []
+    a_s = inputs.read_csv_rows(a_dir / "statements.csv") if (a_dir / "statements.csv").exists() else []
+    b_s = inputs.read_csv_rows(b_dir / "statements.csv") if (b_dir / "statements.csv").exists() else []
 
     res: dict[str, dict] = {}
 
@@ -506,14 +323,14 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
             {k: r[k] for k in base_m_cols} | {"disagree_fields": ""}
             for r in review_mentions if r.get("consensus_status") == "agreed"
         ]
-        _write(out_dir / "merged-windows-mentions.csv", base_m_cols + ["disagree_fields"], merged_m)
-        _write(out_dir / "disputes-windows-mentions.csv", base_m_cols + ["side"], m_disputes)
-        _write(
+        inputs.write_csv_rows(out_dir / "merged-windows-mentions.csv", base_m_cols + ["disagree_fields"], merged_m)
+        inputs.write_csv_rows(out_dir / "disputes-windows-mentions.csv", base_m_cols + ["side"], m_disputes)
+        inputs.write_csv_rows(
             out_dir / "review-windows-mentions.csv",
             base_m_cols + ["consensus_status", "b_mention_text", "b_mention_type", "human_action"],
             review_mentions,
         )
-        _write(
+        inputs.write_csv_rows(
             out_dir / "cluster-draft.csv",
             [
                 "gold_id", "canonical_name", "type", "aliases_in_window",
@@ -584,9 +401,9 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
             {k: r[k] for k in base_s_cols} | {"disagree_fields": ""}
             for r in review_statements if r.get("consensus_status") == "agreed"
         ]
-        _write(out_dir / "merged-windows-statements.csv", base_s_cols + ["disagree_fields"], merged_s)
-        _write(out_dir / "disputes-windows-statements.csv", base_s_cols + ["side"], s_disputes)
-        _write(
+        inputs.write_csv_rows(out_dir / "merged-windows-statements.csv", base_s_cols + ["disagree_fields"], merged_s)
+        inputs.write_csv_rows(out_dir / "disputes-windows-statements.csv", base_s_cols + ["side"], s_disputes)
+        inputs.write_csv_rows(
             out_dir / "review-windows-statements.csv",
             base_s_cols + ["consensus_status", "human_action"],
             review_statements,
@@ -600,7 +417,7 @@ def diff_windows(a_dir, b_dir, out_dir, windows_csv: Path | str | None = None) -
 
     # --- 3. 顺读式段落审定工作簿（可选，当提供原文窗口 CSV 时生成） ---
     if windows_csv is not None and Path(windows_csv).exists():
-        win_rows = _read(Path(windows_csv))
+        win_rows = inputs.read_csv_rows(Path(windows_csv))
         md_lines = ["# 窗口金标逐段并集审定工作台（Schema v3）\n"]
         m_by_seg_rev: dict[str, list[dict]] = defaultdict(list)
         s_by_seg_rev: dict[str, list[dict]] = defaultdict(list)

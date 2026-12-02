@@ -483,9 +483,10 @@ def cmd_e3_eval(args: argparse.Namespace) -> int:
             j_argv = [
                 "--answers", str(ans_csv),
                 "--qa", args.qa,
-                "--judges", args.judges,
                 "--out", str(scores_ver / "e3" / "judge" / cond),
             ]
+            if args.judges:
+                j_argv += ["--judges", args.judges]
             if ctx_jsonl.is_file():
                 j_argv += ["--contexts", str(ctx_jsonl)]
             judge_layer.main(j_argv)
@@ -609,8 +610,6 @@ def cmd_lint_qa(args: argparse.Namespace) -> int:
     from experiments.expkit.qa import qa_lint
 
     argv = ["--qa", args.qa, "--gold", args.gold]
-    if args.fix_out:
-        argv += ["--fix-out", args.fix_out]
     if args.export_unsupported:
         argv += ["--export-unsupported", args.export_unsupported]
     if args.apply_unsupported:
@@ -708,7 +707,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_e3e.add_argument("--runs-qa", default="experiments/data/runs/qa")
     p_e3e.add_argument("--scores-root", default="experiments/data/output/scores")
     p_e3e.add_argument("--reports-root", default="experiments/data/output/reports")
-    p_e3e.add_argument("--judges", default="judge_a,judge_b")
+    p_e3e.add_argument("--judges", default=None,
+                       help="可选：逗号分隔的裁判角色；不传则用 configs/judges.json 里的 judges")
     p_e3e.add_argument("--skip-judges", action="store_true", help="仅重跑零成本规则层评分并刷新报表")
     p_e3e.set_defaults(func=cmd_e3_eval)
 
@@ -745,7 +745,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_lq = sub.add_parser("lint-qa", help="审计/清洗 E3 qa.jsonl，并支持导出与回写 20 道无据题人工核验表")
     p_lq.add_argument("--qa", default="experiments/data/gold/qa/qa.jsonl")
     p_lq.add_argument("--gold", default="experiments/data/drafting/adapted-synth-draft")
-    p_lq.add_argument("--fix-out", default=None)
     p_lq.add_argument("--export-unsupported", default=None, help="导出 20 道无据题人工核验 CSV 路径")
     p_lq.add_argument("--apply-unsupported", default=None, help="将人工填妥的无据题核验 CSV 回写至 qa.jsonl")
     p_lq.set_defaults(func=cmd_lint_qa)

@@ -3,21 +3,17 @@ import json
 from experiments.scoring import qa_rule
 
 
-def _run(cond, answers):
-    return {"condition": cond, "rows": answers}
-
-
 ROWS = [
     {"question_id": "q1", "qtype": "single", "answer": "Guercino（画家）",
      "gold_aliases": ["Guercino"], "citations": [1]},
     {"question_id": "q2", "qtype": "single", "answer": "不知道",
-     "gold_aliases": ["Guercino"], "citations": ""},
+     "gold_aliases": ["Guercino"], "citations": []},
     {"question_id": "q3", "qtype": "unsupported", "answer": "书中无据",
-     "gold_aliases": [], "citations": ""},
+     "gold_aliases": [], "citations": []},
     {"question_id": "q4", "qtype": "unsupported", "answer": "Ruffo 委托了它",
      "gold_aliases": [], "citations": [1]},
     {"question_id": "q5", "qtype": "multi", "answer": "任何内容",
-     "gold_aliases": ["x"], "citations": ""},
+     "gold_aliases": ["x"], "citations": []},
 ]
 
 

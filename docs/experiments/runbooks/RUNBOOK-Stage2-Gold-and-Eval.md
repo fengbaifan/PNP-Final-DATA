@@ -76,7 +76,7 @@ python -m experiments lint-qa \
     --gold experiments/data/gold/adjudicated
 ```
 
-**验收标准**：`python -m experiments status` 显示 `无据题人工核验=20/20`（或剔除后满额一致）且来源为 `experiments/data/gold/adjudicated`，`lint-qa` 零硬换行/别名告警。
+**验收标准**：`python -m experiments status` 显示 `无据题人工核验=20/20`（或剔除后满额一致）且来源为 `experiments/data/gold/adjudicated`，`lint-qa` 零告警（硬换行、别名、单跳题的答案没收全或与金标对不上）。
 
 ---
 
@@ -91,11 +91,10 @@ python -m experiments lint-qa \
        --out experiments/data/drafting/synth/calibration-set.jsonl
    ```
 2. 人工在 `calibration-set.jsonl` 逐条填入 `"human_verdict": {"score": 0 或 1}`；
-3. 运行双裁判校准校验（冻结门槛：`agreement >= 0.85`）：
+3. 运行双裁判校准校验（门槛 `agreement >= 0.85` 与裁判名单都在 `experiments/configs/judges.json`，命令里不另传）：
    ```bash
    python -m experiments.scoring.judge_calibration \
        --set experiments/data/drafting/synth/calibration-set.jsonl \
-       --judges judge_a,judge_b \
        --out experiments/data/output/scores/adjudicated/calibration
    ```
 

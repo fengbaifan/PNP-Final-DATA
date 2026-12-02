@@ -36,7 +36,7 @@ def _cli_output(argv: list[str], capsys) -> str:
 
 
 def test_e3_run_and_e3_eval_default_to_every_main_condition_declared_in_the_matrix(declared):
-    declared["qa_conditions"]["ExtraCond"] = {"role": "answer_open", "order": 90, "requires_context": True}
+    declared["qa_conditions"]["ExtraCond"] = {"role": "answer_open"}
 
     for sub in ("e3-run", "e3-eval"):
         args = exp_cli.build_parser().parse_args([sub])
@@ -44,7 +44,7 @@ def test_e3_run_and_e3_eval_default_to_every_main_condition_declared_in_the_matr
 
 
 def test_status_counts_conditions_and_perturbations_as_declared(declared, tmp_path, capsys):
-    declared["qa_conditions"]["ExtraCond"] = {"role": "answer_open", "order": 90, "requires_context": True}
+    declared["qa_conditions"]["ExtraCond"] = {"role": "answer_open"}
     declared["e4_perturbations"] = ["reflow-p1", "headers-p2"]
 
     out = _cli_output(["status", "--runs", str(tmp_path / "runs"), "--scores", str(tmp_path / "scores")], capsys)
@@ -96,13 +96,13 @@ def test_e4_sandboxes_follow_the_perturbations_declared_in_the_matrix(declared, 
     monkeypatch.setattr(prepare_e4, "E4_WORK", e4_work)
     monkeypatch.setattr(prepare_e4, "BASE", e4_work / "_base")
 
-    boxes = prepare_e4.assemble_all(date_tag="20261201")
+    boxes = prepare_e4.assemble_all()
 
     assert sorted(box.name for box in boxes) == ["headers-p2", "reflow-p1"]
 
 
 def test_dryrun_gate_expects_a_judge_summary_for_each_declared_condition(declared, tmp_path):
-    declared["qa_conditions"]["ExtraCond"] = {"role": "answer_open", "order": 90}
+    declared["qa_conditions"]["ExtraCond"] = {"role": "answer_open"}
     scores = tmp_path / "scores"
     rel_files = ["e1/rule_layer.json", "e1/evidence-support.csv",
                  "calibration/judge_a/agreement.json", "calibration/judge_b/agreement.json"]
@@ -135,3 +135,16 @@ def test_matrix_check_reports_a_declared_perturbation_that_has_no_transform_para
     errors = matrix.validate_matrix_consistency()
 
     assert any("reflow-p9" in e for e in errors)
+
+
+def test_matrix_check_names_a_key_nothing_reads(declared):
+    """配置里出现代码不读的键就点名：没人读的键会让人以为改了它有用。"""
+    declared["paper_target"] = "Some Journal"
+    declared["systems"]["Onestep"]["display_name"] = "Onestep"
+    declared["qa_conditions"]["KB"]["requires_context"] = True
+
+    errors = matrix.validate_matrix_consistency()
+
+    assert len(errors) == 1
+    for key in ("paper_target", "systems.Onestep.display_name", "qa_conditions.KB.requires_context"):
+        assert key in errors[0]

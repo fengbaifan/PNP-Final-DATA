@@ -8,7 +8,8 @@ draft_a 单发 API、draft_b 本机 claude -p，构成方法异构双草稿（�
 自动记忆/技能/MCP；--tools "" 零内建工具；--strict-mcp-config 断掉环境 MCP；
 --no-session-persistence 不落会话；--max-turns 1 封顶轮次；cwd 用空临时目录
 杜绝项目级配置加载。提示词单轮原样走 stdin（不调整提示词；Windows argv 有
-~32K 上限故不走参数），多轮（_chat_until_ok 重试反馈）摊平为 [用户]/[助手]
+~32K 上限故不走参数），多轮（expkit/runtime/batch.py 的 chat_until_ok
+重试反馈）摊平为 [用户]/[助手]
 转录、内容逐字不改。usage 映射：prompt_tokens = input + cache_creation +
 cache_read（cache 读写在 Anthropic 计费口径里都属输入侧）。成本行价格取
 models.json 角色 prices，不采信 CLI 自带 total_cost_usd（GLM 等第三方后端

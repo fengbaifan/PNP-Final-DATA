@@ -14,6 +14,20 @@ def test_read_jsonl_skips_blank_lines(tmp_path):
     assert [r["a"] for r in inputs.read_jsonl(f)] == [1, 2]
 
 
+def test_write_csv_rows_follows_the_column_order_and_leaves_out_extra_keys(tmp_path):
+    out = tmp_path / "new_dir" / "t.csv"
+    inputs.write_csv_rows(
+        out, ["id", "note"],
+        [{"id": "1", "note": 'a, "q"', "extra": "不写"}, {"id": "2"}],
+    )
+    raw = out.read_bytes()
+    assert raw[:3] == b"\xef\xbb\xbf"                    # 带 BOM，Excel 打开中文不乱码
+    text = raw.decode("utf-8-sig")
+    assert text.splitlines()[0] == "id,note"
+    assert "extra" not in text and "不写" not in text
+    assert inputs.read_csv_rows(out) == [{"id": "1", "note": 'a, "q"'}, {"id": "2", "note": ""}]
+
+
 def test_sha256_file_stable(tmp_path):
     f = tmp_path / "t.txt"
     f.write_text("hello", encoding="utf-8")

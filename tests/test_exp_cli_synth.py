@@ -207,12 +207,13 @@ def test_diff_requires_two_roles(tmp_path):
 
 def test_extract_concurrency_plumbing(tmp_path, monkeypatch):
     """extract 子命令把 --concurrency 传到 extract_windows；缺省 5。"""
+    import experiments.expkit.audit.preannotate as audit_pa
     import experiments.expkit.synth.preannotate as pa
     from experiments.expkit.runtime import llm
     seen = {}
     monkeypatch.setattr(llm, "load_models", lambda p: {})
     monkeypatch.setattr(llm, "client_for_role", lambda models, role: object())
-    monkeypatch.setattr(pa, "fill_audit",
+    monkeypatch.setattr(audit_pa, "fill_audit",
                         lambda *a, **k: seen.setdefault("fill", k))
     monkeypatch.setattr(pa, "extract_windows",
                         lambda src, client, out, retries, concurrency:
@@ -229,12 +230,13 @@ def test_extract_concurrency_plumbing(tmp_path, monkeypatch):
 
 def test_preannotate_concurrency_plumbing(tmp_path, monkeypatch):
     """preannotate（审计表预裁决）把 --concurrency 传到 fill_audit；缺省 5。"""
+    import experiments.expkit.audit.preannotate as audit_pa
     import experiments.expkit.synth.preannotate as pa
     from experiments.expkit.runtime import llm
     seen = {}
     monkeypatch.setattr(llm, "load_models", lambda p: {})
     monkeypatch.setattr(llm, "client_for_role", lambda models, role: object())
-    monkeypatch.setattr(pa, "fill_audit",
+    monkeypatch.setattr(audit_pa, "fill_audit",
                         lambda src, layer, client, out, retries, concurrency:
                         seen.setdefault("fill", (retries, concurrency)))
     monkeypatch.setattr(pa, "extract_windows",

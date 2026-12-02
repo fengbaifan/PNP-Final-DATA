@@ -86,25 +86,31 @@ def calibrate(items: list[dict], judge, judge_name: str, threshold: float,
     return summary
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     import argparse
 
-    from experiments.scoring.judge_layer import JudgeRuntime
+    from experiments.scoring.judge_layer import (
+        DEFAULT_JUDGES_CONFIG, JudgeRuntime, load_judges_config,
+    )
 
     ap = argparse.ArgumentParser(description="裁判校准（人机吻合率，Stage1-Run 门槛）")
     ap.add_argument("--set", required=True, dest="set_path",
                     help="校准题集 jsonl（expkit.synth.calibration_set 生成）")
-    ap.add_argument("--judges", default="judge_a,judge_b")
-    ap.add_argument("--config", default="experiments/configs/judges.json")
+    ap.add_argument("--judges", default=None,
+                    help="可选：逗号分隔的裁判角色；不传则用 --config 里的 judges")
+    ap.add_argument("--config", default=DEFAULT_JUDGES_CONFIG,
+                    help="裁判层配置（裁判名单、校准门槛、指标阈值）")
     ap.add_argument("--out", required=True, help="输出目录（如 experiments/data/output/scores/<v>/calibration）")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    threshold = cfg.get("thresholds", {}).get("calibration_agreement", 0.85)
+    cfg = load_judges_config(args.config)
+    threshold = cfg["thresholds"]["calibration_agreement"]
     items = [json.loads(x) for x in
              Path(args.set_path).read_text(encoding="utf-8").splitlines() if x]
-    for name in args.judges.split(","):
-        rt = JudgeRuntime.build(name)
+    names = ([n.strip() for n in args.judges.split(",") if n.strip()]
+             if args.judges else cfg["judges"])
+    for name in names:
+        rt = JudgeRuntime.build(name, thresholds=cfg["thresholds"])
         s = calibrate(items, judge=rt, judge_name=name, threshold=threshold,
                       out_dir=Path(args.out) / name)
         print(f"{name}: agreement={s['agreement']:.4f} "

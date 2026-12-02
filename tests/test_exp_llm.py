@@ -1,3 +1,5 @@
+import json
+
 import pytest
 import requests
 
@@ -104,3 +106,12 @@ def test_chat_network_error_then_success(monkeypatch):
     c = llm.ChatClient(CFG, transport=t, retry_delay=0)
     assert c.chat([{"role": "user", "content": "hi"}])[0] == "ok"
     assert len(t.calls) == 2
+
+
+def test_load_models_rejects_a_top_level_key_nothing_reads(tmp_path):
+    """models.json 顶层出现代码不读的键就报错点名：没人读的键会让人以为改了它有用。"""
+    path = tmp_path / "models.json"
+    path.write_text(json.dumps({"comment": "x", "roles": {"r": dict(CFG)}, "stale_setting": []}),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="stale_setting"):
+        llm.load_models(path)

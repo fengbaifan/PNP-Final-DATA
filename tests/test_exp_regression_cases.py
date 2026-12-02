@@ -36,7 +36,7 @@ def test_extract_prompt_semantic_regression_real_api():
     """判定准则：subj 必须特定实体；内容=关系或既定属性；评价/描绘/无实体
     主语不提取；语法位置无关（定语内离散事实照提）。18 案例逐条断言。"""
     from experiments.expkit.entity_types import ENTITY_TYPE_LABELS
-    from experiments.expkit.runtime import envload
+    from experiments.expkit.runtime import batch, envload
     from experiments.expkit.runtime.llm import client_for_role, load_models
     from experiments.expkit.synth import preannotate as pa
 
@@ -50,7 +50,7 @@ def test_extract_prompt_semantic_regression_real_api():
               .replace("{PREDS}", pa._predicates_line()))
     check = pa.make_extract_check(
         pa.load_predicate_table(pa.CONFIGS / "predicates.json"))
-    obj, problems, _usage, _elapsed = pa._chat_until_ok(client, prompt, check, 1)
+    obj, problems, _usage, _elapsed = batch.chat_until_ok(client, prompt, check, 1)
     assert obj is not None, f"解析失败：{problems}"
 
     failures = []

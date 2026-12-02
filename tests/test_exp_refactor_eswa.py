@@ -192,11 +192,6 @@ def test_qa_normalize_collapses_ocr_newlines_and_matches_leading_the_article(tmp
     assert rep["issue_counts"]["embedded_newline"] == 1
     assert rep["issue_counts"]["article_only_alias"] == 1
 
-    cleaned, n_fixed = qa_lint.sanitize_qa_rows([json.loads(qa_file.read_text(encoding="utf-8"))])
-    assert n_fixed == 1
-    assert cleaned[0]["gold_answer"] == "Mattia Preti"
-    assert "Calabrese" in cleaned[0]["gold_aliases"]
-
 
 def test_prepare_ours_nocontext_strips_headings_structurally(tmp_path: Path):
     box = tmp_path / "box"
@@ -252,7 +247,8 @@ def test_stage2_gate_checks_dual_track_and_meta_consistency(tmp_path: Path):
 
 def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
     """验证 E2 断头路已闭合：diff_audit 保留上下文与预填列 -> 未裁决报错阻断 -> 填妥后 apply-audit 合表 -> audit_score 出分。"""
-    from experiments.expkit.synth import cli_synth, diff as synth_diff
+    from experiments.expkit.audit import diff as audit_diff
+    from experiments.expkit.synth import cli_synth
     from experiments.scoring import audit_score
 
     audit_dir = tmp_path / "audit"
@@ -286,7 +282,7 @@ def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
         encoding="utf-8",
     )
 
-    synth_diff.diff_audit(
+    audit_diff.diff_audit(
         draft_a / "fields.csv", draft_b / "fields.csv",
         key="occurrence_id", fields=["value_supported", "origin_correct"],
         layer="fields", out_dir=synth_dir,
@@ -300,7 +296,7 @@ def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
 
     # 未填写 human_value_supported 时严格模式阻断
     with pytest.raises(ValueError, match="human_value_supported"):
-        synth_diff.apply_audit_adjudication(audit_dir, synth_dir, out_audit, strict=True)
+        audit_diff.apply_audit_adjudication(audit_dir, synth_dir, out_audit, strict=True)
 
     # 人工填入裁决后通过 cli_synth apply-audit 合表并直接驱动 audit_score
     dq_rows[0]["human_value_supported"] = "yes"
@@ -370,8 +366,10 @@ def test_judge_runtime_client_property_and_cache_wrap(tmp_path: Path, monkeypatc
     from experiments.scoring import judge_layer
 
     monkeypatch.setattr(claude_cli.shutil, "which", lambda name: "C:/fake/claude.exe")
+    thresholds = judge_layer.load_judges_config(judge_layer.DEFAULT_JUDGES_CONFIG)["thresholds"]
     rt = judge_layer.JudgeRuntime.build(
         "judge_a",
+        thresholds=thresholds,
         cache_namespace="test:judge_a",
     )
     assert rt.judge_llm is not None

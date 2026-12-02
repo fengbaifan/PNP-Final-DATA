@@ -1,6 +1,5 @@
 {
   "comment": "单跳/限定敏感模板（v12 单向规范谓词对齐版）。未列谓词跳过并计数披露。q 的 {subj}/{obj} 按关系实际端点填入对应侧实体显示名；answer 指明答案取 subject 还是 object 侧。",
-  "version": 3,
   "single": {
     "created_by": {"q": "书中的{subj}是谁创作的？", "answer": "obj"},
     "commissioned_by": {"q": "书中的{subj}是由谁委托创作或建造的？", "answer": "obj"},

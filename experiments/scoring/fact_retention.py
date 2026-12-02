@@ -304,8 +304,8 @@ def score_fact_retention(
     systems_subgraphs: dict[str, dict],
     judges: list,
     out_dir: Path | str,
-    dispute_gap: float = 0.5,
     *,
+    dispute_gap: float,
     max_edges_per_node: int = 12,
     include_descriptions: bool = True,
     resolved_disputes: dict[tuple[str, str], dict] | None = None,
@@ -533,8 +533,8 @@ def score_fact_retention_dual(
     systems_subgraphs: dict[str, dict],
     judges: list,
     out_dir: Path | str,
-    dispute_gap: float = 0.5,
     *,
+    dispute_gap: float,
     max_edges_per_node: int = 12,
     resolved_disputes: dict[tuple[str, str], dict] | None = None,
 ) -> dict:
@@ -620,9 +620,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--gold", required=True, help="金标目录（含 statements.csv 与 entity_matches.csv）")
     ap.add_argument("--windows", default=None, help="窗口目录（启用纯书内窗口子图投影）")
     ap.add_argument("--out", required=True, help="输出目录")
-    ap.add_argument("--judges", default="judge_a,judge_b", help="逗号分隔裁判角色")
+    ap.add_argument("--judges", default=None, help="可选：逗号分隔裁判角色；不传则用 --config 里的 judges")
     ap.add_argument("--models", default="experiments/configs/models.json")
-    ap.add_argument("--config", default="experiments/configs/judges.json")
+    ap.add_argument("--config", default=judge_layer.DEFAULT_JUDGES_CONFIG,
+                    help="裁判层配置（裁判名单、指标阈值、分歧间隔）")
     ap.add_argument("--systems", default=None, help="可选：逗号分隔参评系统过滤")
     ap.add_argument("--tracks", default=None, help="可选：逗号分隔模型轨过滤（如 deepseek,glm）")
     ap.add_argument("--limit", type=int, default=None, help="Debug 开关：仅评测前 N 条断言，快速调优排查")
@@ -683,13 +684,12 @@ def main(argv: list[str] | None = None) -> None:
             "qualifiers": b.qualifiers,
         }
 
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    cfg = judge_layer.load_judges_config(args.config)
     judges = []
-    for n in args.judges.split(","):
-        jname = n.strip()
-        if not jname:
-            continue
-        rt = judge_layer.JudgeRuntime.build(name=jname, models_path=args.models)
+    for jname in ([n.strip() for n in args.judges.split(",") if n.strip()]
+                  if args.judges else cfg["judges"]):
+        rt = judge_layer.JudgeRuntime.build(name=jname, models_path=args.models,
+                                            thresholds=cfg["thresholds"])
         if not args.no_cache and getattr(rt, "judge_llm", None) is not None:
             from experiments.expkit.runtime import cache as cache_mod
             rt.judge_llm.client = cache_mod.wrap_client(
@@ -699,14 +699,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.context_mode == "both":
         score_fact_retention_dual(
             stmts, subgraphs, judges, args.out,
-            dispute_gap=cfg.get("dispute_score_gap", 0.5),
+            dispute_gap=cfg["dispute_score_gap"],
             max_edges_per_node=args.max_edges_per_node,
             resolved_disputes=resolved_map,
         )
     else:
         score_fact_retention(
             stmts, subgraphs, judges, args.out,
-            dispute_gap=cfg.get("dispute_score_gap", 0.5),
+            dispute_gap=cfg["dispute_score_gap"],
             max_edges_per_node=args.max_edges_per_node,
             include_descriptions=(args.context_mode == "full"),
             resolved_disputes=resolved_map,

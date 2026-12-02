@@ -5,6 +5,9 @@ import time
 
 import pytest
 
+# 窗口抽取（synth/preannotate）与审计行预裁决（audit/preannotate）共用同一套批量调用件，测试放在一起
+from experiments.expkit.audit import preannotate as ap
+from experiments.expkit.runtime import batch
 from experiments.expkit.synth import preannotate as pa
 
 
@@ -74,7 +77,7 @@ def test_fill_audit_validates_enums(tmp_path):
         "evidence_ok": "ok", "verdict": "accept", "audit_note": ""}})
     bad_then_good = json.dumps({"values": {"endpoints_ok": "MAYBE"}})
     c = FakeClient([bad_then_good, good])
-    out = pa.fill_audit(pkt, layer="relations", client=c, out_csv=tmp_path / "a.csv")
+    out = ap.fill_audit(pkt, layer="relations", client=c, out_csv=tmp_path / "a.csv")
     rows = list(csv.DictReader(open(out, encoding="utf-8-sig")))
     assert rows[0]["verdict"] == "accept"
 
@@ -201,34 +204,34 @@ def test_extract_prompt_fewshot_selfconsistent():
 def test_chat_until_ok_accumulates_usage_across_attempts():
     good = json.dumps({"values": {"verdict": "accept"}})
     c = FakeClient(["不是JSON", good])
-    accepted, problems, usage, _ = pa._chat_until_ok(c, "p", lambda o: ([], o), retries=1)
+    accepted, problems, usage, _ = batch.chat_until_ok(c, "p", lambda o: ([], o), retries=1)
     assert problems is None and accepted == {"values": {"verdict": "accept"}}
     assert usage == {"prompt_tokens": 2, "completion_tokens": 2}
 
 
 def test_progress_log_roundtrip_and_bad_tail(tmp_path):
     p = tmp_path / "x.progress.jsonl"
-    log = pa._ProgressLog(p)
+    log = batch.ProgressLog(p)
     log.record("0", {"a": 1}, None, {"prompt_tokens": 1, "completion_tokens": 2}, 1.23)
     with open(p, "a", encoding="utf-8") as fh:
         fh.write('{"key": "1", "accep')
-    log2 = pa._ProgressLog(p)
+    log2 = batch.ProgressLog(p)
     assert set(log2.done) == {"0"}
     log2.record("1", None, ["x"], {}, 0.1)
     with open(p, "ab") as fh:
         fh.write('{"key": "2", "note": 中'.encode("utf-8")[:-1])
-    log3 = pa._ProgressLog(p)
+    log3 = batch.ProgressLog(p)
     assert set(log3.done) == {"0", "1"}
     log3.record("2", None, None, {}, 0.0)
-    assert set(pa._ProgressLog(p).done) == {"0", "1", "2"}
+    assert set(batch.ProgressLog(p).done) == {"0", "1", "2"}
 
 
 def test_fill_audit_parallel_equals_serial(tmp_path):
     sheet = _audit_sheet_csv(tmp_path)
     c1 = ThreadedFakeClient(_audit_reply)
-    pa.fill_audit(sheet, "relations", c1, tmp_path / "ser" / "relations.csv", concurrency=1)
+    ap.fill_audit(sheet, "relations", c1, tmp_path / "ser" / "relations.csv", concurrency=1)
     c2 = ThreadedFakeClient(_audit_reply)
-    pa.fill_audit(sheet, "relations", c2, tmp_path / "par" / "relations.csv", concurrency=4)
+    ap.fill_audit(sheet, "relations", c2, tmp_path / "par" / "relations.csv", concurrency=4)
     assert (tmp_path / "ser" / "relations.csv").read_bytes() == (tmp_path / "par" / "relations.csv").read_bytes()
 
 
@@ -237,16 +240,16 @@ def test_fill_audit_resume_after_crash(tmp_path):
     out = tmp_path / "draft" / "relations.csv"
     c1 = ThreadedFakeClient(_audit_reply, fail_substrings=('"relation_id": "r3"',))
     with pytest.raises(RuntimeError):
-        pa.fill_audit(sheet, "relations", c1, out, concurrency=3)
+        ap.fill_audit(sheet, "relations", c1, out, concurrency=3)
     c2 = ThreadedFakeClient(_audit_reply)
-    pa.fill_audit(sheet, "relations", c2, out, concurrency=3)
+    ap.fill_audit(sheet, "relations", c2, out, concurrency=3)
     assert len(c2.calls) == 1
 
 
 def test_cost_jsonl_no_interleave_under_threads(tmp_path):
     sheet = _audit_sheet_csv(tmp_path, n=8)
     out = tmp_path / "d" / "relations.csv"
-    pa.fill_audit(sheet, "relations", ThreadedFakeClient(_audit_reply), out, concurrency=8)
+    ap.fill_audit(sheet, "relations", ThreadedFakeClient(_audit_reply), out, concurrency=8)
     lines = (out.parent / "cost.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 8
 

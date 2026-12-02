@@ -99,7 +99,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ### 4.0 日常总控与单轮诊断（`python -m experiments`）
 ```bash
 python -m experiments status                                      # 一屏查看六大阶段实时在盘进度与待审行数
-python -m experiments validate-matrix                             # 校验 matrix.yaml 与 models.json、layers.json 一致性
+python -m experiments validate-matrix                             # 校验 matrix.yaml 与 models.json、layers.json 一致性，并点名矩阵里代码不读的键
 python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒级输出单轮细粒度错例剖析
 ```
 
@@ -142,7 +142,7 @@ python -m experiments.expkit.synth.blind_pool apply \
 前置依赖：`gold/adjudicated` 已生成。
 
 ```bash
-# 1) 从正式审定窗口金标确定性生成 120 题（自动折叠跨行换行并补齐无冠词别名）
+# 1) 从正式审定窗口金标确定性生成 120 题（自动折叠跨行换行、补齐无冠词别名；单跳题把同一道题的所有正确答案都收进答案键）
 python -m experiments.expkit.qa.qa_gen \
     --gold-dir experiments/data/gold/adjudicated \
     --windows-dir experiments/data/windows --chapters 7,15 \
@@ -183,11 +183,11 @@ python -m experiments lint-qa --qa experiments/data/gold/qa/qa.jsonl --gold expe
    收口门禁：`python -m experiments.expkit.gate.stage1 --stage Stage2-Run [--full]`；实体边界案例草表由 `python -m experiments.expkit.audit.boundary_cases extract` 抽取并经 `validate` 校验。
 
 #### 3.2 裁判校准与 E1 评分制表
-正式跑双裁判前，先在 `calibration-set.jsonl` 填妥人工 0/1 分并通过校准门禁（`agreement >= 0.85`）：
+正式跑双裁判前，先在 `calibration-set.jsonl` 填妥人工 0/1 分并通过校准门禁（`agreement >= 0.85`）。裁判名单、指标阈值、校准门槛与分歧间隔只写在 [configs/judges.json](configs/judges.json)，各入口不传 `--judges` 时就用配置里的名单：
 ```bash
 python -m experiments.scoring.judge_calibration \
     --set experiments/data/drafting/synth/calibration-set.jsonl \
-    --judges judge_a,judge_b --out experiments/data/output/scores/adjudicated/calibration
+    --out experiments/data/output/scores/adjudicated/calibration
 
 # 一键串行：三级漏斗匹配(增量 upsert) -> 规则层(--sources .) -> 事实保留+证据裁判 -> ESWA 统计表
 python -m experiments eval --version pooled [--systems Twostage] [--tracks glm] [--skip-judges]

@@ -22,12 +22,3 @@ def aggregate(logs: list[dict]) -> dict:
             stage[k] += row.get(k, 0.0)
         sys_total["cny"] = sys_total["usd"]
     return out
-
-
-def per_formal_relation(system_totals: dict, n_relations: int) -> dict:
-    if n_relations <= 0:
-        raise ValueError("n_relations 必须为正")
-    res = {k: system_totals[k] / n_relations for k in NUM}
-    res["cny"] = res["usd"]
-    res["currency"] = CURRENCY
-    return res

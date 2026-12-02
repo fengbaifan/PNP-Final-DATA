@@ -36,8 +36,6 @@ class SystemTrackSpec:
 class SystemSpec:
     name: str
     order: int
-    group: str
-    display_name: str
     runner_module: str
     execution_mode: str
     schema_constrained: bool
@@ -73,8 +71,6 @@ def load_systems(path: Path | str = MATRIX_PATH) -> dict[str, SystemSpec]:
         out[name] = SystemSpec(
             name=name,
             order=int(sdict.get("order", 999)),
-            group=str(sdict.get("group", "")),
-            display_name=str(sdict.get("display_name", name)),
             runner_module=str(sdict.get("runner_module", "")),
             execution_mode=str(sdict.get("execution_mode", "script")),
             schema_constrained=bool(sdict.get("schema_constrained", True)),
@@ -87,8 +83,9 @@ def load_systems(path: Path | str = MATRIX_PATH) -> dict[str, SystemSpec]:
 
 
 def known_tracks(path: Path | str = MATRIX_PATH) -> tuple[str, ...]:
+    """模型轨名单（如 deepseek、glm），按 matrix.yaml 里的书写顺序。"""
     raw = load_raw_matrix(Path(path).resolve())
-    return tuple((raw.get("tracks") or {}).keys())
+    return tuple(str(name) for name in raw.get("tracks") or ())
 
 
 def schema_free_systems(path: Path | str = MATRIX_PATH) -> frozenset[str]:
@@ -183,6 +180,30 @@ def e3_indexes(path: Path | str = MATRIX_PATH) -> dict[str, str]:
     return {str(name): str(fn) for name, fn in (raw.get("e3_indexes") or {}).items()}
 
 
+#: matrix.yaml 里代码会读的键。出现别的键，校验就点名：配置里不堆改了也没用的东西
+MATRIX_KEYS = ("evaluation_scope", "tracks", "systems", "qa_conditions", "e3_indexes",
+               "e4_perturbations", "audit_layers", "dryrun_score_files")
+SCOPE_KEYS = ("chapters",)
+SYSTEM_KEYS = ("order", "runner_module", "execution_mode", "schema_constrained", "line_evidence",
+               "is_ours", "ablation_of", "tracks")
+SYSTEM_TRACK_KEYS = ("role", "rounds", "in_main_table", "in_ablation_table", "in_ablation_bridge",
+                     "in_ablation_anchor", "optional")
+QA_CONDITION_KEYS = ("role", "span_degraded", "optional")
+
+
+def unread_keys(raw: dict) -> list[str]:
+    """matrix.yaml 里代码不读的键，带所在位置（如 systems.Onestep.display_name）。"""
+    unknown = [str(key) for key in raw if key not in MATRIX_KEYS]
+    unknown += [f"evaluation_scope.{key}" for key in (raw.get("evaluation_scope") or {}) if key not in SCOPE_KEYS]
+    for name, sdict in (raw.get("systems") or {}).items():
+        unknown += [f"systems.{name}.{key}" for key in sdict if key not in SYSTEM_KEYS]
+        for tname, tdict in (sdict.get("tracks") or {}).items():
+            unknown += [f"systems.{name}.tracks.{tname}.{key}" for key in tdict if key not in SYSTEM_TRACK_KEYS]
+    for cond, cdict in (raw.get("qa_conditions") or {}).items():
+        unknown += [f"qa_conditions.{cond}.{key}" for key in (cdict or {}) if key not in QA_CONDITION_KEYS]
+    return unknown
+
+
 def validate_matrix_consistency(
     matrix_path: Path | str = MATRIX_PATH,
     models_path: Path | str = MODELS_PATH,
@@ -190,8 +211,8 @@ def validate_matrix_consistency(
 ) -> list[str]:
     """校验 matrix.yaml 与 models.json 角色定义的交叉一致性，返回错误列表。
 
-    另核对两处只有一份定义、别处都该照它取的清单：审计层与 configs/layers.json 的层规格是同一组；
-    每个声明的 E4 扰动变体都有对应的扰动参数。
+    另核对三件事：矩阵里每个键都有代码读（没人读的键点了名，配置写了才不会与实际用的分叉）；
+    审计层与 configs/layers.json 的层规格是同一组；每个声明的 E4 扰动变体都有对应的扰动参数。
     """
     from experiments.expkit.stability import perturb
 
@@ -202,9 +223,14 @@ def validate_matrix_consistency(
     models = json.loads(Path(models_path).read_text(encoding="utf-8"))
     roles = models.get("roles") or {}
 
-    tracks = raw.get("tracks") or {}
+    unread = unread_keys(raw)
+    if unread:
+        errors.append(f"matrix.yaml 有代码不读的键：{', '.join(unread)}")
+    tracks = raw.get("tracks") or []
     if not tracks:
         errors.append("matrix.yaml: tracks 不能为空")
+    elif not isinstance(tracks, list) or not all(isinstance(name, str) for name in tracks):
+        errors.append("matrix.yaml: tracks 须是模型轨名的列表，如 [deepseek, glm]")
 
     declared_layers = {str(x) for x in raw.get("audit_layers") or ()}
     if declared_layers:
