@@ -28,7 +28,7 @@
 | GLiNER [R8]（零样本通用 NER，NAACL 2024） | 数百 | 平坦 span 列表 | token 索引 [start, end, label] | — | 贪心 span 匹配 |
 | RE-DocRED [R9]（EMNLP 2022） | 226+ | 同 DocRED | 同 DocRED | 同 DocRED | 见下方金标完备性教训 |
 
-评测口径与标注实践的三条领域共识：其一，span 一律用偏移量（字符或 token）且验证器机械核验切片与字符串相等，无人使用无编号行号——LLM 计数与定位不可靠是已研究对象 [R10][R11][R12][R13]；其二，实体身份 = 共指簇，系统与金标对齐走提及重叠/偏移而非名称字符串，边界松弛匹配作为显式第二口径并报 [R14]；其三，金标不完备会系统性压评测——RE-DocRED [R9] 证明 DocRED 的 recommend-revise 标注漏掉约 7.9% 关系，重标 4,053 篇后模型分数显著变化；受控词表逃生口的参照带见 SemEval-2010 Task 8 的 "Other" 桶约 17% [R15]。TREC 池化方法（召回用穷尽池、精确率用抽样）[R16] 与本项目「窗口 = 召回地盘、E2 审计 = 精确率」的设计同构。
+评测口径与标注实践的三条领域共识：其一，span 一律用偏移量（字符或 token）且验证器机械核验切片与字符串相等，无人使用无编号行号——LLM 计数与定位不可靠是已研究对象 [R10][R11][R12][R13]；其二，实体身份 = 共指簇，系统与金标对齐走提及重叠/偏移而非名称字符串，边界松弛匹配作为显式第二口径并报 [R14]；其三，金标不完备会系统性压评测——RE-DocRED [R9] 证明 DocRED 的 recommend-revise 标注漏掉约 64.6% 的关系三元组，重标 4,053 篇后四个基线模型的 F1 提高 12 点以上；受控词表逃生口的参照带见 SemEval-2010 Task 8 的 "Other" 桶约 17% [R15]。TREC 池化方法（召回用穷尽池、精确率用抽样）[R16] 与本项目「窗口 = 召回地盘、E2 审计 = 精确率」的设计同构。
 
 ## 3. 2024–2026 补充调研
 
@@ -85,12 +85,12 @@ P2 金标结构（落在 1a，正好是该阶段的工作定义）：其六，�
 - [R1] DocRED：Yao 等（ACL 2019），DocRED: A Large-Scale Document-Level Relation Extraction Dataset。论文 https://aclanthology.org/P19-1074.pdf ；预印本 https://arxiv.org/abs/1906.06127
 - [R2] DocRED 数据与代码仓库：thunlp/DocRED。https://github.com/thunlp/DocRED
 - [R3] TACRED 数据集项目页（Stanford）。https://nlp.stanford.edu/projects/tacred/
-- [R4] TACRED 修订：Alt、Gabrysiewicz、Świdziński（LREC 2020），Addressing Shortcomings in the TACRED Dataset。https://arxiv.org/abs/2002.11765
+- [R4] TACRED 修订（两篇）：其一，TACRED Revisited：Alt、Gabryszak、Hennig（ACL 2020），TACRED Revisited: A Thorough Evaluation of the TACRED Relation Extraction Task。https://aclanthology.org/2020.acl-main.142 ；其二，Re-TACRED：Stoica、Platanios、Póczos（AAAI 2021），Re-TACRED: Addressing Shortcomings of the TACRED Dataset。预印本 https://arxiv.org/abs/2104.08398
 - [R5] ACE 2005 多语训练语料（LDC 目录页，LDC2006T06）。https://catalog.ldc.upenn.edu/LDC2006T06
 - [R6] OntoNotes 5.0（LDC 目录页，LDC2013T19）。https://catalog.ldc.upenn.edu/LDC2013T19
 - [R7] UIE：Lu 等（ACL 2022），Unified Structure Generation for Universal Information Extraction。https://aclanthology.org/2022.acl-long.395 ；预印本 https://arxiv.org/abs/2203.12277
 - [R8] GLiNER：Zaratiana 等（NAACL 2024），GLiNER: Generalist Model for Named Entity Recognition。预印本 https://arxiv.org/abs/2311.08526 ；仓库 https://github.com/urchade/GLiNER
-- [R9] RE-DocRED：Tan 等（EMNLP 2022），Revisiting DocRED — Addressing the False Negative Problem in Relation Extraction。https://aclanthology.org/2022.emnlp-main.580 ；预印本 https://arxiv.org/abs/2205.12696 ；仓库 https://github.com/AndrewZhe/Revisit-DocRED
+- [R9] RE-DocRED：Tan 等（EMNLP 2022），Revisiting DocRED — Addressing the False Negative Problem in Relation Extraction。https://aclanthology.org/2022.emnlp-main.580 ；预印本 https://arxiv.org/abs/2205.12696 ；仓库 https://github.com/tonytan48/Re-DocRED
 - [R10] lost-in-the-middle：Liu 等（TACL 2024），Lost in the Middle: How Language Models Use Long Contexts。https://arxiv.org/abs/2307.03172
 - [R11] LLM 作为 span 标注器：Large Language Models as Span Annotators（2025）。https://arxiv.org/html/2504.08697v1
 - [R12] TSA：Yeom 等（WMT 2025），Tagged Span Annotation for Detecting Translation Errors in Reasoning LLMs。https://aclanthology.org/2025.wmt-1.62.pdf

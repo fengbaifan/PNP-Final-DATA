@@ -115,8 +115,9 @@
 （NYT/ReBEL）、④**输出抽样人工审计（ReVerb 以来的 Open IE 传统、DBpedia/Wikidata
 质量研究——与本项目审计层同构）**、⑤无金标/合成金标（GraphRAG 裁判胜率、
 KGGen 小段文本合成金标）。两条关键发现：(1) 基准传统的著名病是金标不完备——
-TACRED 约 50% 测试样本标注有问题且主要是漏标（Alt et al., ACL 2020），Re-DocRED
-重标后模型排名改变（arXiv:2306.09697）——全书尺度上范式①单独用恰带此风险；
+TACRED 挑出的困难样本约半数被改标（Alt et al., ACL 2020），Re-DocRED 查出原
+DocRED 约 64.6% 的三元组漏标，重标后基线模型的 F1 提高 12 点以上（Tan et al.,
+EMNLP 2022）——全书尺度上范式①单独用恰带此风险；
 (2) TAC KBP 对无溯源系统的先例：**出处强制（无 justification 不计分）+ 忽略/计入
 出处双轨报告**。
 
