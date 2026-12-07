@@ -25,6 +25,7 @@ from pathlib import Path
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.analysis import metrics, stats
 from experiments.expkit.eval import window_scope
+from experiments.expkit.gold import chapter_of, is_graph_edge, load_gold, load_matches, load_pages
 from experiments.expkit import inputs
 from experiments.expkit.match import match_table
 from experiments.scoring import qa_rule, rule_layer
@@ -199,52 +200,38 @@ def aggregate_e1_systems(scores_e1_dir: Path | str) -> list[dict]:
 def load_segment_context(gold_dir: Path | str, windows_dir: Path | str) -> dict:
     """段级分解与重采样只依赖的东西，一次备齐：
 
-    - `segments`：全部窗口段，按章与窗口文件内的顺序；`segments_by_chapter`：各章窗口文件里的段；
+    - `segments`：全部窗口段（页块），按章与窗口文件内的顺序；`segments_by_chapter`：各章窗口文件里的段；
     - `segment_text`：每段窗口原文的归一化文本；
-    - `gold_entities`、`gold_relations`、`gold_matches`：金标与已确认配对表；
+    - `gold`、`gold_edges`、`gold_matches`：金标、其中成立的图谱边、实体匹配表；
     - `gold_entity_segments`、`gold_pair_segments`：金标实体与去重金标端点对各自落在哪些段。
     """
     gdir, wdir = Path(gold_dir), Path(windows_dir)
-    gold_entities = {r["gold_id"]: r for r in inputs.read_csv_rows(gdir / "entities.csv")}
-    gold_relations = inputs.read_csv_rows(gdir / "relations.csv")
-    gold_matches = inputs.read_csv_rows(gdir / "entity_matches.csv")
-
-    segments: list[str] = []
+    gold = load_gold(gdir)
+    gold_matches = load_matches(gdir)
+    pages = load_pages(wdir)
+    segments = [page["segment_id"] for page in pages.values()]
+    order = {segment_id: index for index, segment_id in enumerate(segments)}
     segments_by_chapter: dict[int, list[str]] = {}
-    segment_text: dict[str, str] = {}
-    for path in sorted(wdir.glob("windows-ch*.csv"), key=lambda p: int(p.stem.split("-ch")[-1])):
-        rows = inputs.read_csv_rows(path)
-        ids = [r["segment_id"] for r in rows]
-        if not ids:
-            raise ValueError(f"窗口文件里没有窗口段：{path}")
-        segments_by_chapter[int(path.stem.split("-ch")[-1])] = ids
-        segments.extend(ids)
-        segment_text.update({r["segment_id"]: window_scope.norm_text(r.get("text", "")) for r in rows})
-    if len(set(segments)) != len(segments):
-        raise ValueError(f"窗口段的 segment_id 有重复：{wdir}")
+    for page in pages.values():
+        segments_by_chapter.setdefault(page["chapter"], []).append(page["segment_id"])
+    segment_text = {page["segment_id"]: window_scope.norm_text(page["text"]) for page in pages.values()}
 
-    def segments_of(raw) -> list[str]:
-        return [s for s in (x.strip() for x in str(raw or "").split(";")) if s in segment_text]
-
-    gold_entity_segments = {gid: segments_of(row.get("segment_ids")) for gid, row in gold_entities.items()}
-    # 金标去重端点对按计分时同一份定义枚举（不给系统关系，只要金标端点对清单）
-    gold_pairs = metrics.match_endpoint_pairs(gold_relations, [], {})["gold_pairs"]
+    gold_entity_segments = {entity["id"]: sorted({m["segment_id"] for m in entity["mentions"]}, key=order.__getitem__)
+                            for entity in gold.entities}
+    # 金标去重端点对按计分时同一份定义枚举（不给系统关系，只要金标端点对清单）；端点对落在它的断言所在的段
+    gold_edges = gold.graph_edges()
+    gold_pairs = metrics.match_endpoint_pairs(gold_edges, [], {})["gold_pairs"]
     gold_pair_segments: dict[tuple[str, str], set[str]] = {pair: set() for pair in gold_pairs}
-    for gr in gold_relations:
-        gold_pair_segments[metrics.unordered_pair(gr["subj"], gr["obj"])].update(
-            segments_of(gr.get("segment_id") or gr.get("segment_ids"))
-        )
-    for pair in gold_pairs:      # 关系行没登记段时，退到两端实体各自登记的段
-        if not gold_pair_segments[pair]:
-            gold_pair_segments[pair] = set(gold_entity_segments.get(pair[0], [])) | set(gold_entity_segments.get(pair[1], []))
+    for edge in gold_edges:
+        gold_pair_segments[metrics.unordered_pair(edge["subject"], edge["object"])].add(edge["segment_id"])
 
     return {
         "windows_dir": wdir,
         "segments": segments,
         "segments_by_chapter": segments_by_chapter,
         "segment_text": segment_text,
-        "gold_entities": gold_entities,
-        "gold_relations": gold_relations,
+        "gold": gold,
+        "gold_edges": gold_edges,
         "gold_matches": gold_matches,
         "gold_entity_segments": gold_entity_segments,
         "gold_pair_segments": {pair: sorted(segs) for pair, segs in gold_pair_segments.items()},
@@ -259,8 +246,11 @@ def segment_counts_for_run(run_dir: Path | str, *, track: str, ctx: dict) -> dic
     所以各段加起来恰好是这一轮规则层的计数（实体按严格口径，类型不符的配对同时算作一个假阳性与一个漏报；
     关系按去重后的端点对计）。
 
-    落在哪一段只用金标自带的段和窗口原文，不读系统自报的 source_units：金标命中的与漏报的落在金标登记的段上；
-    系统的假阳性落在它的名称出现的段上（关系的假阳性落在两端名称任一出现的段上），名称不在任何一段里就摊到全部段。
+    落在哪一段只用金标自带的段和窗口原文，不读系统自报的 source_units：金标命中的与漏报的落在金标登记的段上
+    （实体落在它的提及所在的段，端点对落在它的断言所在的段）；系统的假阳性落在它的名称出现的段上（关系的假阳性落在
+    两端名称任一出现的段上），名称不在任何一段里就摊到这一章的全部段。实体与关系都逐章取配对：每一章取这一章的配对。
+    关系的假阳性与规则层同一口径，按全窗口算：同一个系统端点对可以落进两章的窗口，在任一章配上了就不算假阳性，
+    两章都没配上只算一次，摊在它没配上的那些章里两端名称出现的段上。
     """
     run_dir = Path(run_dir)
     segments = ctx["segments"]
@@ -280,32 +270,51 @@ def segment_counts_for_run(run_dir: Path | str, *, track: str, ctx: dict) -> dic
         return [s for s in candidates if window_scope.appears_in_text(names, segment_text[s])]
 
     proj = window_scope.project_run_to_window(run_dir, ctx["windows_dir"], chapters=tuple(ctx["segments_by_chapter"]))
-    gold = {"entities": ctx["gold_entities"], "relations": ctx["gold_relations"], "matches": ctx["gold_matches"]}
-    groups = rule_layer.window_entity_groups(run_dir, ctx["windows_dir"], gold, proj["entities"], track=track)
+    groups = rule_layer.window_entity_groups(run_dir, ctx["windows_dir"], ctx["gold"], ctx["gold_matches"], track=track)
+    chapter_relations: dict = {}
+    matched_pairs: set[tuple[str, str]] = set()                 # 在任一章配上了的系统端点对
+    missed_segments: dict[tuple[str, str], set[str]] = {}       # 没配上的系统端点对 → 它没配上的那些章里两端名称出现的段
 
-    g2s: dict[str, str] = {}
     for chapter, gold_of_group, projected, landed in groups:
-        g2s.update({m["gold_id"]: m["sys_id"] for m in landed})
+        g2s = {m["gold_id"]: m["sys_id"] for m in landed}          # 这一章的配对
         group_segments = ctx["segments_by_chapter"].get(chapter, segments)
         outcome = metrics.entity_outcomes(gold_of_group, projected, landed)
+
+        def entity_segments(gid: str) -> list[str]:
+            """这个实体在本章的段（跨章的簇在别的章的段不算）；一章里一处提及都没有登记时摊到本章全部段。"""
+            return [s for s in ctx["gold_entity_segments"][gid] if s in group_segments] or group_segments
+
         for m in outcome["strict"]:
-            spread(entity, ctx["gold_entity_segments"][m["gold_id"]] or group_segments, 0)
+            spread(entity, entity_segments(m["gold_id"]), 0)
         for gid in [*outcome["missed"], *(m["gold_id"] for m in outcome["type_error"])]:
-            spread(entity, ctx["gold_entity_segments"][gid] or group_segments, 2)
+            spread(entity, entity_segments(gid), 2)
         for sid in [*outcome["spurious"], *(m["sys_id"] for m in outcome["type_error"])]:
             spread(entity, where_names_appear(name_forms(sid, proj), group_segments) or group_segments, 1)
 
-    sys_rels = [{"subj": r["subject_id"], "obj": r["object_id"]} for r in proj["relations"]]
-    pairs = metrics.match_endpoint_pairs(ctx["gold_relations"], sys_rels, g2s)
-    for gold_pair, _ in pairs["matched"]:
-        spread(relation, ctx["gold_pair_segments"][gold_pair] or segments, 0)
-    for pair in pairs["unmatched_sys"]:
-        # 两端的名称形式各成一组，任一端有名称出现在某段，这对关系就落在那段
-        names = [name_forms(eid, proj) for eid in pair]
-        segs = [s for s in segments if any(window_scope.appears_in_text(n, segment_text[s]) for n in names)]
-        spread(relation, segs or segments, 1)
-    for gold_pair in pairs["unmatched_gold"]:
-        spread(relation, ctx["gold_pair_segments"][gold_pair] or segments, 2)
+        # 关系端点对也逐章：这一章页块上的金标断言、这一章的配对、系统投影到这一章窗口的关系
+        if chapter not in chapter_relations:
+            chapter_relations[chapter] = (
+                window_scope.project_run_to_window(run_dir, ctx["windows_dir"], chapters=(chapter,))
+                if chapter is not None else window_scope.filter_book_run(run_dir))["relations"]
+        edges = [s for s in ctx["gold_edges"] if chapter is None or chapter_of(s["id"].split(":")[0]) == chapter]
+        pair_segments: dict[tuple[str, str], set[str]] = {}
+        for edge in edges:
+            pair_segments.setdefault(metrics.unordered_pair(edge["subject"], edge["object"]), set()).add(edge["segment_id"])
+        sys_rels = [{"subj": r["subject_id"], "obj": r["object_id"]} for r in chapter_relations[chapter]]
+        pairs = metrics.match_endpoint_pairs(edges, sys_rels, g2s)
+        for gold_pair, sys_pair in pairs["matched"]:
+            spread(relation, pair_segments[gold_pair], 0)
+            matched_pairs.add(sys_pair)
+        for pair in pairs["unmatched_sys"]:
+            # 两端的名称形式各成一组，任一端有名称出现在某段，这对关系就落在那段
+            names = [name_forms(eid, proj) for eid in pair]
+            segs = [s for s in group_segments if any(window_scope.appears_in_text(n, segment_text[s]) for n in names)]
+            missed_segments.setdefault(pair, set()).update(segs or group_segments)
+        for gold_pair in pairs["unmatched_gold"]:
+            spread(relation, pair_segments[gold_pair], 2)
+    for pair, segs in missed_segments.items():
+        if pair not in matched_pairs:
+            spread(relation, sorted(segs), 1)
     return {"entity": entity, "relation": relation}
 
 
@@ -345,7 +354,7 @@ def compute_segment_bootstrap_stats(
     rroot, gdir, wdir = Path(runs_root), Path(gold_dir), Path(windows_dir)
     if not (rroot.is_dir() and gdir.is_dir() and wdir.is_dir()):
         return {}
-    if not all((gdir / name).is_file() for name in ("entities.csv", "relations.csv", "entity_matches.csv")):
+    if not all((gdir / name).is_file() for name in ("entities.jsonl", "statements.jsonl", "entity_matches.csv")):
         return {}
     ctx = load_segment_context(gdir, wdir)
     segments = ctx["segments"]
@@ -623,84 +632,91 @@ def diagnose_run_errors(
     track: str = "",
     max_examples: int = 12,
 ) -> dict:
-    """对单轮运行生成可直接指导 Debug 的细粒度错误分解清单。"""
-    rdir, gdir = Path(run_dir), Path(gold_dir)
-    proj = (
-        window_scope.project_run_to_window(rdir, windows_dir)
-        if windows_dir is not None and Path(windows_dir).is_dir()
-        else window_scope.filter_book_run(rdir)
-    )
-    gold_ents = {r["gold_id"]: r for r in inputs.read_csv_rows(gdir / "entities.csv")}
-    gold_rels = inputs.read_csv_rows(gdir / "relations.csv")
-    gold_matches = inputs.read_csv_rows(gdir / "entity_matches.csv")
+    """对单轮运行生成可直接指导 Debug 的细粒度错误分解清单。
 
-    pairs = match_table.confirmed_pairs_for_run(
-        gold_matches, rdir.parent.name, rdir.name, proj["entities"], track=track
-    )
-    g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
-    matched_sys = set(g2s.values())
+    金标实体可以跨章：带了窗口目录就逐章取配对，每一章各自列出类型不符、漏报、误报与关系的三类未命中。
+    """
+    rdir, gdir = Path(run_dir), Path(gold_dir)
+    gold = load_gold(gdir)
+    gold_matches = load_matches(gdir)
+    windows = Path(windows_dir) if windows_dir is not None and Path(windows_dir).is_dir() else None
+    system, run_id = rdir.parent.name, rdir.name
+
+    def name_of(entity_id: str) -> str:
+        return gold.entity(entity_id)["name"] if gold.has_entity(entity_id) else entity_id
 
     type_mismatches: list[dict] = []
-    for m in pairs:
-        gid, sid = m["gold_id"], m["sys_id"]
-        if gid in gold_ents and sid in proj["entities"]:
-            gt = gold_ents[gid].get("type", "")
-            st = proj["entities"][sid].get("type", "")
-            if gt != st:
+    missed_entities: list[dict] = []
+    fp_entities: list[dict] = []
+    rel_unaligned, rel_missing_edge, rel_wrong_pred = [], [], []
+    any_sys_entities = False
+    any_pairs = False
+    for chapter in (gold.chapters if windows is not None else [None]):
+        if chapter is None:
+            projection = window_scope.filter_book_run(rdir)
+        else:
+            projection = window_scope.project_run_to_window(rdir, windows, chapters=(chapter,))
+        chapter_gold = {entity["id"]: entity for entity in gold.entities_in(chapter)} if chapter is not None else {
+            entity["id"]: entity for entity in gold.entities}
+        any_sys_entities = any_sys_entities or bool(projection["entities"])
+        pairs = match_table.confirmed_pairs_for_run(
+            gold_matches, system, run_id, projection["entities"], track=track,
+            gold_entities=chapter_gold, chapter=chapter, allow_empty_landed=True)
+        any_pairs = any_pairs or bool(pairs)
+        g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
+        matched_sys = set(g2s.values())
+
+        for m in pairs:
+            gid, sid = m["gold_id"], m["sys_id"]
+            gold_type, sys_type = chapter_gold[gid]["type"], projection["entities"][sid].get("type", "")
+            if gold_type != sys_type:
                 type_mismatches.append({
                     "gold_id": gid,
-                    "gold_name": gold_ents[gid].get("canonical_name") or gold_ents[gid].get("name", gid),
-                    "gold_type": gt,
+                    "gold_name": chapter_gold[gid]["name"],
+                    "gold_type": gold_type,
                     "sys_id": sid,
-                    "sys_name": proj["entities"][sid].get("name", sid),
-                    "sys_type": st or "<EMPTY>",
+                    "sys_name": projection["entities"][sid].get("name", sid),
+                    "sys_type": sys_type or "<EMPTY>",
                 })
+        missed_entities.extend(
+            {"gold_id": gid, "name": entity["name"], "type": entity["type"]}
+            for gid, entity in chapter_gold.items() if gid not in g2s)
+        fp_entities.extend(
+            {"sys_id": sid, "name": row.get("name", sid), "type": row.get("type", "")}
+            for sid, row in projection["entities"].items() if sid not in matched_sys)
 
-    missed_entities = [
-        {
-            "gold_id": gid,
-            "name": row.get("canonical_name") or row.get("name", gid),
-            "type": row.get("type", ""),
-        }
-        for gid, row in gold_ents.items()
-        if gid not in g2s
-    ]
-    fp_entities = [
-        {"sys_id": sid, "name": row.get("name", sid), "type": row.get("type", "")}
-        for sid, row in proj["entities"].items()
-        if sid not in matched_sys
-    ]
-
-    sys_edges_by_pair: dict[tuple[str, str], list[str]] = {}
-    for sr in proj["relations"]:
-        ep = metrics.unordered_pair(sr["subject_id"], sr["object_id"])
-        sys_edges_by_pair.setdefault(ep, []).append(sr["predicate"])
-
-    rel_unaligned, rel_missing_edge, rel_wrong_pred = [], [], []
-    for gr in gold_rels:
-        gs, go, gpred = gr["subj"], gr["obj"], gr["pred"]
-        g_sname = (gold_ents.get(gs) or {}).get("canonical_name") or (gold_ents.get(gs) or {}).get("name", gs)
-        g_oname = (gold_ents.get(go) or {}).get("canonical_name") or (gold_ents.get(go) or {}).get("name", go)
-        if gs not in g2s or go not in g2s:
-            rel_unaligned.append({
-                "gold_rel_id": gr["id"],
-                "triple": f"{g_sname} --[{gpred}]--> {g_oname}",
-                "missing_side": "both" if (gs not in g2s and go not in g2s) else ("subj" if gs not in g2s else "obj"),
-            })
-            continue
-        ep = metrics.unordered_pair(g2s[gs], g2s[go])
-        preds = sys_edges_by_pair.get(ep, [])
-        if not preds:
-            rel_missing_edge.append({
-                "gold_rel_id": gr["id"],
-                "triple": f"{g_sname} --[{gpred}]--> {g_oname}",
-            })
-        elif gpred not in preds:
-            rel_wrong_pred.append({
-                "gold_rel_id": gr["id"],
-                "triple": f"{g_sname} --[{gpred}]--> {g_oname}",
-                "sys_predicates_on_pair": preds,
-            })
+        sys_edges_by_pair: dict[tuple[str, str], list[str]] = {}
+        for sr in projection["relations"]:
+            ep = metrics.unordered_pair(sr["subject_id"], sr["object_id"])
+            sys_edges_by_pair.setdefault(ep, []).append(sr["predicate"])
+        for edge in (gold.graph_edges() if chapter is None
+                     else [s for s in gold.statements_in(chapter) if is_graph_edge(s)]):
+            gs, go, gpred = edge["subject"], edge["object"], edge["predicate"]
+            g_sname, g_oname = name_of(gs), name_of(go)
+            if gs not in g2s or go not in g2s:
+                rel_unaligned.append({
+                    "gold_rel_id": edge["id"],
+                    "triple": f"{g_sname} --[{gpred}]--> {g_oname}",
+                    "missing_side": "both" if (gs not in g2s and go not in g2s) else ("subj" if gs not in g2s else "obj"),
+                })
+                continue
+            ep = metrics.unordered_pair(g2s[gs], g2s[go])
+            preds = sys_edges_by_pair.get(ep, [])
+            if not preds:
+                rel_missing_edge.append({"gold_rel_id": edge["id"], "triple": f"{g_sname} --[{gpred}]--> {g_oname}"})
+            elif gpred not in preds:
+                rel_wrong_pred.append({
+                    "gold_rel_id": edge["id"],
+                    "triple": f"{g_sname} --[{gpred}]--> {g_oname}",
+                    "sys_predicates_on_pair": preds,
+                })
+    if any_sys_entities and not any_pairs:
+        # 这一轮没有已确认配对落进评测范围：按单组口径再取一次，让取配对的函数照常拒评并点名轮次
+        match_table.confirmed_pairs_for_run(
+            gold_matches, system, run_id,
+            (window_scope.project_run_to_window(rdir, windows) if windows is not None
+             else window_scope.filter_book_run(rdir))["entities"],
+            track=track, gold_entities={entity["id"] for entity in gold.entities})
 
     return {
         "system": rdir.parent.name,

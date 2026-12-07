@@ -24,9 +24,9 @@ from deepeval.models import DeepEvalBaseLLM  # noqa: E402
 
 
 def extract_json(text: str) -> dict:
-    """从裁判输出提取首个 JSON 对象：委托 expkit.runtime.jsonio.extract_json_object
-    （围栏容忍 + brace 深度扫描的算法只维护一份；本包装保留 scoring 侧调用名）。"""
-    return jsonio.extract_json_object(text)
+    """从裁判输出取 JSON 对象：委托 expkit.runtime.jsonio.load_object
+    （json_repair 修复的解析只维护一份；本包装保留 scoring 侧调用名）。"""
+    return jsonio.load_object(text)
 
 
 class JudgeLLM(DeepEvalBaseLLM):

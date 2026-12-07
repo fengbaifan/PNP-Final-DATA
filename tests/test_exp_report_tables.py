@@ -7,34 +7,33 @@ import statistics
 from pathlib import Path
 
 import pytest
+from gold_fixture import add_mention, make_entity, make_page, make_statement, write_custom_gold, write_pages
 
 from experiments.expkit.analysis import stats
-from experiments.expkit import inputs
+from experiments.expkit.gold import load_gold, load_matches
 from experiments.runners import common
 from experiments.scoring import report_tables, rule_layer
 
-# ---------- 夹具：两章窗口、跨两章的金标、同一系统的两轮 ----------
+# ---------- 夹具：两章窗口、三页的金标、同一系统的两轮 ----------
 
 S169, S170, S361 = "chp-7:p169", "chp-7:p170", "chp-15:p361"
-SEG_TEXT = {
-    S169: "Guercino painted Saint Petronilla for Pope Gregory XV in Rome.",
-    S170: "Caravaggio worked in Rome. Salvator Rosa was born in Naples.",
-    S361: "Bernini designed the Baldachin for Pope Urban VIII.",
-}
-# (gold_id, 名称, 类型, 所在段)
-GOLD_ENTITIES = [
-    ("windows-ch7:G1", "Guercino", "person", S169),
-    ("windows-ch7:G2", "Saint Petronilla", "work", S169),
-    ("windows-ch7:G3", "Pope Gregory XV", "person", S169),
-    ("windows-ch7:G4", "Salvator Rosa", "person", S170),
-    ("windows-ch15:G1", "Bernini", "person", S361),
-    ("windows-ch15:G2", "Baldachin", "work", S361),
-]
-# (id, 主, 宾, 谓词, 所在段)
-GOLD_RELATIONS = [
-    ("gr1", "windows-ch7:G2", "windows-ch7:G1", "created_by", S169),
-    ("gr2", "windows-ch7:G4", "windows-ch7:G1", "influenced_by", S170),
-    ("gr3", "windows-ch15:G2", "windows-ch15:G1", "created_by", S361),
+P169 = make_page("c7-01", "Guercino painted Saint Petronilla for Pope Gregory XV in Rome.", segment_id=S169)
+P170 = make_page("c7-02", "Caravaggio worked in Rome. Salvator Rosa was born in Naples.", segment_id=S170)
+P361 = make_page("c15-01", "Bernini designed the Baldachin for Pope Urban VIII.", segment_id=S361)
+SEG_TEXT = {S169: P169["text"], S170: P170["text"], S361: P361["text"]}
+# (金标实体, 所在段)
+G1 = make_entity(P169, 1, "Guercino", "person", ["Guercino"])
+G2 = make_entity(P169, 2, "Saint Petronilla", "work", ["Saint Petronilla"])
+G3 = make_entity(P169, 3, "Pope Gregory XV", "person", ["Pope Gregory XV"])
+G4 = make_entity(P170, 1, "Salvator Rosa", "person", ["Salvator Rosa"])
+B1 = make_entity(P361, 1, "Bernini", "person", ["Bernini"])
+B2 = make_entity(P361, 2, "Baldachin", "work", ["Baldachin"])
+GOLD_ENTITIES = [G1, G2, G3, G4, B1, B2]
+# (主, 宾, 谓词, 所在页, 证据引文)
+GOLD_EDGES = [
+    (G2, G1, "created_by", P169, "Guercino painted Saint Petronilla"),
+    (G4, G1, "influenced_by", P170, "Salvator Rosa was born in Naples"),
+    (B2, B1, "created_by", P361, "Bernini designed the Baldachin"),
 ]
 SYS_ENTITIES = {  # sys_id -> (名称, 类型)；e8 的名称不在任何窗口原文里
     "e1": ("Guercino", "person"), "e2": ("Saint Petronilla", "work"),
@@ -42,10 +41,8 @@ SYS_ENTITIES = {  # sys_id -> (名称, 类型)；e8 的名称不在任何窗口�
     "e5": ("Caravaggio", "person"), "e6": ("Bernini", "person"),
     "e7": ("Baldachin", "work"), "e8": ("Tiepolo", "person"),
 }
-GOLD_TO_SYS = {
-    "windows-ch7:G1": "e1", "windows-ch7:G2": "e2", "windows-ch7:G3": "e3",
-    "windows-ch7:G4": "e4", "windows-ch15:G1": "e6", "windows-ch15:G2": "e7",
-}
+GOLD_TO_SYS = {G1["id"]: "e1", G2["id"]: "e2", G3["id"]: "e3", G4["id"]: "e4", B1["id"]: "e6", B2["id"]: "e7"}
+CHAPTER_OF = {entity["id"]: chapter for entity, chapter in ((G1, 7), (G2, 7), (G3, 7), (G4, 7), (B1, 15), (B2, 15))}
 # (relation_id, 主, 宾, 谓词)
 RELATIONS = {
     "r1": [("x1", "e2", "e1", "created_by"), ("x2", "e4", "e1", "influenced_by"),
@@ -57,38 +54,18 @@ RELATIONS = {
 COST = {"stage": "extract", "tokens_in": 10, "tokens_out": 5, "calls": 1, "usd": 0.01, "seconds": 1.0}
 
 
-def _write_fixture(tmp_path: Path) -> dict:
-    wdir = tmp_path / "windows"
-    wdir.mkdir()
-    for ch, segs in ((7, [S169, S170]), (15, [S361])):
-        with open(wdir / f"windows-ch{ch}.csv", "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=["segment_id", "chapter", "source_file", "line_start", "line_end", "text"])
-            w.writeheader()
-            for i, s in enumerate(segs, 1):
-                w.writerow({"segment_id": s, "chapter": ch, "source_file": f"0{ch}_CHP-{ch}.md",
-                            "line_start": i, "line_end": i, "text": SEG_TEXT[s]})
+def _pair(gold_id, sys_id, run_id):
+    return {"track": "glm", "system": "Twostage", "run_id": run_id, "chapter": CHAPTER_OF[gold_id], "gold_id": gold_id,
+            "sys_id": sys_id, "match_type": "exact", "tier": "tier1_exact", "confirmed": True, "reason": "init"}
 
-    gold = tmp_path / "gold"
-    gold.mkdir()
-    with open(gold / "entities.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=["gold_id", "canonical_name", "type", "aliases_in_window", "segment_ids"])
-        w.writeheader()
-        for gid, name, typ, seg in GOLD_ENTITIES:
-            w.writerow({"gold_id": gid, "canonical_name": name, "type": typ, "aliases_in_window": name, "segment_ids": seg})
-    with open(gold / "relations.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=["id", "subj", "obj", "pred", "dir", "segment_id"])
-        w.writeheader()
-        for rid, subj, obj, pred, seg in GOLD_RELATIONS:
-            w.writerow({"id": rid, "subj": subj, "obj": obj, "pred": pred, "dir": "->", "segment_id": seg})
-    with open(gold / "entity_matches.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=["system", "run_id", "track", "gold_id", "sys_id", "match_type", "confirmed"])
-        w.writeheader()
-        for run_id in RELATIONS:
-            for gid, sid in GOLD_TO_SYS.items():
-                if run_id == "r2" and gid == "windows-ch7:G3":     # 第二轮没有配到 Pope Gregory XV
-                    continue
-                w.writerow({"system": "Twostage", "run_id": run_id, "track": "glm", "gold_id": gid,
-                            "sys_id": sid, "match_type": "exact", "confirmed": "true"})
+
+def _write_fixture(tmp_path: Path) -> dict:
+    wdir = write_pages(tmp_path / "windows", [P169, P170, P361])
+    matches = [_pair(gid, sid, run_id) for run_id in RELATIONS for gid, sid in GOLD_TO_SYS.items()
+               if not (run_id == "r2" and gid == G3["id"])]           # 第二轮没有配到 Pope Gregory XV
+    gold = write_custom_gold(tmp_path / "gold", GOLD_ENTITIES, [
+        make_statement(page, number, subject["id"], predicate, object_["id"], quote)
+        for number, (subject, object_, predicate, page, quote) in enumerate(GOLD_EDGES, start=1)], matches=matches)
 
     sys_dir = tmp_path / "runs" / "glm" / "Twostage"
     for run_id, rels in RELATIONS.items():
@@ -115,18 +92,9 @@ def fx(tmp_path: Path) -> dict:
     return _write_fixture(tmp_path)
 
 
-def _gold(fx: dict) -> dict:
-    return {
-        "entities": {r["gold_id"]: r for r in inputs.read_csv_rows(fx["gold"] / "entities.csv")},
-        "relations": inputs.read_csv_rows(fx["gold"] / "relations.csv"),
-        "matches": inputs.read_csv_rows(fx["gold"] / "entity_matches.csv"),
-        "span_resolver": None,
-    }
-
-
 def _per_run_scores(fx: dict) -> dict[str, dict]:
-    gold = _gold(fx)
-    return {rid: rule_layer.score_run(fx["runs"] / "glm" / "Twostage" / rid, gold,
+    gold, matches = load_gold(fx["gold"]), load_matches(fx["gold"])
+    return {rid: rule_layer.score_run(fx["runs"] / "glm" / "Twostage" / rid, gold, matches,
                                       windows_dir=fx["windows"], track="glm") for rid in RELATIONS}
 
 
@@ -163,6 +131,58 @@ def test_false_positives_are_placed_where_the_name_appears_not_where_the_system_
     rel_fp = {seg: c[1] for seg, c in counts["relation"].items()}
     assert rel_fp == pytest.approx({S169: 1.5, S170: 0.5, S361: 0.0})
 
+
+def _cross_chapter_rome(tmp_path: Path) -> dict:
+    """跨章的簇 Rome 在第 7 章配上了、在第 15 章没配上；系统两处的断言都抽到了。"""
+    rome_page = make_page("c7-01", "Guercino worked in Rome.", segment_id=S169)
+    farsetti_page = make_page("c15-01", "Filippo Farsetti stayed in Roma.", segment_id=S361)
+    windows = write_pages(tmp_path / "windows", [rome_page, farsetti_page])
+    guercino = make_entity(rome_page, 1, "Guercino", "person", ["Guercino"])
+    rome = make_entity(rome_page, 2, "Rome", "place", ["Rome"])
+    add_mention(rome, farsetti_page, "Roma")
+    farsetti = make_entity(farsetti_page, 1, "Filippo Farsetti", "person", ["Farsetti"])
+    gold = write_custom_gold(tmp_path / "gold", [guercino, rome, farsetti], [
+        make_statement(rome_page, 1, guercino["id"], "active_at", rome["id"], "worked in Rome"),
+        make_statement(farsetti_page, 1, farsetti["id"], "active_at", rome["id"], "stayed in Roma")], matches=[
+        {"track": "glm", "system": "Ours-Full", "run_id": "r1", "chapter": 7, "gold_id": guercino["id"], "sys_id": "guercino",
+         "match_type": "exact", "tier": "", "confirmed": True, "reason": ""},
+        {"track": "glm", "system": "Ours-Full", "run_id": "r1", "chapter": 7, "gold_id": rome["id"], "sys_id": "rome",
+         "match_type": "exact", "tier": "", "confirmed": True, "reason": ""},
+        {"track": "glm", "system": "Ours-Full", "run_id": "r1", "chapter": 15, "gold_id": farsetti["id"], "sys_id": "farsetti",
+         "match_type": "exact", "tier": "", "confirmed": True, "reason": ""}])
+    run_dir = tmp_path / "runs" / "glm" / "Ours-Full" / "r1"
+    common.write_run_dir(
+        run_dir,
+        entities=[{"entity_id": "guercino", "name": "Guercino", "type": "person"},
+                  {"entity_id": "rome", "name": "Rome", "type": "place"},
+                  {"entity_id": "farsetti", "name": "Filippo Farsetti", "type": "person"}],
+        relations=[{"relation_id": "r1", "subject_id": "guercino", "object_id": "rome", "predicate": "active_at",
+                    "direction": "->", "origin": "book"}],
+        qualifiers=[], evidence=[], cost_rows=[])
+
+    return {"gold": gold, "windows": windows, "run_dir": run_dir}
+
+
+def test_segment_counts_take_each_statement_chapter_pairs(tmp_path):
+    """第 7 章的断言算对齐；第 15 章的断言在这一章缺一个端点的配对，算漏报，落在它所在的那一页。"""
+    world = _cross_chapter_rome(tmp_path)
+    ctx = report_tables.load_segment_context(world["gold"], world["windows"])
+    counts = report_tables.segment_counts_for_run(world["run_dir"], track="glm", ctx=ctx)
+    assert {seg: c[:3] for seg, c in counts["relation"].items()} == {S169: [1.0, 0.0, 0.0], S361: [0.0, 0.0, 1.0]}
+    assert counts["entity"][S361] == [1.0, 0.0, 1.0]                   # 第 15 章：Farsetti 对上，Rome 算漏报
+
+
+def test_diagnose_reports_unmatched_endpoints_per_chapter(tmp_path):
+    """错误诊断逐章取配对：同一个 Rome，第 7 章的断言不算端点未对齐，第 15 章的那条算，并带着它的编号。"""
+    world = _cross_chapter_rome(tmp_path)
+    report = report_tables.diagnose_run_errors(world["run_dir"], world["gold"], world["windows"], track="glm")
+
+    assert report["counts"]["entity_missed_fn"] == 1 and report["counts"]["entity_type_mismatches"] == 0
+    assert report["counts"]["rel_endpoint_unaligned"] == 1 and report["counts"]["rel_missing_edge_given_aligned"] == 0
+    assert report["examples"]["entity_missed_fn"] == [{"gold_id": "c7-01:e2", "name": "Rome", "type": "place"}]
+    unaligned = report["examples"]["rel_endpoint_unaligned"]
+    assert [(row["gold_rel_id"], row["triple"]) for row in unaligned] == [
+        ("c15-01:001", "Filippo Farsetti --[active_at]--> Rome")]      # 只在第 15 章页块上的那一条
 
 # ---------- 多轮：各轮分别算，再对轮取均值 ----------
 

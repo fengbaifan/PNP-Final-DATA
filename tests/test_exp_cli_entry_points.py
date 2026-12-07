@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from gold_fixture import make_entity, make_page, make_statement, write_custom_gold, write_pages
+
 from experiments import cli as exp_cli
 from experiments.expkit import matrix
 from experiments.expkit.stability import perturb_match
@@ -33,35 +35,26 @@ SEGMENTS = {
 COST = {"stage": "extract", "tokens_in": 1, "tokens_out": 1, "calls": 1, "usd": 0.0, "seconds": 1.0}
 
 
+P169 = make_page("c7-01", "Guercino painted Saint Petronilla for Pope Gregory XV in Rome.", segment_id=S169)
+P170 = make_page("c7-02", "Caravaggio worked in Rome.", segment_id=S170)
+P361 = make_page("c15-01", "Bernini designed the Baldachin for Pope Urban VIII.", segment_id=S361)
+GUERCINO = make_entity(P169, 1, "Guercino", "person", ["Guercino"])
+PETRONILLA = make_entity(P169, 2, "Saint Petronilla", "work", ["Saint Petronilla"])
+BERNINI = make_entity(P361, 1, "Bernini", "person", ["Bernini"])
+CREATED = make_statement(P169, 1, PETRONILLA["id"], "created_by", GUERCINO["id"], "Guercino painted Saint Petronilla")
+
+
+def _pair(gold_id, sys_id):
+    chapter = int(gold_id[1:2])
+    return {"track": "glm", "system": "Twostage", "run_id": "r1", "chapter": chapter, "gold_id": gold_id,
+            "sys_id": sys_id, "match_type": "exact", "tier": "tier1_exact", "confirmed": True, "reason": "init"}
+
+
 def _write_small_experiment(root: Path) -> dict:
     """两章窗口、一份金标和一个系统的一轮运行：够总控命令行把不带裁判的评分空跑一遍。"""
-    windows = root / "windows"
-    windows.mkdir()
-    for ch, segs in SEGMENTS.items():
-        with open(windows / f"windows-ch{ch}.csv", "w", newline="", encoding="utf-8") as fh:
-            w = csv.writer(fh)
-            w.writerow(["segment_id", "chapter", "source_file", "line_start", "line_end", "text"])
-            for i, (seg, text) in enumerate(segs, 1):
-                w.writerow([seg, ch, f"0{ch}_CHP-{ch}.md", i, i, text])
-
-    gold = root / "gold"
-    gold.mkdir()
-    with open(gold / "entities.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh)
-        w.writerow(["gold_id", "canonical_name", "type", "aliases_in_window", "segment_ids"])
-        for gid, name, typ, seg in (("windows-ch7:G1", "Guercino", "person", S169),
-                                    ("windows-ch7:G2", "Saint Petronilla", "work", S169),
-                                    ("windows-ch15:G1", "Bernini", "person", S361)):
-            w.writerow([gid, name, typ, name, seg])
-    with open(gold / "relations.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh)
-        w.writerow(["id", "subj", "obj", "pred", "dir", "segment_id"])
-        w.writerow(["gr1", "windows-ch7:G2", "windows-ch7:G1", "created_by", "->", S169])
-    with open(gold / "entity_matches.csv", "w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh)
-        w.writerow(["system", "run_id", "track", "gold_id", "sys_id", "match_type", "confirmed"])
-        for gid, sid in (("windows-ch7:G1", "e1"), ("windows-ch7:G2", "e2"), ("windows-ch15:G1", "e3")):
-            w.writerow(["Twostage", "r1", "glm", gid, sid, "exact", "true"])
+    windows = write_pages(root / "windows", [P169, P170, P361])
+    gold = write_custom_gold(root / "gold", [GUERCINO, PETRONILLA, BERNINI], [CREATED], matches=[
+        _pair(GUERCINO["id"], "e1"), _pair(PETRONILLA["id"], "e2"), _pair(BERNINI["id"], "e3")])
 
     common.write_run_dir(
         root / "runs" / "glm" / "Twostage" / "r1",
@@ -251,7 +244,8 @@ def test_status_reads_gold_and_audit_from_the_data_root_not_from_the_runs_parent
         json.dumps({"question_id": "q1", "qtype": "single", "question": "Who?", "gold_answer": "Guercino"}) + "\n",
         encoding="utf-8")
     (data / "gold" / "adjudicated").mkdir(parents=True)
-    (data / "gold" / "adjudicated" / "entities.csv").write_text("gold_id\n", encoding="utf-8")
+    for name in ("entities.jsonl", "statements.jsonl"):
+        (data / "gold" / "adjudicated" / name).write_text("", encoding="utf-8")
     (data / "runs" / "glm").mkdir(parents=True)             # 只看 glm 一条轨的运行目录
 
     out = _cli_output(["status", "--runs", str(data / "runs" / "glm"),
@@ -259,7 +253,8 @@ def test_status_reads_gold_and_audit_from_the_data_root_not_from_the_runs_parent
 
     assert "entities    : rows=1 " in out
     assert "qa.jsonl: 1 题" in out
-    assert "gold[adjudicated]: READY" in out and "gold[pooled     ]: MISSING" in out
+    assert "gold[adjudicated]: READY (matches=NO)" in out and "gold[pooled]: MISSING (matches=NO)" in out
+    assert "gold[synth-draft]: MISSING" in out and "candidates: MISSING" in out
 
 
 def test_status_closes_the_audit_sheets_it_counts(tmp_path, capsys):
@@ -273,3 +268,26 @@ def test_status_closes_the_audit_sheets_it_counts(tmp_path, capsys):
 
     assert "entities    : rows=2 " in out
     assert [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)] == []
+
+
+def test_status_reports_the_two_tables_and_matches_per_version(tmp_path, capsys):
+    """各版本目录里两张表齐了才算 READY，匹配表另报；候选目录有汇总时报页数与候选数。"""
+    data = tmp_path / "data"
+    dry_run = data / "drafting" / "synth-draft"
+    dry_run.mkdir(parents=True)
+    for name in ("entities.jsonl", "statements.jsonl", "entity_matches.csv"):
+        (dry_run / name).write_text("", encoding="utf-8")
+    (data / "gold" / "adjudicated").mkdir(parents=True)
+    (data / "gold" / "adjudicated" / "entities.jsonl").write_text("", encoding="utf-8")   # 只有一张表
+    (data / "drafting" / "candidates").mkdir(parents=True)
+    (data / "drafting" / "candidates" / "manifest.json").write_text(json.dumps({
+        "pages": [{"page": "c7-01", "statements": 3}, {"page": "c7-02", "statements": 5}],
+        "rejected_items": [], "failed": [{"page": "c15-01", "step": "entities", "role": "annot_a", "reasons": ["x"]}],
+    }), encoding="utf-8")
+
+    out = _cli_output(["status", "--data-root", str(data)], capsys)
+
+    assert "gold[synth-draft]: READY (matches=YES)" in out
+    assert "gold[adjudicated]: MISSING (matches=NO)" in out
+    assert "candidates: 2 页、8 条候选断言，未生成 1 步" in out
+

@@ -26,7 +26,10 @@ from pathlib import Path
 
 import pytest
 
+from gold_fixture import make_entity, make_page, make_statement, write_custom_gold
+
 from experiments.expkit.eval import window_scope
+from experiments.expkit.gold import load_gold, load_matches
 from experiments.expkit.gate import runpack
 from experiments.expkit.qa import qa, retrieval
 from experiments.expkit.synth import blind_pool
@@ -167,25 +170,20 @@ def test_e1_route2_dual_view_isolates_external_and_windows_by_one_rule(tmp_path:
     # 3) 规则层评分：实体全对；窗口内的书内边有 2 条而金标只有 1 条，多出的 r_tail_book 是假阳性；
     #    两条外部边只进扩展统计，绝不混算成 FP
     from experiments.expkit.analysis import spans
-    gold_dir = tmp_path / "gold"
-    gold_dir.mkdir()
-    gold = {
-        "entities": {
-            "g1": {"gold_id": "g1", "type": "person"},
-            "g2": {"gold_id": "g2", "type": "work"},
-            "g3": {"gold_id": "g3", "type": "person"},
-        },
-        "relations": [
-            {"id": "gr1", "subj": "g2", "obj": "g1", "pred": "created_by", "dir": "->"},
-        ],
-        "matches": [
-            {"system": "Ours-Full", "run_id": "r1", "gold_id": "g1", "sys_id": "u/p/guercino", "confirmed": "true"},
-            {"system": "Ours-Full", "run_id": "r1", "gold_id": "g2", "sys_id": "u/w/petronilla", "confirmed": "true"},
-            {"system": "Ours-Full", "run_id": "r1", "gold_id": "g3", "sys_id": "u/p/gregory", "confirmed": "true"},
-        ],
-        "span_resolver": spans.make_resolver(sources),
-    }
-    scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)
+    page = make_page("c7-01", "Guercino painted Saint Petronilla for Pope Gregory XV in Rome, admired by Treccani.",
+                     segment_id="chp-7:s1")
+    guercino = make_entity(page, 1, "Guercino", "person", ["Guercino"])
+    petronilla = make_entity(page, 2, "Saint Petronilla", "work", ["Saint Petronilla"])
+    gregory = make_entity(page, 3, "Pope Gregory XV", "person", ["Pope Gregory XV"])
+    matches = [{"track": "", "system": "Ours-Full", "run_id": "r1", "chapter": 7, "gold_id": gold_id, "sys_id": sys_id,
+                "match_type": "exact", "tier": "tier1_exact", "confirmed": True, "reason": "init"}
+               for gold_id, sys_id in ((guercino["id"], "u/p/guercino"), (petronilla["id"], "u/w/petronilla"),
+                                      (gregory["id"], "u/p/gregory"))]
+    gold_dir = write_custom_gold(tmp_path / "gold", [guercino, petronilla, gregory], [
+        make_statement(page, 1, petronilla["id"], "created_by", guercino["id"], "Guercino painted Saint Petronilla")],
+        matches=matches)
+    scored = rule_layer.score_run(run_dir, load_gold(gold_dir), load_matches(gold_dir), windows_dir=wdir,
+                                  span_resolver=spans.make_resolver(sources))
     assert scored["entity"]["precision"] == 1.0 and scored["entity"]["f1"] == 1.0
     assert scored["relation"]["endpoint_pair"]["tp"] == 1 and scored["relation"]["endpoint_pair"]["fp"] == 1
     assert scored["relation"]["strict"]["precision"] == 0.5
@@ -194,15 +192,6 @@ def test_e1_route2_dual_view_isolates_external_and_windows_by_one_rule(tmp_path:
     assert scored["external_expansion"]["external_relations_total"] == 2
 
     # 4) 单盲池化抽样：窗口内没被金标覆盖的书内边（r_tail_book）进入盲审池，外部边不进
-    (gold_dir / "entities.csv").write_text("gold_id,name,type\ng1,Guercino,person\ng2,Saint Petronilla,work\ng3,Pope Gregory XV,person\n", encoding="utf-8")
-    (gold_dir / "relations.csv").write_text("id,subj,obj,pred,dir\ngr1,g2,g1,created_by,->\n", encoding="utf-8")
-    (gold_dir / "entity_matches.csv").write_text(
-        "system,run_id,gold_id,sys_id,match_type,confirmed\n"
-        "Ours-Full,r1,g1,u/p/guercino,exact,true\n"
-        "Ours-Full,r1,g2,u/w/petronilla,exact,true\n"
-        "Ours-Full,r1,g3,u/p/gregory,exact,true\n",
-        encoding="utf-8",
-    )
     pool_res = blind_pool.build_blind_pool({"Ours-Full": run_dir}, gold_dir, wdir, tmp_path / "pool")
     assert pool_res["pool_size"] == 1
     with open(Path(pool_res["sheet_path"]), encoding="utf-8-sig", newline="") as fh:

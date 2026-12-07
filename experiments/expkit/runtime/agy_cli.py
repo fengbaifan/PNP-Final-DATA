@@ -153,9 +153,8 @@ class AgyCliClient:
                         except (json.JSONDecodeError, ValueError):
                             continue
                 if data is None:
-                    try:
-                        data = jsonio.extract_json_object(raw)
-                    except ValueError:
+                    data = jsonio.loads(raw)          # json_repair 修复解析，不抛错
+                    if not isinstance(data, dict):
                         data = None
 
         if isinstance(data, dict) and (

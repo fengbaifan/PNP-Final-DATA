@@ -1,11 +1,12 @@
 """裁判校准装置：人机吻合率（Stage1-Run 门槛，Stage1-Dryrun 前复测通过）。
 
 校准题集格式（本 docstring 与 tests/fixtures/calibration-set-example.jsonl
-双重记录；真题集约 50 条在 Stage1-Dryrun 由合成阶段双模型一致项前置裁决产生）：
+双重记录；真题集约 50 条由 cli_synth calibration 抽出：事实保留一档取自金标断言，
+其余几档取自 E2 审计的双模型一致项与问答集）：
 
     每行一个 JSON 对象：
     {"item_id": "…",
-     "metric_type": "evidence_support|citation_validity|qualifier_preservation|multi_hop_correctness",
+     "metric_type": "evidence_support|citation_validity|qualifier_preservation|multi_hop_correctness|fact_retention",
      "payload": <按对应指标 measure 入参组织的字典>,
      "human_verdict": {"score": 0|1, "note": "…"}}
 
@@ -14,6 +15,7 @@ payload 按 metric_type：
 - citation_validity: {"answer", "citations": [{"n", "source_file", "source_span"}]}
 - qualifier_preservation: {"answer", "qualifiers": ["k=v", …]}
 - multi_hop_correctness: {"question", "gold_answer", "actual_output"}
+- fact_retention: {"statement": 一条金标断言（主宾带 `_subject_name`、`_object_name`）, "subgraph_context": 系统子图上下文}
 
 中英混合（中文问题 + 英文证据）必须覆盖。裁判侧统一入口
 JudgeRuntime.run_metric（judge_layer），按 metric_type 分派。

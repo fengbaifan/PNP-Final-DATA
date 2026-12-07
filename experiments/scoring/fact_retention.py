@@ -1,10 +1,12 @@
 """事实保留评分（架构中立的原子事实保留率与认识论保真率）评分器（spec 2026-11-24 §3.4，规格里称 Track B）。
 
 参考 MINE (2025) / KGGen 评测范式：
-以金标 Schema v3 的原子事实（`statement_kind` ∈ {relational, attribute}）为单位，
+以金标的原子断言（`kind` 为 relation 或 attribute）为单位，
 在参评系统的窗口子图中提取对应实体的 1-hop 邻域（含节点描述与关联边描述/限定），
 评估跨范式系统（GraphRAG / LightRAG 节点描述、Onestep/Twostage 三元组、Ours-*受控边+属性表）对原书事实的
 信息保留率（`entailment` ∈ {0, 0.5, 1}）与认识论保真率（否定/情态/归因是否被压扁或反转）。
+全部断言都评，包括原文否定的、未实现的设想与转述：专门看系统有没有保住这些标记。
+金标实体是跨页的簇，可以跨章，所以每条断言用它所在章的配对（`pairs_for_statement`）把端点映射到系统实体。
 当核心实体均未命中系统窗口子图时自动判 0 分，零裁判 API 开销。
 """
 from __future__ import annotations
@@ -17,6 +19,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, field_validator
 
+from experiments.expkit.gold import chapter_of, is_marked_epistemic, plain_modality
 from experiments.scoring.judges import extract_json
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "judge_fact_retention.md"
@@ -38,20 +41,12 @@ class FactRetentionVerdict(BaseModel):
         return fv
 
 
-# 情态列（modality）表示“平铺直叙”的取值：字段规范与金标的默认值是 stated；factual 是早期夹具的写法，
-# 同样视为无标记。其余取值（uncertain / hypothetical / attributed_claim）才是带认识论标记。
-PLAIN_MODALITY = ("stated", "factual")
-
-
-def _plain_if_blank(value: object) -> str:
-    return str(value or "").strip().lower() or "stated"
-
-
-def is_marked_epistemic(stmt: dict) -> bool:
-    pol = str(stmt.get("polarity") or "affirmed").strip().lower()
-    mod = _plain_if_blank(stmt.get("modality"))
-    attr = str(stmt.get("attribution") or "").strip()
-    return (pol != "affirmed") or (mod not in PLAIN_MODALITY) or bool(attr)
+def pairs_for_statement(g2s_by_chapter: dict, statement: dict) -> dict[str, str]:
+    """一条断言所在章的配对（金标实体编号 → 系统实体编号）。只有一组（键是 None）时就用那一组。"""
+    if None in g2s_by_chapter or not statement.get("id"):
+        return g2s_by_chapter.get(None, {})
+    page = str(statement["id"]).split(":")[0]
+    return g2s_by_chapter.get(chapter_of(page) if re.fullmatch(r"c\d+-\d+", page) else None, {})
 
 
 class FactRetentionMetric:
@@ -73,17 +68,18 @@ class FactRetentionMetric:
                 "auto_zero": True,
                 "reason": "核心实体未命中系统子图",
             }
-        slots = f"subj={statement.get('subj', '')}, pred={statement.get('pred', '')}, obj={statement.get('obj', '')}"
-        quals = statement.get("qualifiers") or "{}"
-        if not isinstance(quals, str):
-            quals = json.dumps(quals, ensure_ascii=False)
+        relation = statement.get("kind") == "relation"
+        subject = statement.get("_subject_name") or str(statement.get("subject", ""))
+        object_ = (statement.get("_object_name") if relation else None) or str(statement.get("object", ""))
+        slots = f"subj={subject}, pred={statement.get('predicate', '')}, obj={object_}"
+        qualifiers = statement.get("qualifiers") or {}
         prompt = (
-            self._tpl.replace("{FACT_TEXT}", str(statement.get("quote") or statement.get("text") or ""))
+            self._tpl.replace("{FACT_TEXT}", str(statement.get("evidence", {}).get("quote") or ""))
             .replace("{FACT_SLOTS}", slots)
-            .replace("{POLARITY}", str(statement.get("polarity") or "affirmed"))
-            .replace("{MODALITY}", _plain_if_blank(statement.get("modality")))
-            .replace("{ATTRIBUTION}", str(statement.get("attribution") or ""))
-            .replace("{QUALIFIERS}", quals)
+            .replace("{POLARITY}", str(qualifiers.get("polarity") or "affirmed"))
+            .replace("{MODALITY}", plain_modality(qualifiers.get("modality")))
+            .replace("{ATTRIBUTION}", str(qualifiers.get("attribution") or ""))
+            .replace("{QUALIFIERS}", json.dumps(qualifiers, ensure_ascii=False))
             .replace("{SUBGRAPH_CONTEXT}", subgraph_context.strip())
         )
         text, _ = self.judge.chat([{"role": "user", "content": prompt}])
@@ -123,19 +119,19 @@ def statement_neighborhood(
     所以按不同的单端边上限取上下文只是取前几条（见 `render_statement_context`），不必每个上限再扫一遍。
 
     排序规则（M5 相关性与确定性选边：消除 CSV 文件顺序截断对高产出系统的负向偏差，且不使用受控词表防契约偏见）：
-    优先保留另一端实体名或边文本与原书断言 `quote/text` 共享实词 token 的边，再按确定性 SHA-256 键排序
+    优先保留另一端实体名或边文本与原书断言的证据引文共享实词 token 的边，再按确定性 SHA-256 键排序
     （与输入文件行序无关）。
     """
     entity_meta = entity_meta or {}
     relation_meta = relation_meta or {}
 
-    kind = str(statement.get("statement_kind") or "relational").strip()
+    kind = str(statement.get("kind") or "relation").strip()
     matched_sids: list[str] = []
-    subj_sid = g2s.get(str(statement.get("subj", "")))
+    subj_sid = g2s.get(str(statement.get("subject", "")))
     if subj_sid and subj_sid in sys_entities:
         matched_sids.append(subj_sid)
-    if kind == "relational":
-        obj_sid = g2s.get(str(statement.get("obj", "")))
+    if kind == "relation":
+        obj_sid = g2s.get(str(statement.get("object", "")))
         if obj_sid and obj_sid in sys_entities and obj_sid not in matched_sids:
             matched_sids.append(obj_sid)
     if not matched_sids:
@@ -156,7 +152,7 @@ def statement_neighborhood(
 
     target_set = set(matched_sids)
     stmt_tokens = _content_tokens(
-        f"{statement.get('quote') or statement.get('text') or ''} {statement.get('obj') or ''}"
+        f"{statement.get('evidence', {}).get('quote') or ''} {statement.get('object') or ''}"
     )
 
     direct_rels: list[tuple[str, dict]] = []
@@ -280,8 +276,8 @@ def _aggregate_verdict_rows(rows: list[dict]) -> dict:
         if n_marked else None
     )
     by_kind: dict[str, dict] = {}
-    for kname in ("relational", "attribute"):
-        k_rows = [r for r in rows if r.get("statement_kind") == kname]
+    for kname in ("relation", "attribute"):
+        k_rows = [r for r in rows if r.get("kind") == kname]
         if k_rows:
             by_kind[kname] = {
                 "n_statements": len(k_rows),
@@ -290,7 +286,7 @@ def _aggregate_verdict_rows(rows: list[dict]) -> dict:
     return {
         "n_statements": n_stmt,
         "fact_retention_rate": fact_rate,
-        "by_statement_kind": by_kind,
+        "by_kind": by_kind,
         "n_epistemic_marked": n_marked,
         "n_epistemic_present": n_marked_present,
         "marked_fact_retention_rate": marked_retention,
@@ -309,6 +305,7 @@ def score_fact_retention(
     max_edges_per_node: int = 12,
     include_descriptions: bool = True,
     resolved_disputes: dict[tuple[str, str], dict] | None = None,
+    names: dict[str, str] | None = None,
     summary_filename: str = "fact-retention-summary.json",
     _verdict_cache: dict[tuple[str, str, str | None], dict] | None = None,
 ) -> dict:
@@ -326,14 +323,13 @@ def score_fact_retention(
     out.mkdir(parents=True, exist_ok=True)
     resolved_disputes = resolved_disputes or {}
 
-    eval_stmts = [
-        s for s in statements
-        if str(s.get("statement_kind") or "relational") in ("relational", "attribute")
-    ]
-    stmt_kind_by_id = {
-        str(s.get("statement_id") or s.get("id") or f"stmt_{idx}"): str(s.get("statement_kind") or "relational")
-        for idx, s in enumerate(eval_stmts)
-    }
+    # 全部断言都评；给裁判看的主语、宾语用金标实体的名称，不用编号
+    names = names or {}
+    eval_stmts = [{
+        **s, "_subject_name": names.get(s["subject"], s["subject"]),
+        "_object_name": names.get(s["object"], s["object"]) if s["kind"] == "relation" else s["object"],
+    } for s in statements]
+    stmt_kind_by_id = {str(s["id"]): str(s["kind"]) for s in eval_stmts}
 
     metrics_by_judge = []
     for j in judges:
@@ -356,11 +352,11 @@ def score_fact_retention(
             )
 
         for idx, stmt in enumerate(eval_stmts):
-            sid = str(stmt.get("statement_id") or stmt.get("id") or f"stmt_{idx}")
+            sid = str(stmt["id"])
             st_meta: dict = {}
             # 邻域只扫一遍；正式评分用 max_edges_per_node，8 与 24 两个上限只用来报“上限不变率”
             neighborhood = statement_neighborhood(
-                stmt, sg.get("g2s", {}), sg.get("entities", {}), sg.get("relations", []),
+                stmt, pairs_for_statement(sg.get("g2s", {}), stmt), sg.get("entities", {}), sg.get("relations", []),
                 sg.get("entity_meta"), sg.get("relation_meta"), include_descriptions=include_descriptions,
             )
             ctx = render(neighborhood, max_edges_per_node, st_meta)
@@ -382,7 +378,7 @@ def score_fact_retention(
                     "judge": jname,
                     "system": sys_name,
                     "statement_id": sid,
-                    "statement_kind": stmt_kind_by_id.get(sid, "relational"),
+                    "kind": stmt_kind_by_id[sid],
                     "score": res["score"],
                     "fact_present": res.get("fact_present", float(res["score"]) > 0.0),
                     "epistemic_preserved": res["epistemic_preserved"],
@@ -485,7 +481,7 @@ def score_fact_retention(
                 )
             merged_stmt_rows.append({
                 "statement_id": sid,
-                "statement_kind": stmt_kind_by_id.get(sid, "relational"),
+                "kind": stmt_kind_by_id[sid],
                 "score": sc,
                 "fact_present": fp,
                 "epistemic_preserved": ep_val,
@@ -498,7 +494,7 @@ def score_fact_retention(
             j_rows = [
                 {
                     "statement_id": r["statement_id"],
-                    "statement_kind": r.get("statement_kind", "relational"),
+                    "kind": r["kind"],
                     "score": float(r["score"]),
                     "fact_present": bool(r.get("fact_present")) or float(r["score"]) > 0.0,
                     "epistemic_preserved": r["epistemic_preserved"],
@@ -537,6 +533,7 @@ def score_fact_retention_dual(
     dispute_gap: float,
     max_edges_per_node: int = 12,
     resolved_disputes: dict[tuple[str, str], dict] | None = None,
+    names: dict[str, str] | None = None,
 ) -> dict:
     """M3 双版对照评分：同时产出 (a) 纯结构版（禁用节点/边描述，主表）与 (b) 完整版（上限参照）。
 
@@ -556,6 +553,7 @@ def score_fact_retention_dual(
         max_edges_per_node=max_edges_per_node,
         include_descriptions=False,
         resolved_disputes=resolved_disputes,
+        names=names,
         summary_filename="fact-retention-structure-only.json",
         _verdict_cache=cache,
     )
@@ -572,6 +570,7 @@ def score_fact_retention_dual(
         max_edges_per_node=max_edges_per_node,
         include_descriptions=True,
         resolved_disputes=resolved_disputes,
+        names=names,
         summary_filename="fact-retention-full.json",
         _verdict_cache=cache,
     )
@@ -595,30 +594,18 @@ def score_fact_retention_dual(
     return combined
 
 
-def _normalize_gold_statement(row: dict) -> dict:
-    """兼容 Schema v3 statements.csv 列名（subj_gold_id/obj_gold_id/obj_literal/evidence_quote）。"""
-    out = dict(row)
-    if not out.get("subj") and out.get("subj_gold_id"):
-        out["subj"] = out["subj_gold_id"]
-    if not out.get("obj"):
-        out["obj"] = out.get("obj_gold_id") or out.get("obj_literal") or ""
-    if not out.get("quote") and out.get("evidence_quote"):
-        out["quote"] = out["evidence_quote"]
-    return out
-
-
 def main(argv: list[str] | None = None) -> None:
     import argparse
     from experiments.expkit import run_bundle
     from experiments.expkit.eval import window_scope
-    from experiments.expkit import inputs
+    from experiments.expkit.gold import load_gold, load_matches
     from experiments.expkit.match import match_table
     from experiments.scoring import judge_layer
 
     ap = argparse.ArgumentParser(description="E1 事实保留评分（原子事实保留率与认识论保真率）CLI")
     ap.add_argument("--runs", required=True, help="运行根目录（如 experiments/data/runs）")
-    ap.add_argument("--gold", required=True, help="金标目录（含 statements.csv 与 entity_matches.csv）")
-    ap.add_argument("--windows", default=None, help="窗口目录（启用纯书内窗口子图投影）")
+    ap.add_argument("--gold", required=True, help="金标目录（entities.jsonl、statements.jsonl 与 entity_matches.csv）")
+    ap.add_argument("--windows", default=None, help="窗口目录（启用纯书内窗口子图投影；逐章取配对）")
     ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--judges", default=None, help="可选：逗号分隔裁判角色；不传则用 --config 里的 judges")
     ap.add_argument("--models", default="experiments/configs/models.json")
@@ -635,10 +622,14 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     gold_dir = Path(args.gold)
-    stmts = [_normalize_gold_statement(r) for r in inputs.read_csv_rows(gold_dir / "statements.csv")]
+    gold = load_gold(gold_dir)
+    stmts = list(gold.statements)
     if args.limit is not None and args.limit > 0:
         stmts = stmts[: args.limit]
-    matches = inputs.read_csv_rows(gold_dir / "entity_matches.csv")
+    names = {entity["id"]: entity["name"] for entity in gold.entities}
+    matches = load_matches(gold_dir)
+    if not matches and not (gold_dir / "entity_matches.csv").exists():
+        raise FileNotFoundError(f"核心文件缺失：{gold_dir / 'entity_matches.csv'}")
 
     resolved_map: dict[tuple[str, str], dict] = {}
     if args.resolved_disputes and Path(args.resolved_disputes).is_file():
@@ -666,17 +657,29 @@ def main(argv: list[str] | None = None) -> None:
     for ref in run_refs:
         rdir = ref.run_dir
         b = run_bundle.load_run_bundle(rdir)   # 限定表重复键、文件读不动，在打开运行产物时报错
-        proj = (
-            window_scope.project_run_to_window(rdir, args.windows)
-            if args.windows else window_scope.filter_book_run(rdir)
-        )
-        # 这一轮没有已确认配对落进评测范围时，这里就拒评并点名轮次
-        pairs = match_table.confirmed_pairs_for_run(
-            matches, ref.system, ref.run_id, proj["entities"], track=ref.track
-        )
-        g2s = {m["gold_id"]: m["sys_id"] for m in pairs}
+        # 金标实体可以跨章：带了窗口目录就逐章取配对，每条断言用它所在章的那一份；否则只有一组
+        if args.windows:
+            g2s_by_chapter: dict = {}
+            for chapter in gold.chapters:
+                proj_ch = window_scope.project_run_to_window(rdir, args.windows, chapters=(chapter,))
+                pairs_ch = match_table.confirmed_pairs_for_run(
+                    matches, ref.system, ref.run_id, proj_ch["entities"], track=ref.track,
+                    gold_entities={entity["id"] for entity in gold.entities_in(chapter)},
+                    chapter=chapter, allow_empty_landed=True)
+                g2s_by_chapter[chapter] = {m["gold_id"]: m["sys_id"] for m in pairs_ch}
+            proj = window_scope.project_run_to_window(rdir, args.windows)
+            if proj["entities"] and not any(g2s_by_chapter.values()):
+                # 这一轮没有已确认配对落进评测范围：按单组口径再取一次，让取配对的函数照常拒评并点名轮次
+                match_table.confirmed_pairs_for_run(
+                    matches, ref.system, ref.run_id, proj["entities"], track=ref.track,
+                    gold_entities={entity["id"] for entity in gold.entities})
+        else:
+            proj = window_scope.filter_book_run(rdir)
+            pairs = match_table.confirmed_pairs_for_run(
+                matches, ref.system, ref.run_id, proj["entities"], track=ref.track)
+            g2s_by_chapter = {None: {m["gold_id"]: m["sys_id"] for m in pairs}}
         subgraphs[ref.round_key(multi_track)] = {
-            "g2s": g2s,
+            "g2s": g2s_by_chapter,
             "entities": proj["entities"],
             "relations": proj["relations"],
             "entity_meta": proj["entity_meta"],
@@ -702,6 +705,7 @@ def main(argv: list[str] | None = None) -> None:
             dispute_gap=cfg["dispute_score_gap"],
             max_edges_per_node=args.max_edges_per_node,
             resolved_disputes=resolved_map,
+            names=names,
         )
     else:
         score_fact_retention(
@@ -710,6 +714,7 @@ def main(argv: list[str] | None = None) -> None:
             max_edges_per_node=args.max_edges_per_node,
             include_descriptions=(args.context_mode == "full"),
             resolved_disputes=resolved_map,
+            names=names,
         )
     print(f"fact-retention summary written: {Path(args.out) / 'fact-retention-summary.json'}")
 

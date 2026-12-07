@@ -1,11 +1,11 @@
 """QA 题集生成 CLI（全确定性：种子可复现、零 LLM 成本）。
 
 唯一权威管道（独立于被测 `04-knowledge/tables`）：
-从独立窗口金标（`--gold-dir` + `--windows-dir` + `--chapters 7,15`）生成 120 道题：
-- 题面使用原书自然实体名 `canonical_name`（不泄漏 `KB` 特有的 `中文名（English name）` 拼接格式）；
-- 原书证据行号统一映射并核验至第 7、15 章标准全文 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md`；
+从一个金标目录（`--gold-dir`，两张 JSONL）与它覆盖的页块（`--windows-dir`，`--chapters 7,15`）生成 120 道题：
+- 题面使用原书自然实体名：金标实体的 `name` 与各处提及的写法，不泄漏 KB 特有的 `中文名（English name）` 拼接格式；
+- 有据题的证据行号由断言证据在页块内的偏移经窗口表换算成原书行号（`experiments.expkit.gold.line_numbers`）；
 - 多跳题优先选取双边来自不同段落的跨段整合题（`provenance.cross_segment=true`）；
-- 无据题在排除全部金标边/断言及同段共现后，进一步扫描第 7、15 章全文确认零同段/相邻段共现，并标记待人工原书终审。
+- 无据题在排除全部金标关系/断言及同段共现后，进一步扫描第 7、15 章全文确认零同段/相邻段共现，并标记待人工原书终审。
 """
 from __future__ import annotations
 
@@ -16,10 +16,15 @@ import re
 from pathlib import Path
 
 from experiments.expkit import inputs
+from experiments.expkit.gold import PREDICATES_CONFIG, Gold, line_numbers, load_gold, load_pages, load_vocabulary
+from experiments.expkit.match import predicates
 from experiments.expkit.qa import qa, retrieval
 from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 
-GOLD_CONSUMED = ("entities.csv", "relations.csv", "statements.csv", "mentions.csv")
+#: 出题读的金标文件；`qa.meta.json` 记它们的哈希
+GOLD_CONSUMED = ("entities.jsonl", "statements.jsonl")
+#: 实体的别名取自各处提及的写法；短于这个长度的提法不作别名，免得一个词尾在答案里乱命中
+MIN_ALIAS_CHARS = 3
 
 _DEICTIC_PREFIX_RE = re.compile(
     r"^(?:his|her|their|its|my|our|this|these|those|some|many|several|other|another|"
@@ -58,40 +63,51 @@ def is_specific_named_entity(name: str, etype: str = "") -> bool:
     return has_cap_or_cjk
 
 
-def _locate_span_in_chapter(
-    quote_or_seg_text: str,
-    ch_norm_lines: list[str],
-    norm_fn,
-) -> str | None:
-    """在整章 Markdown 的逐行归一化文本中定位引文或窗口段对应的闭区间行号 L<start>-<end>。"""
-    q = norm_fn(quote_or_seg_text)
-    if not q:
-        return None
-    # 1) 单行完整包含
-    for idx, ln in enumerate(ch_norm_lines):
-        if ln and q in ln:
-            return f"L{idx + 1}-{idx + 1}"
-    # 2) 小滑动窗口（2..25 行）完整包含（覆盖跨行断句引文与整段文本）
-    probe_head = q[: min(45, len(q))]
-    cand_starts = [idx for idx, ln in enumerate(ch_norm_lines) if ln and probe_head[:20] in ln]
-    if not cand_starts:
-        # 句首可能跨行折断：退用 20 字符内部锚点搜寻候选行
-        mid = q[: min(25, len(q))]
-        cand_starts = [
-            idx for idx in range(len(ch_norm_lines))
-            if mid in " ".join(x for x in ch_norm_lines[idx: min(len(ch_norm_lines), idx + 3)] if x)
-        ]
-    for st in cand_starts:
-        acc = ""
-        for ed in range(st, min(len(ch_norm_lines), st + 30)):
-            if ch_norm_lines[ed]:
-                acc = f"{acc} {ch_norm_lines[ed]}".strip() if acc else ch_norm_lines[ed]
-            if q in acc:
-                return f"L{st + 1}-{ed + 1}"
-    return None
+def relation_rows_from_gold(gold: Gold, pages: dict | None = None) -> list[dict]:
+    """金标里谓词在词表中的关系断言，改写成出题器用的关系行；题集检查核对单跳题的答案时也用它。
+
+    一条断言一行，编号就是断言编号（题的 `provenance.kb_refs` 记它）。限定取自 `qualifiers`，是否对称查谓词表。
+    给了 `pages`（窗口表里的页块）时，证据的原书文件与行号跨度由断言证据在页块内的偏移换算。
+    谓词在词表外的关系断言没有题面模板，不出题，这里也就没有它的行。
+    """
+    vocabulary = load_vocabulary()
+    symmetric = predicates.symmetric_predicates(PREDICATES_CONFIG)
+    rows: list[dict] = []
+    for statement in gold.statements:
+        if statement["kind"] != "relation" or statement["predicate"] not in vocabulary:
+            continue
+        source_file = source_span = ""
+        if pages is not None:
+            page = pages.get(statement["id"].split(":")[0])
+            if page is None:
+                raise ValueError(f"金标断言 {statement['id']} 所在的页块不在窗口表里")
+            first, last = line_numbers(page, statement["evidence"]["start"], statement["evidence"]["end"])
+            source_file, source_span = page["source_file"], f"L{first}-{last}"
+        qualifiers = statement["qualifiers"]
+        rows.append({
+            "relation_id": statement["id"],
+            "subject_ku_id": statement["subject"],
+            "object_ku_id": statement["object"],
+            "predicate": statement["predicate"],
+            "time": str(qualifiers.get("time") or ""),
+            "role": str(qualifiers.get("role") or ""),
+            "scope": str(qualifiers.get("scope") or ""),
+            "polarity": str(qualifiers.get("polarity") or "affirmed").strip().lower(),
+            "modality": str(qualifiers.get("modality") or "stated"),
+            "attribution": str(qualifiers.get("attribution") or ""),
+            "symmetric": statement["predicate"] in symmetric,
+            "origin": "book",
+            "status": "formal",
+            "source_id": statement["segment_id"],
+            "segment_ids": statement["segment_id"],
+            "source_file": source_file,
+            "source_span": source_span,
+            "source_origin_tag": "window_gold_ch7_15",
+        })
+    return rows
 
 
-def generate_from_window_gold(
+def generate_from_gold(
     gold_dir: Path | str,
     windows_dir: Path | str,
     out: Path | str,
@@ -101,68 +117,28 @@ def generate_from_window_gold(
     sources_root: Path | str | None = None,
     chapters: tuple[int, ...] = (7, 15),
 ) -> list[dict]:
-    """M8/M9/M11 方案 A：从独立于被测 KB 的窗口金标与第 7、15 章原文生成 120 题。"""
-    from experiments.expkit.analysis import spans
+    """M8/M9/M11 方案 A：从一个独立于被测知识库的金标目录与第 7、15 章原文生成 120 题。
+
+    `sources_root`（原书 Markdown 的根目录）只用来给无据题查两章全文里的邻近共现；有据题的证据行号取自窗口表。
+    """
     from experiments.expkit.eval import window_scope
 
-    gp = Path(gold_dir)
-    wp = Path(windows_dir)
+    gp, wp = Path(gold_dir), Path(windows_dir)
     sroot = Path(sources_root) if sources_root is not None else inputs.REPO_ROOT
-    resolver = spans.make_resolver(sroot)
+    gold = load_gold(gp)
+    pages = load_pages(wp)
+    missing = sorted(set(gold.pages()) - set(pages))
+    if missing:
+        raise ValueError(f"金标覆盖的页块不在窗口表里：{', '.join(missing[:5])}（共 {len(missing)} 页）")
+    rel_rows = relation_rows_from_gold(gold, pages)
 
-    ent_rows = list(inputs.read_csv_rows(gp / "entities.csv"))
-    rel_rows = list(inputs.read_csv_rows(gp / "relations.csv"))
-    stmt_rows = list(inputs.read_csv_rows(gp / "statements.csv")) if (gp / "statements.csv").exists() else []
-    mention_rows = list(inputs.read_csv_rows(gp / "mentions.csv")) if (gp / "mentions.csv").exists() else []
-
-    # 加载指定章节全文及逐行/逐段归一化索引（既做行号映射，也做无据题全章零共现核验）
-    ch_rel_files: dict[int, str] = {}
-    ch_norm_lines: dict[int, list[str]] = {}
+    # 指定章节的全文（逐行归一化）：给无据题查两章全文里有没有同段或相邻段共现
     ch_norm_paras: dict[int, list[str]] = {}
     for ch in chapters:
         ch_md = sroot / "02-sources" / "02-Markdown" / f"{ch:02d}_CHP-{ch}.md"
         if ch_md.exists():
-            raw = ch_md.read_text(encoding="utf-8-sig")
-            ch_rel_files[ch] = f"02-sources/02-Markdown/{ch:02d}_CHP-{ch}.md"
-            lines = raw.splitlines()
-            ch_norm_lines[ch] = [window_scope.norm_text(ln) for ln in lines]
-            ch_norm_paras[ch] = [window_scope.norm_text(ln) for ln in lines if window_scope.norm_text(ln)]
-
-    # 窗口段 -> 标准整章文件行号映射（若单测夹具无整章文件则回退窗口原文件行号）
-    seg_to_span: dict[str, tuple[str, str, int]] = {}
-    for ch in chapters:
-        w_csv = wp / f"windows-ch{ch}.csv"
-        if not w_csv.exists():
-            continue
-        for w in inputs.read_csv_rows(w_csv):
-            sid = w["segment_id"]
-            mapped_span = None
-            if ch in ch_norm_lines:
-                mapped_span = _locate_span_in_chapter(
-                    w.get("text", ""), ch_norm_lines[ch], window_scope.norm_text
-                )
-            if mapped_span and resolver(ch_rel_files[ch], mapped_span) is not None:
-                seg_to_span[sid] = (ch_rel_files[ch], mapped_span, ch)
-            else:
-                seg_to_span[sid] = (w["source_file"], f"L{w['line_start']}-{w['line_end']}", ch)
-
-    # 精确引文级行号索引：(subj, pred, obj) -> 整章精确句跨度
-    stmt_quote_by_triple: dict[tuple[str, str, str], tuple[str, str]] = {}
-    all_linked_pairs: set[tuple[str, str]] = set()
-    for st in stmt_rows:
-        sg = str(st.get("subj_gold_id") or "").strip()
-        og = str(st.get("obj_gold_id") or "").strip()
-        if sg and og:
-            all_linked_pairs.add((sg, og))
-            all_linked_pairs.add((og, sg))
-        seg_id = str(st.get("segment_id") or "").strip()
-        quote = str(st.get("evidence_quote") or "").strip()
-        if sg and og and quote and seg_id in seg_to_span:
-            _, _, ch = seg_to_span[seg_id]
-            if ch in ch_norm_lines:
-                q_span = _locate_span_in_chapter(quote, ch_norm_lines[ch], window_scope.norm_text)
-                if q_span and resolver(ch_rel_files[ch], q_span) is not None:
-                    stmt_quote_by_triple.setdefault((sg, str(st.get("pred") or ""), og), (ch_rel_files[ch], q_span))
+            lines = ch_md.read_text(encoding="utf-8-sig").splitlines()
+            ch_norm_paras[ch] = [norm for norm in map(window_scope.norm_text, lines) if norm]
 
     # 构造自然显示名（禁用中文+英文括号拼接，消除对 KB 的词汇偏袒）与别名表
     names: dict[str, tuple[str, str]] = {}
@@ -170,16 +146,16 @@ def generate_from_window_gold(
     extra_aliases: dict[str, list[str]] = {}
     specific_ids: set[str] = set()
     ent_segs: dict[str, set[str]] = {}
+
     def _is_all_caps_heading(s: str) -> bool:
         return len(s) >= 5 and s.isupper() and any(c.isalpha() for c in s)
 
-    for e in ent_rows:
-        gid = e["gold_id"]
-        cname = " ".join(str(e.get("canonical_name") or e.get("name") or gid).split()).strip()
+    for e in gold.entities:
+        gid = e["id"]
+        cname = " ".join(str(e["name"] or gid).split()).strip()
         raw_als = [
-            " ".join(x.split()).strip()
-            for x in str(e.get("aliases_in_window") or "").split(";")
-            if " ".join(x.split()).strip()
+            alias for alias in dict.fromkeys(" ".join(m["text"].split()).strip() for m in e["mentions"])
+            if len(alias) >= MIN_ALIAS_CHARS
         ]
         # 若默认规范名是全大写章节小标题（如 ANGELO QUERINI），优先提升窗口内正常大小写形式为主名
         if _is_all_caps_heading(cname):
@@ -187,7 +163,7 @@ def generate_from_window_gold(
             if mixed:
                 cname = max(mixed, key=lambda x: (len(x.split()), len(x)))
         names[gid] = (cname, "")
-        ent_types[gid] = str(e.get("type") or "").strip().lower()
+        ent_types[gid] = str(e["type"] or "").strip().lower()
         als: list[str] = []
         if cname.lower().startswith("the ") and len(cname) > 7:
             bare_c = cname[4:].strip()
@@ -213,70 +189,25 @@ def generate_from_window_gold(
                     if bare_a and bare_a not in als and bare_a != cname:
                         als.append(bare_a)
         extra_aliases[gid] = als
-        if is_specific_named_entity(cname, e.get("type", "")):
+        if is_specific_named_entity(cname, e["type"]):
             specific_ids.add(gid)
-        segs = {x.strip() for x in str(e.get("segment_ids") or "").split(";") if x.strip()}
-        if segs:
-            ent_segs[gid] = segs
+        ent_segs[gid] = ({pages[p]["segment_id"] for p in e["pages"]}
+                         | {m["segment_id"] for m in e["mentions"]})
 
-    for m in mention_rows:
-        gid = str(m.get("gold_id") or "").strip()
-        sid = str(m.get("segment_id") or "").strip()
-        if gid and sid:
-            ent_segs.setdefault(gid, set()).add(sid)
-
-    # 将窗口金标关系适配为 qa 生成器统一行格式（过滤含局部泛称端点的关系以确保题面自足）
-    adapted_rels: list[dict] = []
-    for r in rel_rows:
-        s_id, o_id = r["subj"], r["obj"]
-        all_linked_pairs.add((s_id, o_id))
-        all_linked_pairs.add((o_id, s_id))
-        if s_id not in specific_ids or o_id not in specific_ids:
-            continue
-        r_segs = [x.strip() for x in str(r.get("segment_ids") or "").split(";") if x.strip()]
-        chosen_sf, chosen_ss = "", ""
-        hit_q = stmt_quote_by_triple.get((s_id, r["pred"], o_id))
-        if hit_q is not None:
-            chosen_sf, chosen_ss = hit_q
-        else:
-            for seg_id in r_segs:
-                if seg_id in seg_to_span:
-                    chosen_sf, chosen_ss, _ = seg_to_span[seg_id]
-                    break
-        if not chosen_sf or not chosen_ss:
-            continue
-        adapted_rels.append({
-            "relation_id": r["id"],
-            "subject_ku_id": s_id,
-            "object_ku_id": o_id,
-            "predicate": r["pred"],
-            "time": str(r.get("time") or "").strip(),
-            "role": str(r.get("role") or "").strip(),
-            "scope": str(r.get("scope") or "").strip(),
-            "polarity": str(r.get("polarity") or "affirmed").strip(),
-            "modality": str(r.get("modality") or "stated").strip(),
-            "attribution": str(r.get("attribution") or "").strip(),
-            "symmetric": str(r.get("symmetric") or "").strip().lower() == "true",
-            "origin": "book",
-            "status": "formal",
-            "source_id": ";".join(r_segs),
-            "segment_ids": ";".join(r_segs),
-            "source_file": chosen_sf,
-            "source_span": chosen_ss,
-            "source_origin_tag": "window_gold_ch7_15",
-        })
+    # 只留两端都是特指专名的关系（题面自足）；金标里有断言连着的实体对不拿去出无据题
+    adapted_rels = [r for r in rel_rows if r["subject_ku_id"] in specific_ids and r["object_ku_id"] in specific_ids]
+    linked = {(s["subject"], s["object"]) for s in gold.statements if s["kind"] == "relation"}
+    all_linked_pairs: set[tuple[str, str]] = linked | {(o, s) for s, o in linked}
 
     rows: list[dict] = []
     rows += qa.gen_single_hop(
-        adapted_rels, names, counts.get("single", 0), seed,
-        resolver=resolver, extra_aliases=extra_aliases,
+        adapted_rels, names, counts.get("single", 0), seed, extra_aliases=extra_aliases,
     )
     rows += qa.gen_multi_hop(
-        adapted_rels, names, counts.get("multi", 0), seed,
-        resolver=resolver, extra_aliases=extra_aliases,
+        adapted_rels, names, counts.get("multi", 0), seed, extra_aliases=extra_aliases,
     )
     rows += qa.gen_qualifier(
-        adapted_rels, names, counts.get("qualifier", 0), seed, resolver=resolver,
+        adapted_rels, names, counts.get("qualifier", 0), seed,
     )
 
     # M9 无据题生成：特指专名实体对 ∧ 无金标关系/断言 ∧ 无同段共现 ∧ 在第7、15章全文无同段或相邻段共现
@@ -371,6 +302,7 @@ def generate_from_window_gold(
     cross_seg_multi = sum(
         1 for r in rows if r["qtype"] == "multi" and r.get("provenance", {}).get("cross_segment")
     )
+    relation_statements = sum(1 for s in gold.statements if s["kind"] == "relation")
     meta = {
         "pipeline": "independent_window_gold_ch7_15",
         "chapters": list(chapters),
@@ -383,10 +315,12 @@ def generate_from_window_gold(
         "origin_policy": "independent_window_gold_ch7_15__natural_names__raw_chapter_verified_unsupported",
         "shortfall": {t: counts.get(t, 0) - gen_counts[t] for t in gen_counts},
         "skips": {
-            "non_specific_or_unmapped_relations_skipped": len(rel_rows) - len(adapted_rels),
-            "generic_entities_filtered": len(ent_rows) - len(specific_ids),
+            # 没出题的关系断言：谓词在词表外的、有一端是泛称的、原文否定的
+            "relation_statements_without_a_question": relation_statements - sum(
+                1 for r in adapted_rels if r["polarity"] != "negated"),
+            "generic_entities_filtered": len(gold.entities) - len(specific_ids),
         },
-        "gold_sha256": {name: _sha256(gp / name) for name in GOLD_CONSUMED if (gp / name).exists()},
+        "gold_sha256": {name: _sha256(gp / name) for name in GOLD_CONSUMED},
     }
     out_path.with_name("qa.meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -398,16 +332,16 @@ def main(argv: list[str] | None = None) -> None:
     import argparse
 
     ap = argparse.ArgumentParser(
-        description="QA 题集生成（基于独立窗口金标与第 7、15 章原文，零依赖 04-knowledge/tables）"
+        description="QA 题集生成（基于独立于被测知识库的金标目录与第 7、15 章原文，零依赖 04-knowledge/tables）"
     )
     ap.add_argument("--gold-dir", required=True,
-                    help="独立于被测 KB 的窗口金标目录（如 experiments/data/gold/adjudicated 或 adapted-synth-draft）")
+                    help="金标目录（如 experiments/data/gold/adjudicated；空跑用 experiments/data/drafting/synth-draft）")
     ap.add_argument("--windows-dir", default=DEFAULT_WINDOWS_DIR,
-                    help="配对的原文窗口目录")
+                    help="金标覆盖的页块所在的窗口目录")
     ap.add_argument("--chapters", default="7,15", help="章节范围（默认 7,15）")
     ap.add_argument("--out", required=True, help="输出 qa.jsonl 路径")
     ap.add_argument("--sources-root", default=str(inputs.REPO_ROOT),
-                    help="原书 Markdown 解析根目录（核验每条证据行号真实存在）")
+                    help="原书 Markdown 解析根目录（无据题查两章全文的邻近共现）")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--n-single", type=int, default=50)
     ap.add_argument("--n-multi", type=int, default=35)
@@ -417,7 +351,7 @@ def main(argv: list[str] | None = None) -> None:
     counts = {"single": args.n_single, "multi": args.n_multi,
               "qualifier": args.n_qualifier, "unsupported": args.n_unsupported}
     chs = tuple(sorted(retrieval.parse_chapters_arg(args.chapters) or (7, 15)))
-    rows = generate_from_window_gold(
+    rows = generate_from_gold(
         gold_dir=args.gold_dir,
         windows_dir=args.windows_dir,
         out=args.out,

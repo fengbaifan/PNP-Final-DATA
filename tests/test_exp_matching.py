@@ -1,6 +1,10 @@
-import csv
 import json
 
+from gold_fixture import (
+    add_mention, make_entity, make_page, make_statement, write_custom_gold, write_pages,
+)
+
+from experiments.expkit.gold import load_gold, load_matches
 from experiments.expkit.match import matching
 class FakeClient:
     def __init__(self, content):
@@ -155,30 +159,21 @@ def test_match_entities_funnel_scales_above_1600_without_error():
 
 
 def test_match_entities_funnel_tier1_span_anchor():
-    gold = {"g1": {"name": "Il Bamboccio", "type": "person"}}
+    page = make_page("c7-01", "Il Bamboccio worked here.")
+    gold = {"c7-01:e1": make_entity(page, 1, "Il Bamboccio", "person", ["Il Bamboccio"])}
     sys_entities = {"s1": {"name": "Pieter van Laer", "type": "person"}}
-    gold_mentions = [{"gold_id": "g1", "segment_id": "chp-7:s1", "start_char": 10, "end_char": 22, "surface": "Il Bamboccio"}]
-    sys_mentions = [{"entity_id": "s1", "segment_id": "chp-7:s1", "start_char": 10, "end_char": 22, "surface": "Il Bamboccio"}]
-    pairs = matching.match_entities_funnel(
-        gold, sys_entities, client=None, gold_mentions=gold_mentions, sys_mentions=sys_mentions
-    )
-    assert len(pairs) == 1
-    assert pairs[0]["gold_id"] == "g1" and pairs[0]["sys_id"] == "s1"
-    assert pairs[0]["tier"] == "tier1_span"
+    sys_mentions = [{"entity_id": "s1", "segment_id": page["segment_id"], "start_char": 0, "end_char": 11,
+                     "surface_form": "Il Bamboccio"}]
+    pairs = matching.match_entities_funnel(gold, sys_entities, client=None, sys_mentions=sys_mentions)
+    assert [(p["gold_id"], p["sys_id"], p["tier"]) for p in pairs] == [("c7-01:e1", "s1", "tier1_span")]
 
 
-def test_funnel_reads_schema_v3_gold_columns():
+def test_matching_takes_aliases_from_mentions_and_edges_by_new_names():
+    """对照侧的别名取自名称与各处提及的文字；对照侧的边按 subject、object、predicate 读，送模型时写成邻居的名称。"""
+    page = make_page("c7-01", "Filippo Farsetti founded an Academy for his contemporaries.")
     gold = {
-        "g_farsetti": {
-            "canonical_name": "His contemporaries",
-            "type": "person",
-            "aliases_in_window": "Filippo Farsetti; Farsetti",
-        },
-        "g_acad": {
-            "canonical_name": "Academy",
-            "type": "institution",
-            "aliases_in_window": "Academy",
-        },
+        "c7-01:e1": make_entity(page, 1, "His contemporaries", "person", ["Filippo Farsetti"]),
+        "c7-01:e2": make_entity(page, 2, "Academy", "institution", ["Academy"]),
     }
     sys_entities = {
         "s1": {"name": "Filippo Farsetti", "type": "person"},
@@ -186,68 +181,65 @@ def test_funnel_reads_schema_v3_gold_columns():
     }
     pairs = matching.match_entities_funnel(gold, sys_entities, client=None)
     by_gid = {p["gold_id"]: p for p in pairs}
-    assert by_gid["g_farsetti"]["sys_id"] == "s1"
-    assert by_gid["g_farsetti"]["tier"] == "tier1_exact"
-    assert by_gid["g_acad"]["sys_id"] == "s2"
-    assert by_gid["g_acad"]["tier"] == "tier1_exact"
+    assert by_gid["c7-01:e1"]["sys_id"] == "s1" and by_gid["c7-01:e1"]["tier"] == "tier1_exact"
+    assert by_gid["c7-01:e2"]["sys_id"] == "s2" and by_gid["c7-01:e2"]["tier"] == "tier1_exact"
+
+    # 名称与提法都对不上精确匹配的，送第三级消歧：提示里带上对照侧的边
+    page = make_page("c7-02", "Barbieri painted the Burial of Saint Petronilla.")
+    barbieri = make_entity(page, 1, "Giovanni Francesco Barbieri", "person", ["Barbieri"])
+    burial = make_entity(page, 2, "The Burial of Saint Petronilla", "work", ["Burial"])
+    gold = {barbieri["id"]: barbieri, burial["id"]: burial}
+    gold_edges = [{"subject": burial["id"], "predicate": "created_by", "object": barbieri["id"]}]
+    sys_entities = {"s1": {"name": "Barbieri the painter", "type": "person"},
+                    "s2": {"name": "Burial of St Petronilla", "type": "work"}}
+    fc = FakeClient(json.dumps([
+        {"gold_id": barbieri["id"], "sys_id": "s1", "match_type": "partial", "confidence": 0.9, "reason": ""},
+        {"gold_id": burial["id"], "sys_id": "s2", "match_type": "partial", "confidence": 0.9, "reason": ""}]))
+    pairs = matching.match_entities_funnel(gold, sys_entities, client=fc, gold_edges=gold_edges)
+
+    assert [(p["gold_id"], p["sys_id"]) for p in pairs] == [(barbieri["id"], "s1"), (burial["id"], "s2")]
+    assert len(fc.prompts) == 1 and "--created_by-->Giovanni Francesco Barbieri" in fc.prompts[0]
+    assert "<--created_by--The Burial of Saint Petronilla" in fc.prompts[0]
+
+
+def _people_gold(gold_dir, names):
+    """一页、几个人物实体、没有断言的金标。"""
+    page = make_page("c7-01", " ".join(names) + " were here.")
+    write_custom_gold(gold_dir, [make_entity(page, k, name, "person", [name]) for k, name in enumerate(names, start=1)], [])
+    return gold_dir
+
+
+def _write_bare_run(run_dir, name):
+    run_dir.mkdir(parents=True)
+    (run_dir / "entities.csv").write_text(f"entity_id,name,type\nent-1,{name},person\n", encoding="utf-8-sig")
+    (run_dir / "relations.csv").write_text("relation_id,subject_id,object_id,predicate,direction,origin\n", encoding="utf-8-sig")
 
 
 def test_cli_match_isolates_rounds_with_identical_sys_ids(tmp_path):
     from experiments.expkit.match import cli_match
 
-    gold = tmp_path / "gold"
-    gold.mkdir()
-    (gold / "entities.csv").write_text(
-        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
-        "g1,Guercino,person,Guercino,s1\n"
-        "g2,Salvator Rosa,person,Salvator Rosa,s1\n",
-        encoding="utf-8-sig",
-    )
-    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
-
+    gold = _people_gold(tmp_path / "gold", ["Guercino", "Salvator Rosa"])
     # 两轮使用完全相同的 sys_id="ent-1"，但在 r1 指向 Guercino、在 r2 指向 Salvator Rosa
-    r1 = tmp_path / "deepseek" / "Onestep" / "r1"
-    r2 = tmp_path / "deepseek" / "Onestep" / "r2"
-    e4 = tmp_path / "deepseek" / "E4" / "perturb" / "reflow-p1"
-    r1.mkdir(parents=True)
-    r2.mkdir(parents=True)
-    e4.mkdir(parents=True)
-    (r1 / "entities.csv").write_text("entity_id,name,type\nent-1,Guercino,person\n", encoding="utf-8-sig")
-    (r1 / "relations.csv").write_text("relation_id,subject_id,object_id,predicate,direction,origin\n", encoding="utf-8-sig")
-    (r2 / "entities.csv").write_text("entity_id,name,type\nent-1,Salvator Rosa,person\n", encoding="utf-8-sig")
-    (r2 / "relations.csv").write_text("relation_id,subject_id,object_id,predicate,direction,origin\n", encoding="utf-8-sig")
-    (e4 / "mentions.csv").write_text("name\nX\n", encoding="utf-8-sig")
+    _write_bare_run(tmp_path / "deepseek" / "Onestep" / "r1", "Guercino")
+    _write_bare_run(tmp_path / "deepseek" / "Onestep" / "r2", "Salvator Rosa")
+    (tmp_path / "deepseek" / "E4" / "perturb" / "reflow-p1").mkdir(parents=True)
+    (tmp_path / "deepseek" / "E4" / "perturb" / "reflow-p1" / "mentions.csv").write_text("name\nX\n", encoding="utf-8-sig")
 
-    cli_match.main([
-        "--runs", str(tmp_path / "deepseek"),
-        "--gold", str(gold),
-        "--no-llm",
-        "--auto-confirm",
-    ])
-    rows = list(csv.DictReader(open(gold / "entity_matches.csv", encoding="utf-8-sig")))
-    assert len(rows) == 2
-    by_run = {(r["system"], r["run_id"]): r for r in rows}
-    assert by_run[("Onestep", "r1")]["gold_id"] == "g1"
-    assert by_run[("Onestep", "r1")]["confirmed"] == "true"
-    assert by_run[("Onestep", "r2")]["gold_id"] == "g2"
-    assert by_run[("Onestep", "r2")]["confirmed"] == "true"
+    cli_match.main(["--runs", str(tmp_path / "deepseek"), "--gold", str(gold), "--no-llm", "--auto-confirm"])
+    assert [(r["system"], r["run_id"], r["gold_id"], r["sys_id"], r["chapter"], r["confirmed"]) for r in load_matches(gold)] == [
+        ("Onestep", "r1", "c7-01:e1", "ent-1", 7, True),
+        ("Onestep", "r2", "c7-01:e2", "ent-1", 7, True),
+    ]
     meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
-    assert set(meta["runs"]["Onestep"].keys()) == {"r1", "r2"}
+    assert set(meta["runs"]["Onestep"]) == {"r1", "r2"} and meta["window_grouping"] == "single_scope"
 
 
 def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
-    """不带 --windows 是全章口径，与 rule_layer 的同类路径同一口径：origin=external 的扩展对象不进匹配表。"""
+    """不带 --windows 是全章口径，与规则层的同类路径同一口径：origin=external 的扩展对象不进匹配表。"""
     from experiments.expkit.match import cli_match
     from experiments.runners import common
 
-    gold = tmp_path / "gold"
-    gold.mkdir()
-    (gold / "entities.csv").write_text(
-        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
-        "g1,Guercino,person,Guercino,s1\ng2,External Lord,person,External Lord,s1\n",
-        encoding="utf-8-sig",
-    )
-    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8-sig")
+    gold = _people_gold(tmp_path / "gold", ["Guercino", "External Lord"])
     common.write_run_dir(
         tmp_path / "glm" / "Ours-Full" / "r1",
         entities=[{"entity_id": "e1", "name": "Guercino", "type": "person"},
@@ -261,49 +253,44 @@ def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
 
     cli_match.main(["--runs", str(tmp_path / "glm"), "--gold", str(gold), "--no-llm", "--auto-confirm"])
 
-    with open(gold / "entity_matches.csv", encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    assert sorted((r["gold_id"], r["sys_id"]) for r in rows) == [("g1", "e1")]
+    assert sorted((r["gold_id"], r["sys_id"]) for r in load_matches(gold)) == [("c7-01:e1", "e1")]
     meta = json.loads((gold / "entity_matches_meta.json").read_text(encoding="utf-8"))
     assert meta["runs"]["Ours-Full"]["r1"]["sys_entities_in_scope"] == 1
 
 
-def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(tmp_path):
-    """6.D5 / M2 方案 B：全书归并后的单条 sys_id='rome' 在 ch7 与 ch15 窗口各自一对一锁定，实体与关系 F1 均为 1.0。"""
+def test_a_rerun_keeps_manually_confirmed_pairs(tmp_path):
+    """重跑匹配时不带 --replace-all：人工确认过的配对原样继承，没确认过的候选重新生成。"""
+    from experiments.expkit.gold import write_matches
+    from experiments.expkit.match import cli_match
+
+    gold = _people_gold(tmp_path / "gold", ["Guercino", "Salvator Rosa"])
+    _write_bare_run(tmp_path / "deepseek" / "Onestep" / "r1", "Guercino")
+    write_matches(gold, [{"track": "deepseek", "system": "Onestep", "run_id": "r1", "chapter": 7, "gold_id": "c7-01:e2",
+                          "sys_id": "ent-other", "match_type": "exact", "tier": "tier1_exact", "confirmed": True,
+                          "reason": "人工确认"}])
+    cli_match.main(["--runs", str(tmp_path / "deepseek"), "--gold", str(gold), "--no-llm"])
+    rows = load_matches(gold)
+    assert {(r["gold_id"], r["sys_id"], r["confirmed"], r["chapter"]) for r in rows} == {
+        ("c7-01:e1", "ent-1", False, 7),                 # 这一轮新配的，没有 --auto-confirm，留给人确认
+        ("c7-01:e2", "ent-other", True, 7),              # 上次人工确认的，原样继承
+    }
+
+
+def test_match_table_carries_chapter_and_matches_a_cross_chapter_cluster_in_each(tmp_path):
+    """跨章的簇（一个全书归并的系统实体 rome）在第 7 章与第 15 章各配一次，匹配表每行带章号。"""
     from experiments.expkit.match import cli_match
     from experiments.runners import common
-    from experiments.scoring import rule_layer
 
-    wdir = tmp_path / "windows"
-    wdir.mkdir()
-    (wdir / "windows-ch7.csv").write_text(
-        "segment_id,chapter,source_file,line_start,line_end,text\n"
-        'chp-7:s1,7,07.md,1,2,"Guercino worked in Rome."\n',
-        encoding="utf-8",
-    )
-    (wdir / "windows-ch15.csv").write_text(
-        "segment_id,chapter,source_file,line_start,line_end,text\n"
-        'chp-15:s1,15,15.md,1,2,"Filippo Farsetti studied in Rome."\n',
-        encoding="utf-8",
-    )
-
-    gold = tmp_path / "gold"
-    gold.mkdir()
-    (gold / "entities.csv").write_text(
-        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
-        "windows-ch7:G0001,Guercino,person,Guercino,chp-7:s1\n"
-        "windows-ch7:G0040,Rome,place,Rome,chp-7:s1\n"
-        "windows-ch15:G0007,Filippo Farsetti,person,Filippo Farsetti,chp-15:s1\n"
-        "windows-ch15:G0016,Rome,place,Rome,chp-15:s1\n",
-        encoding="utf-8-sig",
-    )
-    (gold / "relations.csv").write_text(
-        "id,subj,obj,pred,dir\n"
-        "gr1,windows-ch7:G0001,windows-ch7:G0040,active_at,->\n"
-        "gr2,windows-ch15:G0007,windows-ch15:G0016,active_at,->\n",
-        encoding="utf-8-sig",
-    )
-
+    rome_page, farsetti_page = make_page("c7-01", "Guercino worked in Rome."), make_page("c15-01", "Filippo Farsetti studied in Rome.")
+    write_pages(tmp_path / "windows", [rome_page, farsetti_page])
+    guercino = make_entity(rome_page, 1, "Guercino", "person", ["Guercino"])
+    rome = make_entity(rome_page, 2, "Rome", "place", ["Rome"])
+    add_mention(rome, farsetti_page, "Rome")
+    farsetti = make_entity(farsetti_page, 1, "Filippo Farsetti", "person", ["Filippo Farsetti"])
+    write_custom_gold(tmp_path / "gold", [guercino, rome, farsetti], [
+        make_statement(rome_page, 1, guercino["id"], "active_at", rome["id"], "Guercino worked in Rome"),
+        make_statement(farsetti_page, 1, farsetti["id"], "active_at", rome["id"], "Farsetti studied in Rome"),
+    ])
     rdir = tmp_path / "glm" / "Ours-Full" / "r1"
     common.write_run_dir(
         rdir,
@@ -318,10 +305,8 @@ def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(
             {"relation_id": "r2", "subject_id": "farsetti", "object_id": "rome",
              "predicate": "active_at", "direction": "->", "origin": "book"},
         ],
-        qualifiers=[],
-        evidence=[],
-        cost_rows=[{"system": "Ours-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1,
-                    "calls": 1, "usd": 0.01, "seconds": 1}],
+        qualifiers=[], evidence=[],
+        cost_rows=[{"system": "Ours-Full", "stage": "S2", "tokens_in": 1, "tokens_out": 1, "calls": 1, "usd": 0.01, "seconds": 1}],
         entity_meta=[
             {"entity_id": "guercino", "name_en": "Guercino", "source_units": "chp-7:s1", "origin": "book"},
             {"entity_id": "farsetti", "name_en": "Filippo Farsetti", "source_units": "chp-15:s1", "origin": "book"},
@@ -343,21 +328,42 @@ def test_per_window_grouped_matching_and_micro_scoring_for_cross_chapter_entity(
         ],
     )
 
-    meta = cli_match.match_all_runs(
-        tmp_path / "glm", gold, windows_dir=wdir, auto_confirm=True
-    )
+    gold = tmp_path / "gold"
+    meta = cli_match.match_all_runs(tmp_path / "glm", gold, windows_dir=tmp_path / "windows", auto_confirm=True)
     assert meta["window_grouping"] == "per_chapter"
-    assert meta["total_confirmed"] == 4
-    assert meta["total_ambiguous"] == 0
+    assert meta["total_confirmed"] == 4 and meta["total_ambiguous"] == 0
+    rows = load_matches(gold)
+    assert sorted((r["chapter"], r["gold_id"], r["sys_id"]) for r in rows) == [
+        (7, "c7-01:e1", "guercino"), (7, "c7-01:e2", "rome"), (15, "c15-01:e1", "farsetti"), (15, "c7-01:e2", "rome")]
 
-    g_dict = {
-        "entities": {r["gold_id"]: r for r in csv.DictReader(open(gold / "entities.csv", encoding="utf-8-sig"))},
-        "relations": list(csv.DictReader(open(gold / "relations.csv", encoding="utf-8-sig"))),
-        "matches": list(csv.DictReader(open(gold / "entity_matches.csv", encoding="utf-8-sig"))),
-        "span_resolver": None,
-    }
-    scored = rule_layer.score_run(rdir, g_dict, windows_dir=wdir, track="glm")
+    from experiments.scoring import rule_layer
+    scored = rule_layer.score_run(rdir, load_gold(gold), rows, windows_dir=tmp_path / "windows", track="glm")
     assert scored["entity"]["tp"] == 4 and scored["entity"]["fp"] == 0 and scored["entity"]["fn"] == 0
     assert scored["entity"]["f1"] == 1.0
     assert scored["relation"]["endpoint_pair"]["f1"] == 1.0
     assert scored["relation"]["strict"]["f1"] == 1.0
+
+
+def test_ambiguity_queue_rows_carry_track_and_chapter(tmp_path):
+    """两个系统实体都想配同一个金标实体：落败的那个进歧义队列，带上轨道与章；队列里没有确认栏。"""
+    from experiments.expkit import inputs
+    from experiments.expkit.match import cli_match
+    from experiments.runners import common
+
+    gold = _people_gold(tmp_path / "gold", ["Guercino"])
+    common.write_run_dir(
+        tmp_path / "deepseek" / "Onestep" / "r1",
+        entities=[{"entity_id": "x1", "name": "Guercino", "type": "person"},
+                  {"entity_id": "x2", "name": "Guercino", "type": "person"}],
+        relations=[], qualifiers=[], evidence=[], cost_rows=[],
+    )
+    fc = FakeClient(json.dumps([
+        {"gold_id": "c7-01:e1", "sys_id": "x1", "match_type": "exact", "confidence": 0.9, "reason": "a"},
+        {"gold_id": "c7-01:e1", "sys_id": "x2", "match_type": "exact", "confidence": 0.8, "reason": "b"},
+    ]))
+    cli_match.match_all_runs(tmp_path / "deepseek", gold, client=fc, auto_confirm=True)
+    assert [(r["sys_id"], r["confirmed"], r["track"], r["chapter"]) for r in load_matches(gold)] == [
+        ("x1", True, "deepseek", 7)]
+    queue = inputs.read_csv_rows(gold / "entity_matches_ambiguity.csv")
+    assert [(q["sys_id"], q["track"], q["chapter"], q["reason_code"]) for q in queue] == [("x2", "deepseek", "7", "multi_match")]
+    assert "confirmed" not in queue[0]

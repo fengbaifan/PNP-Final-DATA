@@ -1,18 +1,20 @@
-"""E1 实体匹配批量执行入口：runs/<system>/<run_id>/ × 答案键目录 → entity_matches.csv。
+"""E1 实体匹配批量执行入口：runs/<系统>/<run_id>/ × 金标目录 → entity_matches.csv。
 
-对每个参评系统与运行轮次独立执行三级漏斗匹配（`matching.match_entities_funnel`）与一对一竞争裁决
-（`matching.adjudicate_match_pairs`），按 `(system, run_id)` 显式隔离落盘，防止同名/同 slug 实体
-跨轮次或跨系统串配：
-- `<gold>/entity_matches.csv`：主匹配表（含 `system, run_id, gold_id, sys_id, match_type, tier, confirmed, reason`）；
-  规则层、事实保留评分、单盲池化经 `match_table.confirmed_pairs_for_run` 读它，某一轮没有已确认配对落进评测范围即拒评
+对每个参评系统与运行轮次、逐章独立执行三级漏斗匹配（`matching.match_entities_funnel`）与一对一竞争裁决
+（`matching.adjudicate_match_pairs`），按轨道、系统、轮次、章隔离落盘，防止同名实体跨轮次、跨系统、跨章串配：
+- `<gold>/entity_matches.csv`：主匹配表，每行多一列 `chapter`。规则层、事实保留评分、统计制表、单盲池化经
+  `match_table.confirmed_pairs_for_run` 读它；某一轮在某一章没有已确认配对落进评测范围即拒评
 - `<gold>/entity_matches_ambiguity.csv`：待人工复核歧义队列（`multi_match` 落败对 + `low_confidence` 低置信对）
 - `<gold>/entity_matches_meta.json`：各轮次覆盖率、各漏斗层级计数、模式与调用成本台账
+
+金标实体是跨页的簇，可以跨章。逐章匹配时，一个簇在哪些章有页块就在哪些章各配一次，于是一个全书归并的系统实体
+（如 rome）在第 7 章与第 15 章可以各配到各章的簇；不给窗口目录时只有一组，范围是全章的书内对象。
 
 用法示例：
   # Stage1-Dryrun 离线零成本空跑（Tier 1 精确跨度/名称锁定预置 confirmed=true，Tier 2 歧义进队列）
   python -m experiments.expkit.match.cli_match \\
       --runs experiments/data/runs \\
-      --gold experiments/data/drafting/adapted-synth-draft \\
+      --gold experiments/data/drafting/synth-draft \\
       --windows experiments/data/windows \\
       --no-llm --auto-confirm
 
@@ -30,27 +32,43 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from experiments.expkit import run_bundle
 from experiments.expkit import inputs
+from experiments.expkit import run_bundle
+from experiments.expkit.gold import (
+    MATCH_COLUMNS,
+    MATCHES_FILE,
+    chapter_of,
+    load_gold,
+    match_rows_for_csv,
+    parse_match_rows,
+)
 from experiments.expkit.match import match_table, matching
 
-SCOPED_MAIN_HEADER = [
-    "track", "system", "run_id", "gold_id", "sys_id", "match_type", "tier", "confirmed", "reason",
-]
+SCOPED_MAIN_HEADER = list(MATCH_COLUMNS)
 SCOPED_AMB_HEADER = [
-    "track", "system", "run_id", "gold_id", "sys_id", "match_type", "tier",
+    "track", "system", "run_id", "chapter", "gold_id", "sys_id", "match_type", "tier",
     "confidence", "reason", "reason_code",
 ]
 
 
-def _read_required_csv(path: Path) -> list[dict]:
-    if not path.exists():
-        raise FileNotFoundError(f"核心文件缺失：{path}")
-    return inputs.read_csv_rows(path)
+def _write_csv(path: Path, header: list[str], rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(rows)
 
 
-def _read_optional_csv(path: Path) -> list[dict]:
-    return inputs.read_csv_rows(path) if path.exists() else []
+def _first_chapter(entity: dict) -> int:
+    return min(chapter_of(page) for page in entity["pages"])
+
+
+def _tagged(row: dict, *, track: str, system: str, run_id: str, chapter: int | None, gold, confirmed: bool) -> dict:
+    """匹配表的一行：带上轨道与章。只有一组时（chapter 为 None），章取这个金标实体有页块的第一章。"""
+    return {"track": track, "system": system, "run_id": run_id,
+            "chapter": chapter if chapter is not None else _first_chapter(gold.entity(row["gold_id"])),
+            "gold_id": row["gold_id"], "sys_id": row["sys_id"], "match_type": row["match_type"],
+            "tier": row.get("tier") or "", "confirmed": confirmed, "reason": row["reason"]}
 
 
 def match_all_runs(
@@ -78,12 +96,10 @@ def match_all_runs(
         raise FileNotFoundError(f"--runs 目录不存在：{runs_path}")
     if not gold_path.is_dir():
         raise FileNotFoundError(f"--gold 目录不存在：{gold_path}")
+    gold = load_gold(gold_path)
+    edges = gold.graph_edges()
 
-    gold_entities = {r["gold_id"]: r for r in _read_required_csv(gold_path / "entities.csv")}
-    gold_relations = _read_optional_csv(gold_path / "relations.csv")
-    gold_mentions = _read_optional_csv(gold_path / "mentions.csv")
-
-    out_path = Path(out_csv) if out_csv is not None else (gold_path / "entity_matches.csv")
+    out_path = Path(out_csv) if out_csv is not None else (gold_path / MATCHES_FILE)
     amb_path = Path(ambiguity_csv) if ambiguity_csv is not None else (gold_path / "entity_matches_ambiguity.csv")
     meta_path = Path(meta_json) if meta_json is not None else (out_path.parent / "entity_matches_meta.json")
 
@@ -92,31 +108,27 @@ def match_all_runs(
     cost_rows: list[dict] = []
     runs_summary: dict[str, dict[str, dict]] = {}
     touched_scopes: set[tuple[str, str, str]] = set()
-    win_groups = match_table.partition_gold_by_window(gold_entities, windows_dir, gold_relations)
+    # 给了窗口目录就逐章分组匹配；不给只有一组，范围是全章的书内对象
+    groups = (match_table.chapter_groups(gold) if windows_dir is not None
+              else [(None, {entity["id"]: entity for entity in gold.entities})])
 
     # 非 --replace-all 重跑时，继承既有 entity_matches.csv 中已由人工裁决或单盲池化确认的记录，严禁静默抹空
-    prev_decisions: dict[tuple[str, str, str, str, str], str] = {}
-    prev_confirmed_by_scope: dict[tuple[str, str, str], list[dict]] = {}
+    prev_decisions: dict[tuple, bool] = {}
+    prev_confirmed_by_scope: dict[tuple[str, str, str, int], list[dict]] = {}
     if not replace_all and out_path.exists():
-        for r in _read_optional_csv(out_path):
-            c_val = str(r.get("confirmed") or "").strip().lower()
-            if c_val not in ("true", "false"):
+        for row in parse_match_rows(inputs.read_csv_rows(out_path)):
+            if not row["system"] or not row["run_id"] or not row["gold_id"] or not row["sys_id"]:
                 continue
-            r_trk = str(r.get("track") or "").strip()
-            r_sys = str(r.get("system") or "").strip()
-            r_rid = str(r.get("run_id") or "").strip()
-            gid = str(r.get("gold_id") or "").strip()
-            sid = str(r.get("sys_id") or "").strip()
-            if r_sys and r_rid and gid and sid:
-                prev_decisions[(r_trk, r_sys, r_rid, gid, sid)] = c_val
-                if c_val == "true":
-                    prev_confirmed_by_scope.setdefault((r_trk, r_sys, r_rid), []).append(
-                        {col: str(r.get(col) or "") for col in SCOPED_MAIN_HEADER}
-                    )
+            key = (row["track"], row["system"], row["run_id"], row["chapter"], row["gold_id"], row["sys_id"])
+            prev_decisions[key] = row["confirmed"]
+            if row["confirmed"]:
+                prev_confirmed_by_scope.setdefault(key[:4], []).append(row)
 
     run_refs, multi_track = run_bundle.iter_e1_runs(
         runs_path, systems=systems, tracks=tracks, strict_rounds=False
     )
+
+    from experiments.expkit.eval import window_scope
 
     for ref in run_refs:
         sys_name = ref.system
@@ -125,150 +137,90 @@ def match_all_runs(
         run_dir = ref.run_dir
         sys_key = ref.system_key(multi_track)
         touched_scopes.add((trk, sys_name, run_id))
+        proj = (window_scope.project_run_to_window(run_dir, windows_dir) if windows_dir is not None
+                else window_scope.filter_book_run(run_dir))   # 全章口径：与规则层同口径，只留书内对象
+        sys_entities = proj["entities"]
 
-        from experiments.expkit.eval import window_scope
-        if windows_dir is not None:
-            proj = window_scope.project_run_to_window(run_dir, windows_dir)
-        else:
-            proj = window_scope.filter_book_run(run_dir)   # 全章口径：与 rule_layer 同口径，只留书内对象
-
-        if win_groups is not None:
-            # 6.D5 / M2 方案 B：评测按章窗口分组执行三级漏斗与一对一竞争裁决，
-            # 使全书归并后的跨章同名实体（如 rome/venice/paris）可在第 7 章与第 15 章各自一对一锁定。
-            rows: list[dict] = []
-            queue: list[dict] = []
-            raw_cand_n = 0
-            dropped: list[int] = []
-            by_win_meta: dict[str, dict] = {}
-            for ch, ch_gold_ents in win_groups:
-                proj_ch = window_scope.project_run_to_window(
-                    run_dir, windows_dir, chapters=(ch,)
-                )
-                ch_gold_rels = [
-                    r for r in gold_relations
-                    if r.get("subj") in ch_gold_ents and r.get("obj") in ch_gold_ents
-                ]
-                ch_gold_mentions = [
-                    m for m in gold_mentions if m.get("gold_id") in ch_gold_ents
-                ]
-                pairs_ch = matching.match_entities_funnel(
-                    ch_gold_ents,
-                    proj_ch["entities"],
-                    client=client,
-                    run_id=f"{sys_key}/{run_id}@ch{ch}",
-                    gold_mentions=ch_gold_mentions,
-                    sys_mentions=proj_ch["mentions"],
-                    entity_meta=proj_ch["entity_meta"],
-                    gold_relations=ch_gold_rels,
-                    sys_relations=proj_ch["relations"],
-                    embed_fn=embed_fn,
-                    top_k=top_k,
-                    batch_size=batch_size,
-                    cost_rows_out=cost_rows,
-                    dropped_out=dropped,
-                )
-                raw_cand_n += len(pairs_ch)
-                rows_ch, queue_ch = matching.adjudicate_match_pairs(
-                    pairs_ch,
-                    threshold=threshold,
-                    auto_confirm=auto_confirm,
-                    system=sys_name,
-                    run_id=run_id,
-                )
-                for r in rows_ch:
-                    r["track"] = trk
-                    r["reason"] = f"[ch{ch}] {r['reason']}".strip() if r.get("reason") else f"[ch{ch}]"
-                for q in queue_ch:
-                    q["track"] = trk
-                    q["reason"] = f"[ch{ch}] {q['reason']}".strip() if q.get("reason") else f"[ch{ch}]"
-                rows.extend(rows_ch)
-                queue.extend(queue_ch)
-                by_win_meta[f"ch{ch}"] = {
-                    "gold_entities": len(ch_gold_ents),
-                    "sys_entities_in_scope": len(proj_ch["entities"]),
-                    "retained_1to1": len(rows_ch),
-                    "confirmed": 0,  # 在下方统一继承既有人工确认后回填
-                    "ambiguous_queue": len(queue_ch),
-                }
-            sys_entities = proj["entities"]
-        else:
-            sys_entities = proj["entities"]
-            sys_relations = proj["relations"]
-            entity_meta = proj["entity_meta"]
-            sys_mentions = proj["mentions"]
-
-            dropped = []
-            pairs = matching.match_entities_funnel(
-                gold_entities,
-                sys_entities,
+        rows: list[dict] = []
+        queue: list[dict] = []
+        raw_cand_n = 0
+        dropped: list[int] = []
+        by_chapter: dict[int | None, dict] = {}
+        for ch, chapter_gold in groups:
+            if windows_dir is not None:
+                proj_ch = window_scope.project_run_to_window(run_dir, windows_dir, chapters=(ch,))
+                run_id_tag = f"{sys_key}/{run_id}@ch{ch}"
+            else:
+                proj_ch, run_id_tag = proj, f"{sys_key}/{run_id}"
+            chapter_edges = [s for s in edges if (ch is None or chapter_of(s["id"].split(":")[0]) == ch)
+                             and s["subject"] in chapter_gold and s["object"] in chapter_gold]
+            pairs_ch = matching.match_entities_funnel(
+                chapter_gold,
+                proj_ch["entities"],
                 client=client,
-                run_id=f"{sys_key}/{run_id}",
-                gold_mentions=gold_mentions,
-                sys_mentions=sys_mentions,
-                entity_meta=entity_meta,
-                gold_relations=gold_relations,
-                sys_relations=sys_relations,
+                run_id=run_id_tag,
+                sys_mentions=proj_ch["mentions"],
+                entity_meta=proj_ch["entity_meta"],
+                gold_edges=chapter_edges,
+                sys_relations=proj_ch["relations"],
                 embed_fn=embed_fn,
                 top_k=top_k,
                 batch_size=batch_size,
                 cost_rows_out=cost_rows,
                 dropped_out=dropped,
             )
-            raw_cand_n = len(pairs)
-            rows, queue = matching.adjudicate_match_pairs(
-                pairs,
-                threshold=threshold,
-                auto_confirm=auto_confirm,
-                system=sys_name,
-                run_id=run_id,
-            )
-            for r in rows:
-                r["track"] = trk
-            for q in queue:
-                q["track"] = trk
-            by_win_meta = {}
+            raw_cand_n += len(pairs_ch)
+            rows_ch, queue_ch = matching.adjudicate_match_pairs(
+                pairs_ch, threshold=threshold, auto_confirm=auto_confirm, system=sys_name, run_id=run_id)
+            tags = {"track": trk, "system": sys_name, "run_id": run_id, "chapter": ch, "gold": gold}
+            rows.extend(_tagged(r, **tags, confirmed=r["confirmed"] == "true") for r in rows_ch)
+            queue.extend({**_tagged(q, **tags, confirmed=False), "confidence": q["confidence"],
+                          "reason_code": q["reason_code"]} for q in queue_ch)
+            by_chapter[ch] = {
+                "gold_entities": len(chapter_gold),
+                "sys_entities_in_scope": len(proj_ch["entities"]),
+                "retained_1to1": len(rows_ch),
+                "confirmed": 0,  # 在下方统一继承既有人工确认后回填
+                "ambiguous_queue": len(queue_ch),
+            }
 
-        # 恢复既有人工裁决（confirmed=true/false）及人工从歧义表提升或盲池注入的确认对
+        # 恢复既有人工裁决（confirmed 为真或假）及人工从歧义表提升或盲池注入的确认对
         if prev_decisions:
             for r in rows:
-                pk = (trk, sys_name, run_id, r["gold_id"], r["sys_id"])
-                if pk in prev_decisions:
-                    r["confirmed"] = prev_decisions[pk]
-            present_pairs = {(r["gold_id"], r["sys_id"]) for r in rows}
-            used_g = {r["gold_id"] for r in rows if r["confirmed"] == "true"}
-            used_win_s = {
-                (match_table.infer_gold_chapter(r["gold_id"], gold_entities.get(r["gold_id"])), r["sys_id"])
-                for r in rows if r["confirmed"] == "true"
-            }
-            for pr in prev_confirmed_by_scope.get((trk, sys_name, run_id), ()):
-                gid, sid = pr["gold_id"], pr["sys_id"]
-                if (gid, sid) in present_pairs or gid not in gold_entities:
+                key = (trk, sys_name, run_id, r["chapter"], r["gold_id"], r["sys_id"])
+                if key in prev_decisions:
+                    r["confirmed"] = prev_decisions[key]
+            present = {(r["chapter"], r["gold_id"], r["sys_id"]) for r in rows}
+            used_gold = {(r["chapter"], r["gold_id"]) for r in rows if r["confirmed"]}
+            used_sys = {(r["chapter"], r["sys_id"]) for r in rows if r["confirmed"]}
+            for scope, previous in prev_confirmed_by_scope.items():
+                if scope[:3] != (trk, sys_name, run_id):
                     continue
-                g_win = match_table.infer_gold_chapter(gid, gold_entities.get(gid))
-                if gid not in used_g and (g_win, sid) not in used_win_s:
-                    rows.append(dict(pr))
-                    present_pairs.add((gid, sid))
-                    used_g.add(gid)
-                    used_win_s.add((g_win, sid))
-            queue = [
-                q for q in queue
-                if (trk, sys_name, run_id, q["gold_id"], q["sys_id"]) not in prev_decisions
-            ]
-        if by_win_meta and win_groups is not None:
-            for ch, ch_gold_ents in win_groups:
-                by_win_meta[f"ch{ch}"]["confirmed"] = sum(
-                    1 for r in rows if r["confirmed"] == "true" and r["gold_id"] in ch_gold_ents
-                )
+                for pr in previous:
+                    key = (scope[3], pr["gold_id"], pr["sys_id"])
+                    if key in present or not gold.has_entity(pr["gold_id"]):
+                        continue
+                    if windows_dir is None and scope[3] != _first_chapter(gold.entity(pr["gold_id"])):
+                        continue          # 只有一组时，一个金标实体只保留它第一章的那条配对
+                    if (scope[3], pr["gold_id"]) not in used_gold and (scope[3], pr["sys_id"]) not in used_sys:
+                        rows.append({column: pr[column] for column in MATCH_COLUMNS})
+                        present.add(key)
+                        used_gold.add((scope[3], pr["gold_id"]))
+                        used_sys.add((scope[3], pr["sys_id"]))
+            queue = [q for q in queue
+                     if (trk, sys_name, run_id, q["chapter"], q["gold_id"], q["sys_id"]) not in prev_decisions]
+        for ch, meta_ch in by_chapter.items():
+            meta_ch["confirmed"] = sum(1 for r in rows if r["confirmed"] and (ch is None or r["chapter"] == ch))
 
         all_rows.extend(rows)
         all_amb.extend(queue)
 
         tier_counts = Counter(r.get("tier") or "unknown" for r in rows)
-        confirmed_rows = [r for r in rows if r["confirmed"] == "true"]
+        confirmed_rows = [r for r in rows if r["confirmed"]]
         confirmed_tiers = Counter(r.get("tier") or "unknown" for r in confirmed_rows)
         run_entry = {
             "track": trk,
-            "gold_entities": len(gold_entities),
+            "gold_entities": len(gold.entities),
             "sys_entities_in_scope": len(sys_entities),
             "raw_candidates": raw_cand_n,
             "retained_1to1": len(rows),
@@ -277,9 +229,8 @@ def match_all_runs(
             "llm_dropped": sum(dropped),
             "retained_by_tier": dict(sorted(tier_counts.items())),
             "confirmed_by_tier": dict(sorted(confirmed_tiers.items())),
+            "by_chapter": {("ch%d" % ch if ch is not None else "all"): meta_ch for ch, meta_ch in by_chapter.items()},
         }
-        if by_win_meta:
-            run_entry["by_window"] = by_win_meta
         runs_summary.setdefault(sys_key, {})[run_id] = run_entry
 
     # 增量 upsert：当指定了 --systems / --tracks（或单轨指向共享金标目录且未要求 --replace-all）时，
@@ -288,23 +239,14 @@ def match_all_runs(
     if is_partial and not replace_all and out_path.exists():
         touched_sys_tracks = {(trk, sname) for trk, sname, _ in touched_scopes}
 
-        def _keep_old(row: dict) -> bool:
-            r_trk = str(row.get("track") or "").strip()
-            r_sys = str(row.get("system") or "").strip()
-            if not r_sys:
-                return False
-            return (r_trk, r_sys) not in touched_sys_tracks
+        def _kept_elsewhere(row: dict) -> bool:
+            return bool(row["system"]) and (row["track"], row["system"]) not in touched_sys_tracks
 
-        kept_main = [
-            {col: str(r.get(col) or "") for col in SCOPED_MAIN_HEADER}
-            for r in _read_optional_csv(out_path) if _keep_old(r)
-        ]
-        kept_amb = [
-            {col: str(r.get(col) or "") for col in SCOPED_AMB_HEADER}
-            for r in _read_optional_csv(amb_path) if _keep_old(r)
-        ]
-        all_rows = kept_main + all_rows
-        all_amb = kept_amb + all_amb
+        all_rows = [row for row in parse_match_rows(inputs.read_csv_rows(out_path)) if _kept_elsewhere(row)] + all_rows
+        if amb_path.exists():
+            all_amb = [{column: row.get(column) or "" for column in SCOPED_AMB_HEADER}
+                       for row in inputs.read_csv_rows(amb_path)
+                       if _kept_elsewhere({"track": row.get("track"), "system": row.get("system")})] + all_amb
         if meta_path.exists():
             try:
                 old_meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -314,24 +256,18 @@ def match_all_runs(
             except Exception:
                 pass
 
-    for path, header, data_rows in (
-        (out_path, SCOPED_MAIN_HEADER, all_rows),
-        (amb_path, SCOPED_AMB_HEADER, all_amb),
-    ):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", newline="", encoding="utf-8-sig") as fh:
-            w = csv.DictWriter(fh, fieldnames=header)
-            w.writeheader()
-            w.writerows(data_rows)
+    _write_csv(out_path, SCOPED_MAIN_HEADER, match_rows_for_csv(all_rows))
+    # 歧义队列都没有确认，这一栏不写
+    _write_csv(amb_path, SCOPED_AMB_HEADER, [{k: v for k, v in row.items() if k != "confirmed"} for row in all_amb])
 
     meta = {
         "mode": "llm_funnel" if client is not None else "offline_tier1_tier2",
         "auto_confirm": auto_confirm,
         "threshold": threshold,
         "window_projected": windows_dir is not None,
-        "window_grouping": "per_chapter" if win_groups is not None else "single_scope",
+        "window_grouping": "per_chapter" if windows_dir is not None and len(groups) > 1 else "single_scope",
         "total_retained": len(all_rows),
-        "total_confirmed": sum(1 for r in all_rows if r["confirmed"] == "true"),
+        "total_confirmed": sum(1 for r in all_rows if r["confirmed"]),
         "total_ambiguous": len(all_amb),
         "runs": runs_summary,
         "llm_calls": len(cost_rows),
@@ -339,22 +275,19 @@ def match_all_runs(
     }
     meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if cost_rows:
-        cost_path = out_path.parent / "match-cost.jsonl"
-        cost_path.write_text(
-            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in cost_rows),
-            encoding="utf-8",
-        )
+        (out_path.parent / "match-cost.jsonl").write_text(
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in cost_rows), encoding="utf-8")
     return meta
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
         prog="python -m experiments.expkit.match.cli_match",
-        description="对参评系统各运行轮次执行三级漏斗实体匹配并生成轮次隔离的 entity_matches.csv",
+        description="对参评系统各运行轮次执行三级漏斗实体匹配并生成轮次、章隔离的 entity_matches.csv",
     )
     ap.add_argument("--runs", required=True, help="运行产物根目录（如 experiments/data/runs）")
-    ap.add_argument("--gold", required=True, help="答案键目录（如 experiments/data/drafting/adapted-synth-draft）")
-    ap.add_argument("--windows", default=None, help="可选：金标窗口目录（如 experiments/data/windows）")
+    ap.add_argument("--gold", required=True, help="金标目录（如 experiments/data/drafting/synth-draft）")
+    ap.add_argument("--windows", default=None, help="可选：金标窗口目录（如 experiments/data/windows），逐章匹配")
     ap.add_argument("--out", default=None, help="主匹配表输出路径（默认 <gold>/entity_matches.csv）")
     ap.add_argument("--ambiguity-out", default=None, help="歧义队列输出路径（默认 <gold>/entity_matches_ambiguity.csv）")
     ap.add_argument("--models", default="experiments/configs/models.json", help="模型配置文件路径")
@@ -390,7 +323,7 @@ def main(argv: list[str] | None = None) -> None:
         if args.embed:
             from experiments.expkit.runtime import embed as embed_mod
             ec = embed_mod.embedder_for_role(models, "embed_unified")
-            embed_fn = lambda texts: ec.embed(texts)[0]
+            embed_fn = lambda texts: ec.embed(texts)[0]  # noqa: E731
 
     sys_filter = {x.strip() for x in args.systems.split(",") if x.strip()} if args.systems else None
     trk_filter = {x.strip() for x in args.tracks.split(",") if x.strip()} if args.tracks else None
@@ -411,7 +344,7 @@ def main(argv: list[str] | None = None) -> None:
         replace_all=args.replace_all,
     )
     n_runs = sum(len(v) for v in meta["runs"].values())
-    out_disp = args.out or str(Path(args.gold) / "entity_matches.csv")
+    out_disp = args.out or str(Path(args.gold) / MATCHES_FILE)
     print(
         f"matched {len(meta['runs'])} systems ({n_runs} runs): "
         f"retained={meta['total_retained']} confirmed={meta['total_confirmed']} "

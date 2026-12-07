@@ -129,7 +129,7 @@ def run(
             client, [{"role": "user", "content": ent_prompt}],
             run_dir, run_id, "entities", unit_id, ctx, cost_rows,
         )
-        for e in common.require_list(data, "entities", SYSTEM_NAME, ctx):
+        for e in common.require_list(data, "entities", SYSTEM_NAME, ctx, fields=("name",)):
             asm.add_declared_entity(e, unit_id=unit_id)
         if not asm.entities:
             continue
@@ -151,7 +151,7 @@ def run(
             client, [{"role": "user", "content": rel_prompt}],
             run_dir, run_id, "relations", unit_id, ctx, cost_rows,
         )
-        for r in common.require_list(data, "relations", SYSTEM_NAME, ctx):
+        for r in common.require_list(data, "relations", SYSTEM_NAME, ctx, fields=("subject", "object", "predicate")):
             asm.add_relation(r, unit_id=unit_id, ctx=ctx)
 
     entity_meta, relation_meta = asm.build_meta_tables()

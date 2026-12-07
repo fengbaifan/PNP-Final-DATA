@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from experiments.expkit import run_bundle
+from experiments.expkit import gold, run_bundle
 from experiments.expkit.eval import window_scope
 from experiments.runners import common
 
@@ -138,13 +138,12 @@ def test_projection_and_book_filter_refuse_a_directory_that_is_not_a_round(tmp_p
         window_scope.filter_book_run(run_dir)
 
 
-def test_real_windows_reach_all_synth_quotes():
-    """真实窗口：空跑草稿里的每条引文都能在整章原文里找到。"""
-    stmts_csv = Path("experiments/data/drafting/adapted-synth-draft/statements.csv")
-    if not stmts_csv.is_file():
-        pytest.skip("空跑草稿不在盘上")
-    with open(stmts_csv, encoding="utf-8-sig", newline="") as fh:
-        quotes = [r["evidence_quote"] for r in csv.DictReader(fh) if r.get("evidence_quote")]
+def test_real_windows_reach_all_gold_quotes():
+    """真实窗口：空跑草稿金标里的每条证据引文都能在整章原文里找到。"""
+    gold_dir = Path(gold.DEFAULT_GOLD_BY_VERSION["synth-draft"])
+    if not (gold_dir / "statements.jsonl").is_file():
+        pytest.skip("空跑草稿金标不在盘上")
+    quotes = [statement["evidence"]["quote"] for statement in gold.load_gold(gold_dir).statements]
     assert quotes
 
     reach = window_scope.verify_window_quotes_reachable(quotes, chapters=(7, 15))

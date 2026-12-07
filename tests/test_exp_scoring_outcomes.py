@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from experiments.expkit.analysis import metrics
 
+VOCAB = {"created_by", "designed_by", "commissioned_by", "friend_of", "p"}
+
 GOLD = {
     "g1": {"type": "person"}, "g2": {"type": "work"},
     "g3": {"type": "place"}, "g4": {"type": "person"},
@@ -17,10 +19,10 @@ SYS = {
 MATCHES = [{"gold_id": "g1", "sys_id": "s1"}, {"gold_id": "g2", "sys_id": "s2"}]     # g2–s2 类型不符
 
 GOLD_REL = [
-    {"id": "a", "subj": "g-w", "obj": "g-a", "pred": "created_by"},
-    {"id": "b", "subj": "g-w", "obj": "g-a", "pred": "designed_by"},       # 同一端点对的第二条谓词
-    {"id": "c", "subj": "g-w", "obj": "g-p", "pred": "commissioned_by"},   # g-p 没配上
-    {"id": "d", "subj": "g-a", "obj": "g-c", "pred": "friend_of"},
+    {"id": "a", "subject": "g-w", "object": "g-a", "predicate": "created_by"},
+    {"id": "b", "subject": "g-w", "object": "g-a", "predicate": "designed_by"},       # 同一端点对的第二条谓词
+    {"id": "c", "subject": "g-w", "object": "g-p", "predicate": "commissioned_by"},   # g-p 没配上
+    {"id": "d", "subject": "g-a", "object": "g-c", "predicate": "friend_of"},
 ]
 G2S = {"g-w": "s-w", "g-a": "s-a", "g-c": "s-c"}
 SYS_REL = [
@@ -75,7 +77,7 @@ def test_endpoint_pair_matching_lists_what_paired_and_what_did_not():
 
 def test_endpoint_pair_score_counts_are_the_sizes_of_the_matching_lists():
     got = metrics.match_endpoint_pairs(GOLD_REL, SYS_REL, G2S)
-    ep = metrics.score_relations(GOLD_REL, SYS_REL, G2S)["endpoint_pair"]
+    ep = metrics.score_relations(GOLD_REL, SYS_REL, G2S, vocabulary=VOCAB)["endpoint_pair"]
 
     assert (ep["tp"], ep["fp"], ep["fn"]) == (2, 1, 1)
     assert (len(got["matched"]), len(got["unmatched_sys"]), len(got["unmatched_gold"])) == (2, 1, 1)
@@ -86,11 +88,12 @@ def test_endpoint_pair_score_counts_are_the_sizes_of_the_matching_lists():
 
 def test_one_system_entity_pair_counts_once_however_many_gold_pairs_map_onto_it():
     """两个金标端点对都落到同一对系统实体上、系统又写了两条边：这一对只能算配上一次，假阳性不能是负数。"""
-    gold = [{"id": "a", "subj": "g1", "obj": "g2", "pred": "p"}, {"id": "b", "subj": "g1", "obj": "g3", "pred": "p"}]
+    gold = [{"id": "a", "subject": "g1", "object": "g2", "predicate": "p"},
+            {"id": "b", "subject": "g1", "object": "g3", "predicate": "p"}]
     g2s = {"g1": "s1", "g2": "s2", "g3": "s2"}
     sys_rels = [{"id": "x", "subj": "s1", "obj": "s2", "pred": "p"},
                 {"id": "y", "subj": "s1", "obj": "s2", "pred": "q"}]
 
-    ep = metrics.score_relations(gold, sys_rels, g2s)["endpoint_pair"]
+    ep = metrics.score_relations(gold, sys_rels, g2s, vocabulary=VOCAB)["endpoint_pair"]
 
     assert (ep["tp"], ep["fp"], ep["fn"]) == (1, 0, 1)

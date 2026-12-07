@@ -1,10 +1,12 @@
-"""裁判校准题集构建（spec §7.3/§4.2）：自双模型一致项抽 ~50 条前置裁决
-候选——同一批题人和判卷 AI 各判一遍，吻合率不足 85% 则判卷 AI 不能上岗
-（consumed by scoring.judge_calibration）。
+"""裁判校准题集构建（spec §7.3/§4.2）：抽约 50 道题，同一批由人和判卷 AI 各判一遍，
+吻合率不足 85% 则判卷 AI 不能上岗（由 scoring.judge_calibration 比对）。
 
-human_verdict 留空（score=None）——由用户前置裁决填 0/1 后喂
-scoring.judge_calibration（Stage1-Dryrun 真实用，本装置只产候选与校验 schema）。
-适配器：
+human_verdict 留空（score=None），由人前置裁决填 0/1 后再喂 scoring.judge_calibration。本装置只产题目与校验格式。
+各档取题：
+- fact_retention ← 一个金标目录的 `statements.jsonl`（命令行 `--gold`，缺省是空跑草稿 `experiments/data/drafting/synth-draft`）：
+  给裁判的陈述就是那条金标断言（原句、主宾名称、谓词、限定），与评分时 fact_retention.FactRetentionMetric 读的两个入参同形。
+  系统子图上下文是人造的，写法同评分时渲染的格式（节点行、边行），正负相间：偶数条保留了这条事实；奇数条是负例，
+  带认识论标记的断言把标记抹掉、照写成肯定的边（看裁判识不识得语气反转），其余的换成另一条断言的边或原句（事实缺失）；
 - evidence_support ← merged-relations 一致且 verdict=accept 行：
   fact=f"{subj} {pred} {obj}"、span_text 默认 ""（真实题集生成时传 resolver 填）；
 - qualifier_preservation ← merged-statements qualifiers 非空行：
@@ -13,18 +15,20 @@ scoring.judge_calibration（Stage1-Dryrun 真实用，本装置只产候选与�
   gold_answer（装置自评用；真题集 Stage1-Dryrun 时换系统答案）；
 - citation_validity ← merged-statements span 可解析行：answer=original_quote、
   citations=[{n:1, source_file, source_span}]（同文件内逐行）。
-配额缺省 evidence_support 20 / qualifier_preservation 10 / citation_validity 10 /
-multi_hop_correctness 10 = 50；不足如实缩，
-meta 记 requested/actual。每行 schema = judge_calibration 消费口径：
-{"item_id"（必填、层内唯一）, "metric_type", "payload", "human_verdict":
-{"score": None, "note": ""}}——与 tests/fixtures/calibration-set-example.jsonl
-同构。
+
+`merged-relations.csv`、`merged-statements.csv` 是 E2 审计两张预裁决表比对后的一致项（expkit.audit.diff 写出）。
+配额缺省 fact_retention 12 / evidence_support 14 / qualifier_preservation 8 / citation_validity 8 /
+multi_hop_correctness 8 = 50；不足如实缩，meta 记 requested/actual。每行格式 = judge_calibration 消费口径：
+{"item_id"（必填、层内唯一）, "metric_type", "payload", "human_verdict": {"score": None, "note": ""}}
+——与 tests/fixtures/calibration-set-example.jsonl 同构。
 """
 from __future__ import annotations
 
 import csv
 import json
 from pathlib import Path
+
+from experiments.expkit.gold import Gold, is_marked_epistemic, load_gold
 
 DEFAULT_QUOTAS = {
     "fact_retention": 12,
@@ -41,7 +45,7 @@ def _read_csv(path: Path) -> list[dict]:
 
 
 def _agreed(rows: list[dict]) -> list[dict]:
-    """双模型一致项：disagree_fields 为空（diff.diff_audit / diff_windows 口径）。"""
+    """双模型一致项：disagree_fields 为空（diff.diff_audit 口径）。"""
     return [r for r in rows if not (r.get("disagree_fields") or "").strip()]
 
 
@@ -58,6 +62,60 @@ def _resolve_row_span(resolver, row: dict) -> str:
     return str(val or "")
 
 
+def _node_line(sid: str, entity: dict) -> str:
+    return f"[节点] {sid}: {entity['name']} (type={entity['type']})"
+
+
+def _toy_subgraph(statement: dict, other: dict | None, gold: Gold) -> str:
+    """给一条校准题配一段人造的系统子图上下文，写法同评分时 fact_retention.render_statement_context 渲染的格式。
+
+    `other` 为空：系统子图保留了这条事实——主语节点的描述带着原句，关系断言另有这条边（带它的限定）。
+    给了 `other`：事实没保住的负例。带认识论标记的关系断言把标记抹掉、照写成肯定的边（语气反转）；
+    其余的把边换成 `other` 那条断言的谓词与宾语，属性断言把节点描述换成 `other` 的原句（事实缺失）。
+    """
+    subject, qualifiers = gold.entity(statement["subject"]), statement["qualifiers"]
+    subject_line = _node_line("s1", subject)
+    relation = statement["kind"] == "relation"
+    object_name = gold.entity(statement["object"])["name"] if relation else str(statement["object"])
+    if other is None:
+        lines = [f"{subject_line} | desc={statement['evidence']['quote']}"]
+        if relation:
+            edge = f"[边] {subject['name']} --[{statement['predicate']}]--> {object_name}"
+            if qualifiers:
+                edge += f" | qualifiers={json.dumps(qualifiers, ensure_ascii=False)}"
+            lines.append(edge)
+        return "\n".join(lines)
+    if not relation:
+        return f"{subject_line} | desc={other['evidence']['quote']}"
+    object_line = _node_line("s2", gold.entity(statement["object"]))
+    if is_marked_epistemic(statement):          # 语气反转：标记抹掉，照写成肯定的边
+        edge = f"[边] {subject['name']} --[{statement['predicate']}]--> {object_name}"
+        return f"{subject_line}\n{object_line}\n{edge}"
+    other_name = gold.entity(other["object"])["name"] if other["kind"] == "relation" else str(other["object"])
+    edge = f"[边] {subject['name']} --[{other['predicate']}]--> {other_name}"
+    return f"{subject_line}\n{object_line}\n{edge}"
+
+
+def _fact_retention_items(statements: list[dict], quota: int, gold: Gold) -> list[dict]:
+    """前 `quota` 条金标断言各出一道题，子图上下文正负相间；负例要另一条说得不一样的断言来顶替，找不到就出正例。"""
+    items: list[dict] = []
+    for idx, statement in enumerate(statements[:quota]):
+        says = (statement["predicate"], str(statement["object"]))
+        other = next(
+            (s for s in statements[idx + 1:] + statements[:idx] if (s["predicate"], str(s["object"])) != says),
+            None) if idx % 2 == 1 else None
+        payload = dict(statement, _subject_name=gold.entity(statement["subject"])["name"])
+        if statement["kind"] == "relation":
+            payload["_object_name"] = gold.entity(statement["object"])["name"]
+        items.append({
+            "item_id": f"cal-fr-{idx + 1:03d}",
+            "metric_type": "fact_retention",
+            "payload": {"statement": payload, "subgraph_context": _toy_subgraph(statement, other, gold)},
+            "human_verdict": {"score": None, "note": ""},
+        })
+    return items
+
+
 def build_calibration_set(
     merged_dir,
     qa,
@@ -66,16 +124,16 @@ def build_calibration_set(
     resolver=None,
     *,
     qa_answers: dict[str, str] | None = None,
+    gold_dir=None,
 ) -> Path:
-    """按配额从一致项抽候选写 JSONL；quota 未列的 metric_type 不抽（配额 0）。
+    """按配额抽候选写 JSONL；quota 未列的 metric_type 不抽（配额 0）。
 
-    M7 修复：
-    1. 默认纳入主表核心指标 `fact_retention`（取自 `merged_dir/windows-ch*/merged-windows-statements.csv`，
-       兼顾正例蕴涵子图与负例干扰子图）；
-    2. `evidence_support` 支持标准 `(source_file, source_span)` 解析器填入真实原文，并在有 `reject` 行或
-       解析器就绪时混入错配负例；
-    3. `multi_hop_correctness` 支持注入真实系统作答 `qa_answers`，无注入且题数 ≥ 2 时自动构造半数负例/干扰答复，
-       杜绝全部 `actual_output == gold_answer` 自评恒对的校准盲区。
+    - `fact_retention` 一档从 `gold_dir` 的 `statements.jsonl` 取（空跑草稿金标）：配额不为 0 就必须给 `gold_dir`，
+      目录或表不在即报错点名，不悄悄少一档。
+    - `evidence_support` 支持标准 `(source_file, source_span)` 解析器填入真实原文，并在有 `reject` 行或
+      解析器就绪时混入错配负例。
+    - `multi_hop_correctness` 支持注入真实系统作答 `qa_answers`，无注入且题数 ≥ 2 时自动构造半数负例/干扰答复，
+      杜绝全部 `actual_output == gold_answer` 自评恒对的校准盲区。
     """
     merged_dir, qa, out = Path(merged_dir), Path(qa), Path(out)
     quotas = dict(DEFAULT_QUOTAS if quotas is None else quotas)
@@ -83,48 +141,11 @@ def build_calibration_set(
     items: list[dict] = []
 
     if quotas.get("fact_retention"):
-        q_fr = quotas["fact_retention"]
-        win_stmts: list[dict] = []
-        for wdir in sorted(merged_dir.glob("windows-ch*")):
-            s_csv = wdir / "merged-windows-statements.csv"
-            if s_csv.is_file():
-                for r in _agreed(_read_csv(s_csv)):
-                    if str(r.get("statement_kind") or "relational") in ("relational", "attribute"):
-                        win_stmts.append(r)
-        for idx, r in enumerate(win_stmts[:q_fr]):
-            quote = r.get("text") or r.get("evidence_quote") or ""
-            subj = r.get("subj") or "E1"
-            pred = r.get("pred") or "related_to"
-            obj = r.get("obj") or "E2"
-            stmt_payload = {
-                "statement_id": f"wstmt-{idx + 1}",
-                "statement_kind": r.get("statement_kind") or "relational",
-                "quote": quote,
-                "subj": subj,
-                "pred": pred,
-                "obj": obj,
-                "polarity": r.get("polarity") or "affirmed",
-                "modality": r.get("modality") or "stated",
-                "attribution": r.get("attribution") or "",
-            }
-            # 偶数条构造蕴涵正例子图，奇数条（当样本 ≥ 2 时）构造无关/缺失负例子图以检验判别力
-            if len(win_stmts) >= 2 and idx % 2 == 1:
-                other = win_stmts[(idx + 1) % len(win_stmts)]
-                sub_ctx = (
-                    f"[节点] {subj}: {subj}\n"
-                    f"[边] {subj} --[{other.get('pred') or 'cites'}]--> {other.get('obj') or ' unrelated '}"
-                )
-            else:
-                sub_ctx = (
-                    f"[节点] {subj}: {subj} | desc={quote}\n"
-                    f"[边] {subj} --[{pred}]--> {obj}"
-                )
-            items.append({
-                "item_id": f"cal-fr-{idx + 1:03d}",
-                "metric_type": "fact_retention",
-                "payload": {"statement": stmt_payload, "subgraph_context": sub_ctx},
-                "human_verdict": {"score": None, "note": ""},
-            })
+        if gold_dir is None:
+            raise ValueError("事实保留这一档从金标目录的 statements.jsonl 取题，须给 gold_dir"
+                             "（命令行用 --gold，缺省是空跑草稿目录 experiments/data/drafting/synth-draft）")
+        gold = load_gold(Path(gold_dir))          # 目录或哪张表不在：报错点名，不悄悄少一档
+        items += _fact_retention_items(list(gold.statements), quotas["fact_retention"], gold)
 
     if quotas.get("evidence_support"):
         q_ev = quotas["evidence_support"]

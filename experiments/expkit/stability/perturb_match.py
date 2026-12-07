@@ -50,15 +50,12 @@ def _build_baseline_entities(b: run_bundle.RunBundle, *, chapter: int | None = 7
         if not eid or (kept_eids and eid not in kept_eids):
             continue
         m = b.entity_meta.get(eid, {})
-        aliases = ";".join(
-            x for x in (str(r.get("aliases") or "").strip(), str(m.get("aliases") or "").strip()) if x
-        )
         out[eid] = {
-            "gold_id": eid,
+            "id": eid,
             "name": r.get("name") or "",
             "type": r.get("type") or "",
             "name_zh": m.get("name_zh") or "",
-            "aliases": aliases,
+            "aliases": [x for x in (str(r.get("aliases") or "").strip(), str(m.get("aliases") or "").strip()) if x],
         }
     return out
 

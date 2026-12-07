@@ -137,7 +137,7 @@ def deliverable_stability(run_dirs: list[Path | str], *, threshold: float = 0.8)
         eids_b, rels_b = chapter_book_subgraph(bb)
         gold_a = {
             eid: {
-                "gold_id": eid,
+                "id": eid,
                 "name": ba.entities[eid].get("name", ""),
                 "type": ba.entities[eid].get("type", ""),
                 "name_zh": ba.entity_meta.get(eid, {}).get("name_zh", ""),

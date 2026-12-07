@@ -20,12 +20,14 @@ research = [
   "pdfplumber>=0.11",
   "requests>=2.31",
 ]
-# 不带裁判的确定性评分（如 eval --skip-judges）只依赖这一组；裁判层要用的 pydantic 随下面的 judge 带入
-experiments = ["requests>=2.31", "numpy>=1.26"]
+# 解析模型输出的 JSON 与结构校验的基础件也在这一组；不带裁判的确定性评分（如 eval --skip-judges）只依赖这一组
+experiments = ["requests>=2.31", "numpy>=1.26", "json-repair>=0.64", "pydantic>=2.7"]
 # 框架钉定版本（本机 pip 安装实录），与 experiments/configs/frameworks.json 一致
 frameworks = ["graphrag==3.3.0", "lightrag-hku==1.5.7"]
 # judge extra（计划 3 Task 1）：deepeval 4.3.3（2026-11-06 实测安装，Python 3.13 可用）
 judge = ["deepeval==4.3.3"]
+# 候选导出成 UIMA CAS（标注工具的交换格式）才用得到
+cas = ["dkpro-cassis>=0.12"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -26,16 +26,9 @@ import sys
 from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
+from experiments.expkit.gold import DATA_ROOT, DEFAULT_GOLD_BY_VERSION, GOLD_SUBDIR_BY_VERSION
 from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
 
-DATA_ROOT = "experiments/data"
-# 各评分版本的答案键目录，相对数据根目录。合成草稿只是空跑用的草稿，按红线不放进 gold/。
-GOLD_SUBDIR_BY_VERSION = {
-    "synth-draft": "drafting/adapted-synth-draft",
-    "adjudicated": "gold/adjudicated",
-    "pooled": "gold/pooled",
-}
-DEFAULT_GOLD_BY_VERSION = {ver: f"{DATA_ROOT}/{sub}" for ver, sub in GOLD_SUBDIR_BY_VERSION.items()}
 # 可选扩展对照条件 KB-Enriched 用的索引：只在 e3-index --with-enriched 时构建。
 ENRICHED_KB_INDEX = "kb_enriched.npz"
 
@@ -53,17 +46,6 @@ def cmd_validate_matrix(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _count_pending_window_actions(csv_path: Path) -> tuple[int, int]:
-    if not csv_path.is_file():
-        return 0, 0
-    with open(csv_path, encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    pending = sum(
-        1 for r in rows if str(r.get("human_action") or "").strip().lower() not in ("keep", "drop")
-    )
-    return len(rows), pending
-
-
 def cmd_status(args: argparse.Namespace) -> int:
     from experiments.expkit import inputs
 
@@ -76,17 +58,20 @@ def cmd_status(args: argparse.Namespace) -> int:
     for e in errs:
         print(f"    - {e}")
 
-    print("\n=== ① 抽取金标预标注与审定 ===")
-    for ch in (7, 15):
-        sdir = data_root / "drafting" / "synth" / f"windows-ch{ch}"
-        mt, mp = _count_pending_window_actions(sdir / "review-windows-mentions.csv")
-        st, sp = _count_pending_window_actions(sdir / "review-windows-statements.csv")
-        print(f"  windows-ch{ch:<2d}: mentions 待审={mp}/{mt} | statements 待审={sp}/{st}")
+    print("\n=== ① 抽取金标：候选生成与审定 ===")
+    manifest = data_root / "drafting" / "candidates" / "manifest.json"
+    if manifest.is_file():
+        made = json.loads(manifest.read_text(encoding="utf-8"))
+        pending = f"，未生成 {len(made['failed'])} 步" if made["failed"] else ""
+        print(f"  candidates: {len(made['pages'])} 页、{sum(p['statements'] for p in made['pages'])} 条候选断言{pending}"
+              f" -> {manifest.parent}")
+    else:
+        print(f"  candidates: MISSING -> {manifest.parent}")
     for ver, subdir in GOLD_SUBDIR_BY_VERSION.items():
         gp = data_root / subdir
-        has_ent = (gp / "entities.csv").is_file()
+        has_gold = (gp / "entities.jsonl").is_file() and (gp / "statements.jsonl").is_file()
         has_match = (gp / "entity_matches.csv").is_file()
-        print(f"  gold[{ver:11s}]: {'READY' if has_ent else 'MISSING':7s} (matches={'YES' if has_match else 'NO':3s}) -> {gp}")
+        print(f"  gold[{ver}]: {'READY' if has_gold else 'MISSING'} (matches={'YES' if has_match else 'NO'}) -> {gp}")
 
     print("\n=== ② 问答金标生成与核验 ===")
     qa_path = data_root / "gold" / "qa" / "qa.jsonl"
@@ -130,10 +115,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     for layer in matrix.audit_layers():
         acsv = audit_dir / f"{layer}.csv"
         n_rows = len(inputs.read_csv_rows(acsv)) if acsv.is_file() else 0
-        da_ok = (draft_dir / "draft_a" / f"{layer}.csv").is_file()
-        db_ok = (draft_dir / "draft_b" / f"{layer}.csv").is_file()
+        da_ok = (draft_dir / "annot_a" / f"{layer}.csv").is_file()
+        db_ok = (draft_dir / "annot_b" / f"{layer}.csv").is_file()
         m_ok = (synth_dir / f"merged-{layer}.csv").is_file()
-        print(f"  {layer:12s}: rows={n_rows:<3d} | draft_a={'YES' if da_ok else 'NO ':3s} | draft_b={'YES' if db_ok else 'NO ':3s} | diff={'YES' if m_ok else 'NO ':3s}")
+        print(f"  {layer:12s}: rows={n_rows:<3d} | annot_a={'YES' if da_ok else 'NO ':3s} | annot_b={'YES' if db_ok else 'NO ':3s} | diff={'YES' if m_ok else 'NO ':3s}")
 
     print("\n=== ⑤ & ⑥ E3 下游问答 / E4 稳定性 / 报告完备度 ===")
     qa_runs_dir = runs_root / "qa"
@@ -223,6 +208,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
     reports_ver = Path(args.reports_root) / args.version
 
     from experiments.expkit import inputs
+    from experiments.expkit.gold import parse_match_rows
     from experiments.expkit.match import cli_match
     from experiments.scoring import report_tables, rule_layer
 
@@ -236,11 +222,10 @@ def cmd_eval(args: argparse.Namespace) -> int:
     need_match = True
     missing_match_systems: set[str] | None = None
     if not getattr(args, "rematch", False) and match_csv.is_file() and target_refs:
-        existing_rows = inputs.read_csv_rows(match_csv)
         covered_runs = {
-            (str(r.get("track") or "").strip(), str(r.get("system") or "").strip(), str(r.get("run_id") or "").strip())
-            for r in existing_rows
-            if str(r.get("confirmed") or "").strip().lower() == "true"
+            (r["track"], r["system"], r["run_id"])
+            for r in parse_match_rows(inputs.read_csv_rows(match_csv))
+            if r["confirmed"]
         }
         uncovered_sys = {
             ref.system for ref in target_refs
@@ -737,14 +722,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_dg.add_argument("--run-id", default="r1")
     p_dg.add_argument("--track", default="")
     p_dg.add_argument("--runs", default="experiments/data/runs")
-    p_dg.add_argument("--gold", default="experiments/data/drafting/adapted-synth-draft")
+    p_dg.add_argument("--gold", default=DEFAULT_GOLD_BY_VERSION["synth-draft"])
     p_dg.add_argument("--windows", default=DEFAULT_WINDOWS_DIR)
     p_dg.add_argument("--max-examples", type=int, default=10)
     p_dg.set_defaults(func=cmd_diagnose)
 
     p_lq = sub.add_parser("lint-qa", help="审计/清洗 E3 qa.jsonl，并支持导出与回写 20 道无据题人工核验表")
     p_lq.add_argument("--qa", default="experiments/data/gold/qa/qa.jsonl")
-    p_lq.add_argument("--gold", default="experiments/data/drafting/adapted-synth-draft")
+    p_lq.add_argument("--gold", default=DEFAULT_GOLD_BY_VERSION["synth-draft"])
     p_lq.add_argument("--export-unsupported", default=None, help="导出 20 道无据题人工核验 CSV 路径")
     p_lq.add_argument("--apply-unsupported", default=None, help="将人工填妥的无据题核验 CSV 回写至 qa.jsonl")
     p_lq.set_defaults(func=cmd_lint_qa)

@@ -4,8 +4,8 @@
 
 - **[ANALYSIS-PLAN.md](ANALYSIS-PLAN.md)**：正式评分前冻结的指标族、分母口径、成对 Bootstrap / McNemar / Holm 检验与 M14 噪声门槛定义。
 - **`runbooks/`**（分阶段人工操作手册与 API 冒烟记录）：
-  - [RUNBOOK-Stage1-Run.md](runbooks/RUNBOOK-Stage1-Run.md)：系统真实运行与草稿预标注手册
-  - [RUNBOOK-Stage1-Dryrun.md](runbooks/RUNBOOK-Stage1-Dryrun.md)：合成草稿空跑验证手册（数字不进论文）
+  - [RUNBOOK-Stage1-Run.md](runbooks/RUNBOOK-Stage1-Run.md)：系统真实运行与抽取金标的候选生成手册
+  - [RUNBOOK-Stage1-Dryrun.md](runbooks/RUNBOOK-Stage1-Dryrun.md)：用空跑草稿（只取两个模型都提出的候选）空跑验证评分装置的手册（数字不进论文）
   - [RUNBOOK-Stage2-Gold-and-Eval.md](runbooks/RUNBOOK-Stage2-Gold-and-Eval.md)：抽取金标审定、问答无据题核验、E2 合表与单盲池化终评手册
   - `smoke*.md`：各通道与运行器真实 API 冒烟留档
 - **`reviews/`**（实验设计审查与代码实现审计归档）：

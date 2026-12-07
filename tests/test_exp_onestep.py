@@ -107,3 +107,13 @@ def test_onestep_ghost_endpoint_declared_in_entities(tmp_path):
     ghost = ents[1]
     assert ghost["entity_id"] == "santa-lucia" and ghost["type"] == ""
     assert rels[0]["object_id"] == ghost["entity_id"]
+
+
+def test_truncated_or_fieldless_output_is_rejected(tmp_path):
+    """输出被截断、或实体缺名称时不能当成一次成功的运行。"""
+    truncated = '{"entities": [{"name": "Guercino", "type": "person"}, {"name": "Altarpiece", "type": "wor'
+    with pytest.raises(ValueError, match="截断"):
+        onestep.run(chapter_text="CH7 TEXT", client=FakeClient(truncated), out_root=tmp_path, run_id="r1")
+    fieldless = _out([{"name": "Guercino", "type": "person"}, {"type": "work"}], [])
+    with pytest.raises(ValueError, match="entities 第 1 项缺 name"):
+        onestep.run(chapter_text="CH7 TEXT", client=FakeClient(fieldless), out_root=tmp_path, run_id="r2")

@@ -21,7 +21,16 @@ _MATCH_TYPES = ("exact", "partial")
 
 
 def _entity_name(row: dict, fallback: str = "") -> str:
-    return str(row.get("name") or row.get("canonical_name") or fallback)
+    return str(row.get("name") or fallback)
+
+
+def _alias_list(*sources) -> list[str]:
+    """别名清单：列表原样收，字符串按分号拆。"""
+    out: list[str] = []
+    for src in sources:
+        items = src if isinstance(src, (list, tuple)) else str(src or "").replace("|", ";").split(";")
+        out.extend(str(x).strip() for x in items if str(x).strip())
+    return out
 
 
 def adjudicate_match_pairs(
@@ -146,22 +155,21 @@ def _collect_surfaces(
     meta_row: dict | None = None,
     mentions: list[dict] | None = None,
 ) -> set[str]:
+    """一个实体的各种写法（规范化之后）：名称、中文名、别名、各处提及的文字。
+
+    对照侧（抽取金标的实体，或 E4 里当作对照的基线轮实体）与系统实体的行走的是同一套键名：
+    `name`、`name_zh`、`aliases`，提及的文字在 `text`（系统运行目录的提及表里叫 `surface_form`）。
+    """
     meta_row = meta_row or {}
     raw: list[str] = [
         str(base_row.get("name", "")),
-        str(base_row.get("canonical_name", "")),
         str(base_row.get("name_zh", "")),
         str(meta_row.get("name_en", "")),
         str(meta_row.get("name_zh", "")),
     ]
-    for src in (
-        base_row.get("aliases", ""),
-        base_row.get("aliases_in_window", ""),
-        meta_row.get("aliases", ""),
-    ):
-        raw.extend(x.strip() for x in str(src or "").replace("|", ";").split(";") if x.strip())
+    raw.extend(_alias_list(base_row.get("aliases", ""), meta_row.get("aliases", "")))
     for m in mentions or ():
-        raw.append(str(m.get("surface") or m.get("surface_form") or m.get("mention_text") or ""))
+        raw.append(str(m.get("text") or m.get("surface_form") or ""))
     out: set[str] = set()
     for x in raw:
         ns = _norm_surface(x)
@@ -186,13 +194,7 @@ def _context_summary(
 ) -> str:
     parts: list[str] = []
     meta_row = meta_row or {}
-    raw_aliases = (
-        meta_row.get("aliases")
-        or base_row.get("aliases")
-        or base_row.get("aliases_in_window")
-        or ""
-    )
-    aliases = [x.strip() for x in str(raw_aliases).split(";") if x.strip()]
+    aliases = _alias_list(meta_row.get("aliases"), base_row.get("aliases"))
     if aliases:
         parts.append("别名:" + "/".join(aliases[:4]))
     desc = str(meta_row.get("description") or base_row.get("description") or "").strip()
@@ -227,10 +229,9 @@ def match_entities_funnel(
     *,
     client=None,
     run_id: str = "r1",
-    gold_mentions: list[dict] | None = None,
     sys_mentions: list[dict] | None = None,
     entity_meta: dict[str, dict] | None = None,
-    gold_relations: list[dict] | None = None,
+    gold_edges: list[dict] | None = None,
     sys_relations: list[dict] | None = None,
     embed_fn=None,
     top_k: int = 5,
@@ -244,16 +245,18 @@ def match_entities_funnel(
 
     系统实体的数量不设上限：Tier 1 与 Tier 2 先把每个未锁定的金标实体的候选压到 top_k 个，
     交给模型的每一批只有 batch_size 个金标实体及其候选的上下文。
+
+    对照侧 `gold` 是 {编号: 行}，行里有 `name`、`type`、`mentions`（每处提及有 `segment_id`、`start`、`end`、`text`），
+    可另带 `aliases`、`name_zh`（E4 把基线轮的实体当对照侧时用）。`gold_edges` 是对照侧的边，行里有
+    `subject`、`predicate`、`object`，只用来给模型交代上下文。
     """
     if batch_size <= 0 or top_k <= 0:
         raise ValueError("batch_size 与 top_k 须为正整数")
     entity_meta = entity_meta or {}
 
-    g_mentions_by_id: dict[str, list[dict]] = {}
-    for m in gold_mentions or ():
-        gid = str(m.get("gold_id") or m.get("cluster_id") or m.get("entity_id") or "")
-        if gid in gold:
-            g_mentions_by_id.setdefault(gid, []).append(m)
+    g_mentions_by_id: dict[str, list[dict]] = {
+        gid: list(row.get("mentions") or ()) for gid, row in gold.items()
+    }
 
     s_mentions_by_id: dict[str, list[dict]] = {}
     for m in sys_mentions or ():
@@ -281,7 +284,7 @@ def match_entities_funnel(
             for m in mlist:
                 seg = str(m.get("segment_id", ""))
                 try:
-                    a0, a1 = int(m["start_char"]), int(m["end_char"])
+                    a0, a1 = int(m["start"]), int(m["end"])
                 except (KeyError, TypeError, ValueError):
                     continue
                 for sid, b0, b1 in s_by_seg.get(seg, ()):
@@ -434,7 +437,7 @@ def match_entities_funnel(
     s_names = {sid: _entity_name(r, sid) for sid, r in sys_entities.items()}
 
     def _fmt_gold(gid: str) -> str:
-        ctx = _context_summary(gid, gold[gid], None, gold_relations, g_names, "subj", "obj", "pred")
+        ctx = _context_summary(gid, gold[gid], None, gold_edges, g_names, "subject", "object", "predicate")
         base = f"{gid} | {_entity_name(gold[gid])} ({gold[gid].get('type', '')})"
         return f"{base} [上下文: {ctx}]" if ctx else base
 
@@ -472,7 +475,7 @@ def match_entities_funnel(
                 client.cost_row(usage, system="match", run_id=run_id, stage="match", seconds=t.seconds)
             )
         try:
-            items = jsonio.extract_json_array(text)
+            items = jsonio.load_array(text)
         except ValueError as exc:
             raise ValueError(f"match 匹配输出无法解析为 JSON 数组：{exc}") from exc
         allowed_g = set(batch_gids)

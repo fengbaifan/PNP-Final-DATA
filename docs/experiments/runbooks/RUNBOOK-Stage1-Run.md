@@ -3,8 +3,8 @@
 ## 这是什么
 
 实验分两阶段四步走：
-- **Stage1-Run（本手册）**：运行全部参评系统、收集输出冻结至 `experiments/data/runs/`，同时跑双模型草稿审定链；
-- **Stage1-Dryrun**：用合成草稿 `synth-draft` 空跑整条评分链验证装置（见 [RUNBOOK-Stage1-Dryrun.md](RUNBOOK-Stage1-Dryrun.md)）；
+- **Stage1-Run（本手册）**：运行全部参评系统、收集输出冻结至 `experiments/data/runs/`，同时生成抽取金标的候选（两个模型各抽一遍）；
+- **Stage1-Dryrun**：用空跑草稿 `synth-draft`（只取两个模型都提出的候选，不是金标）空跑整条评分链验证装置（见 [RUNBOOK-Stage1-Dryrun.md](RUNBOOK-Stage1-Dryrun.md)）；
 - **Stage2-Gold & Stage2-Eval**：人工审定抽取金标、核验问答金标、合表 E2 审计并经单盲池化产 `experiments/data/gold/pooled/` 出论文最终数字（完整填表与终评规范见 [RUNBOOK-Stage2-Gold-and-Eval.md](RUNBOOK-Stage2-Gold-and-Eval.md)）。
 
 两条贯穿始终的红线：
@@ -15,7 +15,7 @@
 
 1. 核对 `experiments/configs/models.json` 里的模型角色与单价：
    - 双裁判异源：`judge_a` 走本机 `claude -p` 执行 `glm-5.4`；`judge_b` 走本机 Antigravity CLI（`agy -p`）执行 `gemini-4-hydrogen`；
-   - 合成草稿异构：`draft_a`（单发 API 侧）、`draft_b`（本机 `claude -p` 执行 `glm-5.3`）；匹配辅助 `match_assist`；
+   - 生成候选的两个模型：`annot_a`（单发 API 侧）、`annot_b`（本机 `claude -p` 执行 `glm-5.3`）；匹配辅助 `match_assist`；
    - 问答作答与本系统主代理：`answer_open` / `answer_closed` / `ours_main` 走本机 `claude -p` 执行 `glm-5.3`；四基线 `onestep_main` / `twostage_main` / `graphrag_index` / `lightrag_index` 各绑独立环境变量（依次 `ONESTEP_DEEPSEEK_API_KEY` / `TWO_STEP_DEEPSEEK_API_KEY` / `GRAPHRAG_DEEPSEEK_API_KEY` / `LIGHTRAG_DEEPSEEK_API_KEY`），在 `experiments/configs/.env` 按批填值。
 2. 验 `claude` CLI 通道：
    `CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 claude --bare -p --output-format json --tools "" --strict-mcp-config --no-session-persistence --model glm-5.3 "只输出 JSON: {\"ok\": true}"`，确认认证通、stdout 的 `result`/`usage` 字段在（`judge_a` 同理将 `--model` 换为 `glm-5.4` 试连一次）。
@@ -23,43 +23,54 @@
    `agy --output-format json --model gemini-4-hydrogen -p "只输出 JSON: {\"ok\": true}"`，确认 `status == "SUCCESS"` 且 `response`、`usage` 字段正常返回。
 4. 版本不在这里处理：迭代期不钉版本，需要指定版本时在 GitHub 上打 tag，做法见 [experiments/README.md](../../experiments/README.md)「版本、复现与数据入库」。
 
-## 2 草稿审定链（`draft_a` / `draft_b` 双模型独立预标注）
+## 2 抽取金标的候选生成（`annot_a` / `annot_b` 两个模型各抽一遍）
 
-目的：人工审定之前，让异构两侧各自独立预标注一份答案草稿（`draft_a` 走单发 API，`draft_b` 走本机 `claude -p` 零工具无头 agent `glm-5.3`）。两侧一致项临时充当 `Stage1-Dryrun` 空跑的评分分母（合成草稿 `synth-draft`，非金标），并集与分歧项排成审定表留给 `Stage2-Gold` 人工细审。
+目的：人工审定之前，让两个模型各自独立地把 32 个页块抽一遍（`annot_a` 走单发 API，`annot_b` 走本机 `claude -p` 零工具无头 agent `glm-5.3`），由程序把两份结果归并成候选：每一页一份候选文件，另有实体清单、按句分组的可读稿与汇总。候选只是提议，不是金标——两个模型都提出的候选临时充当 `Stage1-Dryrun` 空跑的分母（空跑草稿 `synth-draft`），全部候选交 `Stage2-Gold` 由人对照原文审定。设计说明见 [2026-12-05 设计说明](../../superpowers/specs/2026-12-05-gold-candidates-and-passage-adjudication-design.md)。
+
+抽取实体先行、分两步：第 1 步两个模型各自逐页列出实体提及，程序把两份提法归并成统一的实体清单；第 3 步两个模型各自在正文加这份清单上写断言。模型只输出原文的逐字子串，位置由程序确定。按四页试跑估算，`annot_b` 每页两步合计约 2 元、约 19 分钟，并发 5 时 32 页约 2 小时，两个角色合计约 70 元。
 
 ```bash
 # 1) 原文窗口：直接从 02-sources/02-Markdown 标准整章原文切出连续正文页块（20 + 12 = 32 页块，零依赖 04-knowledge）
-#    窗口表是冻结的评测范围，金标推导与各版本评分共用，所以放在 data/windows/ 而不是 drafting/ 下
+#    窗口表是冻结的评测范围，候选生成与各版本评分共用，所以放在 data/windows/ 而不是 drafting/ 下
 python -m experiments.expkit.synth.cli_synth windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
     --out experiments/data/windows
 
-# 2a) 窗口穷尽抽取（Schema v3 + v12 受控 81 个单向规范谓词表∪unmapped，断点续跑恒开）
-python -m experiments.expkit.synth.cli_synth extract \
+# 2a) 第 1 步：两个模型各自逐页抽实体提及（调模型；每页每模型的原始输出落一个 JSON）
+python -m experiments.expkit.synth.cli_synth extract-entities \
     --windows experiments/data/windows --chapters 7,15 \
-    --out experiments/data/drafting/drafts --concurrency 8
+    --out experiments/data/drafting/raw --concurrency 5
 
-# 2b) 审计抽样表预裁决（E2 轨道，可后补）
+# 2b) 第 3 步：两个模型各自抽断言（调模型；某一页第 1 步的实体输出不全或没通过时跳过并点名，其余页照常）
+python -m experiments.expkit.synth.cli_synth extract-statements \
+    --windows experiments/data/windows --chapters 7,15 \
+    --out experiments/data/drafting/raw --concurrency 5
+
+# 2c) 第 4 步：只读原始输出生成候选（不调模型）；候选目录里没通过校验的页块在命令结束时点名
+python -m experiments.expkit.synth.cli_synth candidates \
+    --windows experiments/data/windows --raw experiments/data/drafting/raw \
+    --chapters 7,15 --out experiments/data/drafting/candidates
+
+# 2d) 审计抽样表预裁决与比对（E2 轨道，可后补）：两个模型各出一遍裁决草稿，再比对出一致项 merged-<层>.csv 与分歧表 disputes-<层>.csv
 python -m experiments.expkit.synth.cli_synth preannotate \
     --audit experiments/data/audit --out experiments/data/drafting/drafts
-
-# 3) 比对两份草稿：产出 merged-*、disputes-*（含原文上下文与 human_<字段> 裁决列）、review-windows-*、review-windows.md 与 cluster-draft.csv
 python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/data/drafting/drafts --windows experiments/data/windows \
-    --chapters 7,15 --out experiments/data/drafting/synth
+    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/synth
 
-# 3b) 构建空跑草稿答案键四表（供 Stage1-Dryrun 验证评分链；Stage2 人工审定后换 --mode adjudicated --out experiments/data/gold/adjudicated）
+# 3) 空跑草稿：只取两个模型都提出的候选，供 Stage1-Dryrun 验证评分链（它不是金标，所以不放 gold/ 下）。
+#    Stage2 人工审定之后换 --mode adjudicated --records experiments/data/gold --out experiments/data/gold/adjudicated
 python -m experiments.expkit.synth.cli_synth build-gold \
-    --synth experiments/data/drafting/synth --chapters 7,15 \
-    --mode synth-draft --out experiments/data/drafting/adapted-synth-draft
+    --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
+    --mode synth-draft --out experiments/data/drafting/synth-draft
 
-# 4) 校准题集：从一致项挑 50 道校准题（交用户前置裁决填 human_verdict.score 0/1）
+# 4) 校准题集（交用户前置裁决填 human_verdict.score 0/1）：事实保留一档读金标目录的断言（--gold），
+#    证据支持、限定保持、引证有效三档读 E2 的一致项（--merged），多跳一档读问答集（--qa）
 python -m experiments.expkit.synth.cli_synth calibration \
-    --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
-    --out experiments/data/drafting/synth/calibration-set.jsonl
+    --merged experiments/data/drafting/synth --qa experiments/data/drafting/qa/qa.jsonl \
+    --gold experiments/data/drafting/synth-draft --out experiments/data/drafting/calibration-set.jsonl
 ```
 
-断点续跑：`extract` / `preannotate` 中断后重跑同一条命令即按 `progress.jsonl` 续跑未完成项，不换 `run_id`。
+断点续跑：`extract-entities`、`extract-statements`、`preannotate` 中断后重跑同一条命令，接着做没通过校验的页或行。只重跑其中几页加 `--pages c7-06,c7-10`；只重跑一个模型加 `--only annot_b`（抽断言仍按两个模型的实体清单建清单）。改了提示词或校验规则，就把受影响页的原始输出删掉重跑，不在旧输出上原地过滤。
 
 ## 3 索引（问答实验的检索底座：统一对齐至第 7+15 章）
 
@@ -78,10 +89,10 @@ python -m experiments.expkit.synth.cli_synth calibration \
 - `Ours-*` 代理运行按 `protocols/agent-runs.md`（路线 2 双视图分源闭环）：先执行 `python -m experiments.runners.ours.prepare_ours --track <glm|deepseek>` 生成沙箱，代理会话 cwd = 沙箱运行目录、本地读写仅限该目录，外部权威源采纳项写入 `external_provenance.jsonl`，S0 切出的每段连同逐字原文写入 `source_units.jsonl`，书内关系在 `relation_meta.csv` 填齐支持它的段 ID；**`Ours-Full` ×3、核心流程粒度消融 `Ours-2Stage` ×3**、其余三模块消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`）各 ×1；每轮在主仓库侧经 `python -m experiments.expkit.gate.runpack <sandbox_dir> --strict-ours` 校验零错误后拷入对应 `runs/<track>/<Ours-*>/` 目录冻结；
 - `GraphRAG` / `LightRAG`（两个框架基线）各 1 轮（通过 `--role graphrag_index|graphrag_glm`、`lightrag_index|lightrag_glm` 切换模型轨）；`GraphRAG` 社区报告失败按受控容忍口径在成本备注与索引日志双披露。
 
-## 5 问答作答（E3：独立窗口金标题集、六种检索条件统一第 7+15 章）
+## 5 问答作答（E3：独立抽取金标题集、六种检索条件统一第 7+15 章）
 
-- 题集从独立于被测 `04-knowledge/tables` 的窗口金标生成（`seed=7`，50/35/15/20 共 120 题；`Stage1-Dryrun` 传 `--gold-dir experiments/data/drafting/adapted-synth-draft`，`Stage2-Gold` 审定冻结后传 `--gold-dir experiments/data/gold/adjudicated` 并对 20 道无据题做原书核验；生成后运行 `python -m experiments lint-qa` 核查无硬换行或别名遗漏）：
-  `python -m experiments.expkit.qa.qa_gen --gold-dir <窗口金标目录> --windows-dir experiments/data/windows --chapters 7,15 --seed 7 --out experiments/data/gold/qa/qa.jsonl`；
+- 题集从独立于被测 `04-knowledge/tables` 的金标目录生成（`seed=7`，50/35/15/20 共 120 题；`Stage1-Dryrun` 传 `--gold-dir experiments/data/drafting/synth-draft`，`Stage2-Gold` 审定冻结后传 `--gold-dir experiments/data/gold/adjudicated` 并对 20 道无据题做原书核验；生成后运行 `python -m experiments lint-qa` 核查无硬换行或别名遗漏）：
+  `python -m experiments.expkit.qa.qa_gen --gold-dir <抽取金标目录> --windows-dir experiments/data/windows --chapters 7,15 --seed 7 --out experiments/data/gold/qa/qa.jsonl`；
 - 六条件逐一执行 `qa_answer`：
 
 | 条件 | 检索来源 | 作答角色 |
@@ -120,4 +131,4 @@ python -m experiments.scoring.stability \
 
 1. 收口执行 `python -m experiments.expkit.gate.stage1 --stage Stage2-Run --full` 全绿（退出码 0；自动核验 `deepseek`/`glm` 两轨轮次齐备、`_meta.json` 存在且同系统各轮快照一致，并检查问答作答、扰动沙箱、检索索引、审计表与两章窗口）。各系统的 run 目录在这一步经 `runpack` 校验，`Ours-*` 目录自动按严格口径校验（旁路表、带原文的段表、书内对象的段落锚点、外部快照），不必再单独跑一遍 `runpack --strict-ours`；沙箱拷回前的那次强校验照旧。
 2. `experiments/data/runs/` 冻结：此后任何重跑用新 `run_id`、旧目录不改。
-3. 成本台账汇总：作答/检索（`runs` 下 `cost.jsonl`）、裁判（`scores` 下 `judge-cost.jsonl`）、构建（`data/drafting/drafts` 下 `cost.jsonl` + 框架 `usage.json` 单列）三口径分列，计价货币 CNY。
+3. 成本台账汇总：作答/检索（`runs` 下 `cost.jsonl`）、裁判（`scores` 下 `judge-cost.jsonl`）、构建（候选生成的 `data/drafting/raw/<角色>/<步>/ch<章>/cost.jsonl`、审计预裁决的 `data/drafting/drafts/<角色>/cost.jsonl`，加框架 `usage.json` 单列）三口径分列，计价货币 CNY。

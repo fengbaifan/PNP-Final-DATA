@@ -2,6 +2,9 @@
 
 实体与端点对的匹配结果各只有一份定义（`entity_outcomes`、`match_endpoint_pairs`）：这里的计分取各结果清单的长度，
 论文表的段级分解（`scoring/report_tables.py`）拿同一份清单往窗口段上摊，两边不会各算各的。
+
+关系指标的两边：金标侧是金标断言里的图谱边（`subject`、`predicate`、`object`），系统侧是评分时从运行目录整理出来的关系
+（`subj`、`obj`、`pred`）。实体对指标用全部边，三元组指标只看谓词在词表里的，取数口径见设计说明 4.6。
 """
 from __future__ import annotations
 
@@ -108,10 +111,10 @@ def unordered_pair(a: str, b: str) -> tuple[str, str]:
     return (a, b) if a <= b else (b, a)
 
 
-def match_endpoint_pairs(gold_rels: list[dict], sys_rels: list[dict], g2s: dict) -> dict:
+def match_endpoint_pairs(gold_edges: list[dict], sys_rels: list[dict], g2s: dict) -> dict:
     """谓词无关的无向端点对配对的全部原始结果，主表指标 `endpoint_pair` 与段级分解共用这一份。
 
-    金标关系、系统关系各按无向端点对 `{subj, obj}` 去重后一对一贪婪配对：系统关系按出现顺序，
+    金标断言（`subject`、`object`）、系统关系（`subj`、`obj`）各按无向端点对去重后一对一贪婪配对：系统关系按出现顺序，
     每个系统端点对至多配上一个金标端点对，每个金标端点对至多被配一次。各清单都按首次出现的顺序。
 
     gold_pairs              金标去重端点对
@@ -120,18 +123,18 @@ def match_endpoint_pairs(gold_rels: list[dict], sys_rels: list[dict], g2s: dict)
     matched                 配对成立的 (金标端点对, 系统端点对)
     unmatched_sys           没配上的系统端点对
     unmatched_gold          没配上的金标端点对（含两端实体未全部配对的）
-    gold_relations_aligned  金标关系里两端实体都已配对的条数，按关系条计、不去重
+    gold_relations_aligned  金标断言里两端实体都已配对的条数，按断言计、不去重
     """
     gold_pairs: list[tuple[str, str]] = []
     aligned: list[tuple[tuple[str, str], tuple[str, str]]] = []
     seen_gold: set[tuple[str, str]] = set()
     gold_relations_aligned = 0
-    for gr in gold_rels:
-        subj_sys, obj_sys = g2s.get(gr["subj"]), g2s.get(gr["obj"])
+    for gr in gold_edges:
+        subj_sys, obj_sys = g2s.get(gr["subject"]), g2s.get(gr["object"])
         both_aligned = subj_sys is not None and obj_sys is not None
         if both_aligned:
             gold_relations_aligned += 1
-        g_pair = unordered_pair(gr["subj"], gr["obj"])
+        g_pair = unordered_pair(gr["subject"], gr["object"])
         if g_pair in seen_gold:
             continue
         seen_gold.add(g_pair)
@@ -169,28 +172,42 @@ def match_endpoint_pairs(gold_rels: list[dict], sys_rels: list[dict], g2s: dict)
     }
 
 
+#: 系统按受控词表契约，给词表外的关系写的占位谓词；这样的边不计入三元组精确率的分母。
+UNMAPPED_PREDICATE = "unmapped"
+
+
+def _rel_key(sr: dict, index: int) -> tuple:
+    """一条系统关系在各个章之间认得出是同一条的记号：有编号用编号；没给编号时（直接调用指标函数的测试）用它在清单里的位置。"""
+    return ("id", sr["id"]) if sr.get("id") is not None else ("row", index)
+
+
 def score_relations(
-    gold_rels: list[dict],
+    gold_edges: list[dict],
     sys_rels: list[dict],
     g2s: dict,
+    *,
+    vocabulary: set[str],
     compat_classes: set[frozenset] | None = None,
     symmetric_preds: set[str] | None = None,
-    *,
-    controlled_preds: set[str] | None = None,
     schema_constrained: bool = True,
 ) -> dict:
-    """关系轨多维解耦评分（2026-11-27 审查决策 6.D2 + M1）：
+    """关系轨多维解耦评分（2026-11-27 审查决策 6.D2 + M1；取数口径见设计说明 4.6）。
 
-    1. 前置独立指标 `endpoint_alignment`（M1）：金标关系两端实体均获匹配的条数与比例，
+    `gold_edges` 是金标里成立的图谱边（两个实体之间的关系，原文没有否定，也不是未实现的设想），
+    每条有 `subject`、`predicate`、`object`；`sys_rels` 是系统在评测范围内的关系，每条有 `subj`、`obj`、`pred`。
+
+    1. 前置独立指标 `endpoint_alignment`（M1）：金标断言两端实体均获匹配的条数与比例，
        以及去重金标端点对的匹配比例——将"端点未匹配"显式剥离并前置披露。
     2. 主表指标 `endpoint_pair`（6.D2，全部系统可计分、谓词无关）：
-       - 金标关系按无向端点对 `{subj, obj}` 去重（同一对实体的多条谓词边只算一对，兼容对称谓词、
-         `GraphRAG`/`LightRAG` 无向边以及 `Onestep` 自由主动语态谓词）；
+       - 金标断言按无向端点对 `{subject, object}` 去重（同一对实体的多条边只算一对，兼容对称谓词、
+         `GraphRAG`/`LightRAG` 无向边以及 `Onestep` 自由主动语态谓词）；词表外的关系也在答案里；
        - Precision 分母是系统在评测范围内去重后的无向端点对数（`sys_pairs_total`），P、R、F1 独立分列；
          关系条数与每对平均边数（`edges_per_pair`）只作描述，在结构属性栏披露；
        - 同时提供端到端召回 `recall`（分母=全部金标端点对）与条件召回 `recall_given_aligned`
          （分母=两端均已匹配的金标端点对）。
     3. 补充表指标 三元组 P/R/F1（`strict` / `lenient` 及 M1 条件分母版 `aligned_triplet`）：
+       - 金标侧只取谓词在词表里的边；系统侧不取谓词为 `unmapped` 的边（系统按契约给词表外的关系写的占位），
+         所以精确率的分母里没有它们，不惩罚如实标出词表外关系的系统；
        - 仅对接受受控词表契约的系统（`schema_constrained=True`，如 `Twostage`、`SingleShot-Contract`、`Ours-*`）计分；
        - 未使用受控词表的系统（`schema_constrained=False`，即 `Onestep`、`GraphRAG`、`LightRAG`）
          显式标 `triplet_applicable=False`，`strict` / `lenient` / `aligned_triplet` 置 `None`
@@ -204,14 +221,17 @@ def score_relations(
     """
     compat_classes = compat_classes or set()
     symmetric_preds = symmetric_preds or set()
+    gold_triples = [gr for gr in gold_edges if gr["predicate"] in vocabulary]
+    # 计入三元组指标的系统关系，连同它在各章之间认得出是同一条的记号
+    sys_triples = [(_rel_key(sr, index), sr) for index, sr in enumerate(sys_rels) if sr["pred"] != UNMAPPED_PREDICATE]
 
-    def _prf(tp: int, gold_n: int) -> dict:
-        p = tp / len(sys_rels) if sys_rels else 0.0
+    def _prf(tp: int, gold_n: int, sys_n: int) -> dict:
+        p = tp / sys_n if sys_n else 0.0
         r = tp / gold_n if gold_n else 0.0
         f1 = 2 * p * r / (p + r) if p + r else 0.0
         return {
             "tp": tp,
-            "fp": len(sys_rels) - tp,
+            "fp": sys_n - tp,
             "fn": gold_n - tp,
             "precision": p,
             "recall": r,
@@ -219,7 +239,7 @@ def score_relations(
         }
 
     def _is_sym_gold(gr: dict) -> bool:
-        return bool(gr.get("symmetric")) or (gr["pred"] in symmetric_preds)
+        return gr["predicate"] in symmetric_preds
 
     def _canon_ep(s: str, o: str, is_sym: bool) -> tuple[str, str]:
         if is_sym and s > o:
@@ -227,17 +247,17 @@ def score_relations(
         return (s, o)
 
     # ---- 1) 端点对去重与 M1 端点匹配前置统计（去重与配对见 match_endpoint_pairs） ----
-    pairs = match_endpoint_pairs(gold_rels, sys_rels, g2s)
+    pairs = match_endpoint_pairs(gold_edges, sys_rels, g2s)
     gold_pairs_n = len(pairs["gold_pairs"])
-    gold_pair_merged = len(gold_rels) - gold_pairs_n
-    gold_rels_aligned_count = pairs["gold_relations_aligned"]
+    gold_pair_merged = len(gold_edges) - gold_pairs_n
+    gold_edges_aligned_count = pairs["gold_relations_aligned"]
     aligned_pairs_n = len(pairs["aligned"])
 
     endpoint_alignment = {
-        "gold_relations_total": len(gold_rels),
-        "gold_relations_aligned": gold_rels_aligned_count,
-        "gold_relations_unaligned": len(gold_rels) - gold_rels_aligned_count,
-        "gold_relation_align_rate": (gold_rels_aligned_count / len(gold_rels)) if gold_rels else 0.0,
+        "gold_relations_total": len(gold_edges),
+        "gold_relations_aligned": gold_edges_aligned_count,
+        "gold_relations_unaligned": len(gold_edges) - gold_edges_aligned_count,
+        "gold_relation_align_rate": (gold_edges_aligned_count / len(gold_edges)) if gold_edges else 0.0,
         "gold_unique_pairs_total": gold_pairs_n,
         "gold_unique_pairs_aligned": aligned_pairs_n,
         "gold_pair_align_rate": (aligned_pairs_n / gold_pairs_n) if gold_pairs_n else 0.0,
@@ -271,13 +291,11 @@ def score_relations(
 
     # ---- 3) 三元组预备与一对一匹配（先在金标空间去重，确保 gold_n 恒定且不随系统 g2s 缩水） ----
     unique_gold_rels: list[dict] = []
-    seen_gold_triplets: set[tuple[str, str, str, str]] = set()
+    seen_gold_triplets: set[tuple[str, str, str]] = set()
     merged = 0
-    for gr in gold_rels:
-        g_sym = _is_sym_gold(gr)
-        g_ep = _canon_ep(gr["subj"], gr["obj"], g_sym)
-        g_dir = "<->" if g_sym else str(gr.get("dir", "->"))
-        g_key = (g_ep[0], g_ep[1], gr["pred"], g_dir)
+    for gr in gold_triples:
+        g_ep = _canon_ep(gr["subject"], gr["object"], _is_sym_gold(gr))
+        g_key = (g_ep[0], g_ep[1], gr["predicate"])
         if g_key in seen_gold_triplets:
             merged += 1
             continue
@@ -288,7 +306,7 @@ def score_relations(
     aligned_gold_list: list[tuple[str, str, dict]] = []
     unmapped_n = 0
     for gr in unique_gold_rels:
-        s_m, o_m = g2s.get(gr["subj"]), g2s.get(gr["obj"])
+        s_m, o_m = g2s.get(gr["subject"]), g2s.get(gr["object"])
         if s_m is None or o_m is None:
             unmapped_n += 1
         else:
@@ -296,82 +314,56 @@ def score_relations(
     aligned_gold_triplets_n = len(aligned_gold_list)
 
     strict_used: set[int] = set()
+    strict_hit: set[tuple] = set()          # 配上了金标三元组的系统关系的记号
     strict_tp = 0
-    for sr in sys_rels:
+    for key, sr in sys_triples:
         sr_sym = sr["pred"] in symmetric_preds
         sr_undir = bool(sr.get("undirected"))
         for idx, (s_m, o_m, gr) in enumerate(aligned_gold_list):
-            if idx in strict_used or sr["pred"] != gr["pred"]:
+            if idx in strict_used or sr["pred"] != gr["predicate"]:
                 continue
-            is_sym = sr_sym or _is_sym_gold(gr)
-            if is_sym:
+            if sr_sym or _is_sym_gold(gr):
                 if unordered_pair(sr["subj"], sr["obj"]) != unordered_pair(s_m, o_m):
                     continue
             else:
-                if sr_undir:
-                    continue
-                if (sr["subj"], sr["obj"]) != (s_m, o_m):
-                    continue
-                if sr.get("dir", "->") != gr.get("dir", "->"):
+                if sr_undir or (sr["subj"], sr["obj"]) != (s_m, o_m):
                     continue
             strict_used.add(idx)
+            strict_hit.add(key)
             strict_tp += 1
             break
 
     lenient_used: set[int] = set()
+    lenient_hit: set[tuple] = set()
     lenient_tp = 0
-    for sr in sys_rels:
+    for key, sr in sys_triples:
         sr_undir = bool(sr.get("undirected")) or (sr["pred"] in symmetric_preds)
         for idx, (s_m, o_m, gr) in enumerate(aligned_gold_list):
             if idx in lenient_used:
                 continue
-            gr_sym = _is_sym_gold(gr)
-            if sr_undir or gr_sym:
+            if sr_undir or _is_sym_gold(gr):
                 ep_ok = unordered_pair(sr["subj"], sr["obj"]) == unordered_pair(s_m, o_m)
-                dir_ok = True
             else:
                 ep_ok = (sr["subj"], sr["obj"]) == (s_m, o_m)
-                dir_ok = sr.get("dir", "->") == gr.get("dir", "->")
-            if not ep_ok or not dir_ok:
+            if not ep_ok:
                 continue
-            if sr["pred"] == gr["pred"] or _compat(sr["pred"], gr["pred"], compat_classes):
+            if sr["pred"] == gr["predicate"] or _compat(sr["pred"], gr["predicate"], compat_classes):
                 lenient_tp += 1
                 lenient_used.add(idx)
+                lenient_hit.add(key)
                 break
 
     # ---- 4) 6.D2 结构有效性属性栏（只解释不计分） ----
-    raw_preds = [str(sr.get("pred") or "").strip() for sr in sys_rels]
-    non_empty_preds = [p for p in raw_preds if p]
-    unique_pred_n = len(set(non_empty_preds))
-    reuse_ratio = round(len(sys_rels) / unique_pred_n, 4) if unique_pred_n else None
-    unmapped_lit_n = sum(1 for p in non_empty_preds if p == "unmapped")
-    in_vocab_n = (
-        sum(1 for p in non_empty_preds if p in controlled_preds)
-        if controlled_preds is not None else None
-    )
-    vocab_cov = (
-        (in_vocab_n / len(sys_rels) if sys_rels else 0.0)
-        if in_vocab_n is not None else None
-    )
-    structural_validity = {
-        "schema_status": "controlled_schema" if schema_constrained else "n/a（未使用受控词表）",
-        "total_relations": len(sys_rels),
-        "unique_predicates": unique_pred_n,
-        "predicate_reuse_ratio": reuse_ratio,
-        "in_vocab_count": in_vocab_n,
-        "vocab_coverage_rate": vocab_cov,
-        "literal_unmapped_count": unmapped_lit_n,
-        "literal_unmapped_rate": (unmapped_lit_n / len(sys_rels)) if sys_rels else 0.0,
-    }
+    structural_validity = structural_validity_of(sys_rels, vocabulary, schema_constrained)
 
     # ---- 5) 6.D2 + M1 附录二分归因 ----
     sys_undir_pairs = {unordered_pair(sr["subj"], sr["obj"]) for sr in sys_rels}
-    has_edge_n = sum(
-        1 for s_m, o_m, _ in aligned_gold_list
-        if unordered_pair(s_m, o_m) in sys_undir_pairs
-    )
-    missing_edge_n = aligned_gold_triplets_n - has_edge_n
     if schema_constrained:
+        has_edge_n = sum(
+            1 for s_m, o_m, _ in aligned_gold_list
+            if unordered_pair(s_m, o_m) in sys_undir_pairs
+        )
+        missing_edge_n = aligned_gold_triplets_n - has_edge_n
         matched_strict_n = len(strict_used)
         matched_lenient_only_n = sum(
             1 for idx in range(aligned_gold_triplets_n)
@@ -391,19 +383,22 @@ def score_relations(
             "wrong_predicate_or_direction": wrong_pred_or_dir_n,
             "missing_edge": missing_edge_n,
         }
-        out_strict: dict | None = _prf(strict_tp, gold_n)
-        out_lenient: dict | None = _prf(lenient_tp, gold_n)
+        out_strict: dict | None = _prf(strict_tp, gold_n, len(sys_triples))
+        out_lenient: dict | None = _prf(lenient_tp, gold_n, len(sys_triples))
         aligned_triplet: dict | None = {
-            "strict": _prf(strict_tp, aligned_gold_triplets_n),
-            "lenient": _prf(lenient_tp, aligned_gold_triplets_n),
+            "strict": _prf(strict_tp, aligned_gold_triplets_n, len(sys_triples)),
+            "lenient": _prf(lenient_tp, aligned_gold_triplets_n, len(sys_triples)),
             "aligned_gold_triplets": aligned_gold_triplets_n,
             "unaligned_gold_relations": unmapped_n,
         }
         na_reason = None
     else:
+        # 不用词表的系统只看边：已对齐的金标端点对里，系统连了一条的有几对、漏了几对
+        has_edge_n = sum(1 for _, s_pair in pairs["aligned"] if s_pair in sys_undir_pairs)
+        missing_edge_n = aligned_pairs_n - has_edge_n
         error_attribution = {
-            "endpoint_unaligned": unmapped_n,
-            "aligned_triplets_total": aligned_gold_triplets_n,
+            "endpoint_unaligned": len(gold_edges) - gold_edges_aligned_count,
+            "aligned_triplets_total": aligned_pairs_n,
             "has_endpoint_edge": has_edge_n,
             "missing_edge": missing_edge_n,
             "wrong_predicate_or_direction": None,
@@ -425,6 +420,132 @@ def score_relations(
         "structural_validity": structural_validity,
         "error_attribution": error_attribution,
         "gold_triple_merged": merged,
+        "gold_edges_out_of_vocabulary": len(gold_edges) - len(gold_triples),
+        # 这一组的系统侧清单，逐章各算一次之后合成全窗口的指标要用（见 aggregate_relation_scores）；不进 rule_layer.json
+        "system_side": {
+            "pairs": [list(pair) for pair in pairs["sys_pairs"]],
+            "matched_pairs": [list(pair) for _, pair in pairs["matched"]],
+            "triples": [list(key) for key, _ in sys_triples],
+            "strict": [list(key) for key in strict_hit],
+            "lenient": [list(key) for key in lenient_hit],
+        },
+    }
+
+
+def structural_validity_of(sys_rels: list[dict], vocabulary: set[str], schema_constrained: bool) -> dict:
+    """6.D2 结构有效性属性栏（只解释不计分）：谓词写法、词表覆盖率、复用率与字面 `unmapped` 占比。"""
+    raw_preds = [str(sr.get("pred") or "").strip() for sr in sys_rels]
+    non_empty_preds = [p for p in raw_preds if p]
+    unique_pred_n = len(set(non_empty_preds))
+    unmapped_lit_n = sum(1 for p in non_empty_preds if p == UNMAPPED_PREDICATE)
+    in_vocab_n = sum(1 for p in non_empty_preds if p in vocabulary)
+    return {
+        "schema_status": "controlled_schema" if schema_constrained else "n/a（未使用受控词表）",
+        "total_relations": len(sys_rels),
+        "unique_predicates": unique_pred_n,
+        "predicate_reuse_ratio": round(len(sys_rels) / unique_pred_n, 4) if unique_pred_n else None,
+        "in_vocab_count": in_vocab_n,
+        "vocab_coverage_rate": (in_vocab_n / len(sys_rels)) if sys_rels else 0.0,
+        "literal_unmapped_count": unmapped_lit_n,
+        "literal_unmapped_rate": (unmapped_lit_n / len(sys_rels)) if sys_rels else 0.0,
+    }
+
+
+#: 汇总各章时按计数相加的键（比率都由相加后的计数重新算，不对比率取平均）。
+#: 系统一侧的假阳性与系统侧的总数不在这里相加：同一条系统关系可以落进两章的窗口，按集合去重后另算（见 aggregate_relation_scores）。
+_COUNTS = {
+    "endpoint_alignment": ("gold_relations_total", "gold_relations_aligned", "gold_relations_unaligned",
+                           "gold_unique_pairs_total", "gold_unique_pairs_aligned"),
+    "endpoint_pair": ("tp", "fn", "gold_pairs_total", "gold_pair_merged", "aligned_pairs_total", "fn_given_aligned"),
+    "error_attribution": ("endpoint_unaligned", "aligned_triplets_total", "matched_strict", "matched_lenient_only",
+                          "wrong_predicate_or_direction", "missing_edge", "has_endpoint_edge"),
+}
+
+
+def _prf_from_counts(tp: int, fp: int, fn: int) -> dict:
+    p = tp / (tp + fp) if tp + fp else 0.0
+    r = tp / (tp + fn) if tp + fn else 0.0
+    return {"tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": 2 * p * r / (p + r) if p + r else 0.0}
+
+
+def aggregate_relation_scores(per_chapter: list[tuple[str, dict]], *, sys_rels: list[dict],
+                              vocabulary: set[str], schema_constrained: bool) -> dict:
+    """逐章各算一次的关系指标合成一轮，再由计数算出比率。
+
+    金标一侧每条断言只属于一章，各章的计数相加就是全窗口的计数（与实体分的微平均是同一种做法）。
+    系统一侧不能相加：窗口归属只看实体名称是否出现在这一章的原文里，全书归并的系统里同一条关系会落进两章的投影，
+    相加就把它算了两遍——在一章配上了算命中，在另一章没配上又算一次假阳性，等于按系统是否跨章归并实体来区别计分。
+    所以系统一侧按全窗口取集合：一个系统端点对（或三元组）在它出现过的任一章配上了就算命中，
+    只有在出现过的所有章都没配上，才算一次假阳性。
+
+    `per_chapter` 是 [（章的标签，这一章的 `score_relations` 结果）]。结构有效性栏不看分章，
+    按这一轮全部系统关系重算；各章的结果留在 `by_chapter` 里（去掉合成用的系统侧清单）——各章自己的假阳性
+    只在本章内看，别把它们相加。
+    """
+    blocks = [result for _, result in per_chapter]
+    counts = {block: {key: sum(int(b[block][key]) for b in blocks if b[block].get(key) is not None) for key in keys}
+              for block, keys in _COUNTS.items()}
+
+    def _union(name: str) -> set[tuple]:
+        return {tuple(item) for block in blocks for item in block["system_side"][name]}
+
+    sys_pairs, matched_pairs = _union("pairs"), _union("matched_pairs")
+    triple_keys, strict_hit, lenient_hit = _union("triples"), _union("strict"), _union("lenient")
+    n_relations = len({_rel_key(sr, index) for index, sr in enumerate(sys_rels)})
+
+    def _triplet(tp: int, fn: int, hit: set) -> dict:
+        return _prf_from_counts(tp, len(triple_keys - hit), fn)
+
+    alignment = counts["endpoint_alignment"]
+    alignment["gold_relation_align_rate"] = (
+        alignment["gold_relations_aligned"] / alignment["gold_relations_total"]
+        if alignment["gold_relations_total"] else 0.0)
+    alignment["gold_pair_align_rate"] = (
+        alignment["gold_unique_pairs_aligned"] / alignment["gold_unique_pairs_total"]
+        if alignment["gold_unique_pairs_total"] else 0.0)
+    pair = counts["endpoint_pair"]
+    endpoint_pair = _prf_from_counts(pair["tp"], len(sys_pairs - matched_pairs), pair["fn"]) | {
+        "sys_pairs_total": len(sys_pairs),
+        "sys_relations_total": n_relations,
+        "gold_pairs_total": pair["gold_pairs_total"],
+        "gold_pair_merged": pair["gold_pair_merged"],
+        "aligned_pairs_total": pair["aligned_pairs_total"],
+        "fn_given_aligned": pair["fn_given_aligned"],
+    }
+    endpoint_pair["recall_given_aligned"] = pair["tp"] / pair["aligned_pairs_total"] if pair["aligned_pairs_total"] else 0.0
+    endpoint_pair["edges_per_pair"] = round(n_relations / len(sys_pairs), 4) if sys_pairs else None
+    attribution = counts["error_attribution"] | (
+        {} if schema_constrained else {"wrong_predicate_or_direction": None})
+    aligned_triplet = None
+    strict = lenient = None
+    if schema_constrained:
+        parts = [b["aligned_triplet"] for b in blocks]
+        strict_tp = sum(int(b["strict"]["tp"]) for b in blocks)
+        lenient_tp = sum(int(b["lenient"]["tp"]) for b in blocks)
+        aligned_gold = sum(p["aligned_gold_triplets"] for p in parts)
+        strict = _triplet(strict_tp, sum(int(b["strict"]["fn"]) for b in blocks), strict_hit)
+        lenient = _triplet(lenient_tp, sum(int(b["lenient"]["fn"]) for b in blocks), lenient_hit)
+        aligned_triplet = {
+            "strict": _prf_from_counts(strict_tp, len(triple_keys - strict_hit), aligned_gold - strict_tp),
+            "lenient": _prf_from_counts(lenient_tp, len(triple_keys - lenient_hit), aligned_gold - lenient_tp),
+            "aligned_gold_triplets": aligned_gold,
+            "unaligned_gold_relations": sum(p["unaligned_gold_relations"] for p in parts),
+        }
+    return {
+        "schema_constrained": schema_constrained,
+        "triplet_applicable": schema_constrained,
+        "triplet_na_reason": None if schema_constrained else "n/a（未使用受控词表）",
+        "endpoint_alignment": alignment,
+        "endpoint_pair": endpoint_pair,
+        "strict": strict,
+        "lenient": lenient,
+        "aligned_triplet": aligned_triplet,
+        "structural_validity": structural_validity_of(sys_rels, vocabulary, schema_constrained),
+        "error_attribution": attribution,
+        "gold_triple_merged": sum(int(b["gold_triple_merged"]) for b in blocks),
+        "gold_edges_out_of_vocabulary": sum(int(b["gold_edges_out_of_vocabulary"]) for b in blocks),
+        "by_chapter": {label: {k: v for k, v in result.items() if k != "system_side"}
+                       for label, result in per_chapter},
     }
 
 

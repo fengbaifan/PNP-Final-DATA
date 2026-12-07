@@ -13,7 +13,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from gold_fixture import make_entity, make_page, write_custom_gold
+
 from experiments.expkit.eval import window_scope
+from experiments.expkit.gold import load_gold, load_matches
 from experiments.expkit import inputs
 from experiments.expkit.gate import runpack
 from experiments.runners import common
@@ -250,11 +253,8 @@ def test_window_projection_and_scoring_do_not_read_segment_anchors(tmp_path: Pat
     assert set(proj["entities"]) == {"e1", "e2"}
     assert {r["relation_id"] for r in proj["relations"]} == {"r1", "r3"}
 
-    gold = {"entities": {"g1": {"gold_id": "g1", "type": "person"}, "g2": {"gold_id": "g2", "type": "person"}},
-            "relations": [], "span_resolver": None,
-            "matches": [{"system": "Ours-Full", "run_id": "r1", "gold_id": f"g{i}", "sys_id": f"e{i}", "confirmed": "true"}
-                        for i in (1, 2)]}
-    scored = rule_layer.score_run(run_dir, gold, windows_dir=wdir)
+    gold_dir = _write_fixture_gold(tmp_path / "gold", track="", entities=2, sys_ids=("e1", "e2"))
+    scored = rule_layer.score_run(run_dir, load_gold(gold_dir), load_matches(gold_dir), windows_dir=wdir)
     # r1 与 r3 是同一对实体的两条边：端点对层面是 1 个假阳性，三元组层面是 2 条
     assert scored["relation"]["endpoint_pair"]["sys_pairs_total"] == 1
     assert scored["relation"]["endpoint_pair"]["fp"] == 1
@@ -306,12 +306,15 @@ def _write_fixture_run(run: Path) -> None:
     (run / "cost.jsonl").write_text(json.dumps(COST[0]) + "\n", encoding="utf-8")
 
 
-def _write_fixture_gold(gold: Path) -> None:
-    gold.mkdir(parents=True)
-    (gold / "entities.csv").write_text("gold_id,type\ng1,person\n", encoding="utf-8")
-    (gold / "relations.csv").write_text("id,subj,obj,pred,dir\n", encoding="utf-8")
-    (gold / "entity_matches.csv").write_text(
-        "gold_id,sys_id,match_type,confirmed\ng1,s1,exact,true\n", encoding="utf-8")
+def _write_fixture_gold(gold: Path, *, track: str = "glm", entities: int = 1, sys_ids=("s1", "s2")) -> Path:
+    """一份金标：`entities` 个实体、没有断言、全部配上（依次配给 `sys_ids`）；匹配表按 Ours-Full/r1 写。"""
+    page = make_page("c7-01", "Guercino met Pope Gregory XV.", segment_id=WINDOW_ID)
+    made = [make_entity(page, 1, "Guercino", "person", ["Guercino"]),
+            make_entity(page, 2, "Pope Gregory XV", "person", ["Pope Gregory XV"])][:entities]
+    return write_custom_gold(gold, made, [], matches=[
+        {"track": track, "system": "Ours-Full", "run_id": "r1", "chapter": 7, "gold_id": entity["id"],
+         "sys_id": sys_ids[index - 1], "match_type": "exact", "tier": "tier1_exact", "confirmed": True, "reason": "init"}
+        for index, entity in enumerate(made, start=1)])
 
 
 def _run_rule_layer(tmp_path: Path, sources: Path):

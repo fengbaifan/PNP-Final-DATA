@@ -1,7 +1,7 @@
-"""运行器共享：章文本加载、LLM 输出 JSON 对象解析三件套、runs 布局写盘、模型配置守卫、slugify 等小工具。
+"""运行器共享：章文本加载、LLM 输出 JSON 对象的取法与结构检查、runs 布局写盘、模型配置守卫、slugify 等小工具。
 
-数组版 extract_json_array 与 Timer 已上移 expkit/jsonio.py（依赖反转：
-expkit 不得反向依赖 runners——matching.py 与 b0-b3 的计时改从 jsonio 取）。
+模型输出的解析统一走 expkit/runtime/jsonio（json_repair 修复，解析不抛错）；这里只留运行器要的前缀与结构检查。
+依赖方向是 runners→expkit 单向：expkit 不得反向依赖 runners。
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from experiments.expkit import run_bundle
 from experiments.expkit.runtime import envload
+from experiments.expkit.runtime import jsonio
 from experiments.expkit import inputs
 # E1 目标词表（spec §5.1/§5.2 公平性控制，2026-11-20）：GraphRAG/LightRAG 框架索引
 # 注入与 Twostage 同源的九类纯标签（01-domain/taxonomy-registry.md 的 type 键），
@@ -22,8 +23,8 @@ from experiments.expkit import inputs
 # settings.yaml 的 extract_graph.entity_types 注入（graphrag_runner.
 # _write_settings），LightRAG 经 addon_params["entity_types_guidance"] 注入
 # （lightrag_runner，文本由 entity_types_guidance() 生成）。
-# 2026-11-20 起单一来源上移 expkit/entity_types.py（金标草稿预标注
-# extract_windows 同词表注入+校验，见该模块 docstring），此处再导出。
+# 2026-11-20 起单一来源上移 expkit/entity_types.py（抽取金标的候选生成、
+# 实体一步同词表注入+校验，见该模块 docstring），此处再导出。
 from experiments.expkit.entity_types import ENTITY_TYPE_LABELS  # noqa: F401
 
 
@@ -216,57 +217,23 @@ def load_chapter_text(chapter: int) -> str:
     return inputs.chapter_markdown(chapter).read_text(encoding="utf-8-sig")
 
 
-def json_object_snippet(text: str) -> dict | None:
-    """从围栏/混杂文本提取首个平衡 { ... } 段并解析；无法解析返回 None。
-
-    与 jsonio.extract_json_array 的方括号版同逻辑的对象版（自 b0/b1
-    收敛至此，GraphRAG/LightRAG 复用同一实现）；同样不感知字符串内的花括号。
-    """
-    s = text.strip()
-    if s.startswith("```"):                                  # 剥代码围栏
-        s = re.sub(r"^```(?:json)?\s*", "", s)
-        s = re.sub(r"\s*```$", "", s)
-    start = s.find("{")
-    if start < 0:
-        return None
-    depth = 0
-    for i in range(start, len(s)):
-        if s[i] == "{":
-            depth += 1
-        elif s[i] == "}":
-            depth -= 1
-            if depth == 0:
-                try:
-                    return json.loads(s[start:i + 1])
-                except json.JSONDecodeError:
-                    return None
-    return None
-
-
 def parse_object(text: str, system: str, context: str = "") -> dict:
-    """解析阶段输出为对象：主路径 json.loads 纯对象，失败退平衡花括号段提取。
+    """解析阶段输出为对象（经 json_repair 修复围栏、杂讯、尾逗号等常见损坏）；被截断或修出来不是对象就抛 ValueError。
 
     system/context 参数化错误前缀（如 ("Onestep")、("Twostage", "第2块实体")），文案形如
     "Twostage 第2块实体输出无法解析为 JSON 对象：…"。
     """
-    s = text.strip()
     try:
-        obj = json.loads(s)
-        if isinstance(obj, dict):
-            return obj
-    except json.JSONDecodeError:
-        pass
-    obj = json_object_snippet(s)
-    if obj is None:
-        raise ValueError(f"{system} {context}输出无法解析为 JSON 对象：{s[:200]!r}")
-    return obj
+        return jsonio.load_object(text)
+    except ValueError as exc:
+        raise ValueError(f"{system} {context}输出无法解析为 JSON 对象：{exc}") from exc
 
 
-def require_list(data: dict, key: str, system: str, context: str = "") -> list:
-    """取 data[key] 并保证为数组（缺省空数组）；否则带上下文抛 ValueError。
+def require_list(data: dict, key: str, system: str, context: str = "", fields: tuple[str, ...] = ()) -> list:
+    """取 data[key] 并保证为数组、元素都是对象，给了 fields 时每一项的这些字段都非空（缺省空数组）；否则抛 ValueError。
 
-    防模型输出形如 {"entities": {...}} 触发难诊断的 AttributeError
-    （system/context 同 parse_object 参数化错误前缀）。
+    防模型输出形如 {"entities": {...}}、{"entities": ["Rubens"]} 或实体缺名称、关系缺主宾与谓词时，
+    触发难诊断的 AttributeError 或悄悄产出空名称的实体（system/context 同 parse_object 参数化错误前缀）。
     """
     v = data.get(key)
     if v is None:
@@ -274,6 +241,13 @@ def require_list(data: dict, key: str, system: str, context: str = "") -> list:
     if not isinstance(v, list):
         raise ValueError(f"{system} {context}输出 {key} 非数组（{type(v).__name__}）："
                          f"{str(v)[:80]!r}")
+    for i, item in enumerate(v):
+        if not isinstance(item, dict):
+            raise ValueError(f"{system} {context}输出 {key} 第 {i} 项不是对象"
+                             f"（{type(item).__name__}）：{str(item)[:80]!r}")
+        missing = [name for name in fields if str(item.get(name) or "").strip() == ""]
+        if missing:
+            raise ValueError(f"{system} {context}输出 {key} 第 {i} 项缺 {'、'.join(missing)}：{str(item)[:80]!r}")
     return v
 
 

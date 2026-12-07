@@ -1,6 +1,6 @@
 """批量调用模型的小件：带错误反馈重试的单次调用、任务级断点日志、有界线程池、成本行追加。
 
-窗口草稿抽取（expkit/synth/preannotate）与 E2 审计行预裁决（expkit/audit/preannotate）共用这一套。
+抽取金标的候选生成（expkit/synth/candidates/extract.py）与 E2 审计行预裁决（expkit/audit/preannotate）共用这一套。
 """
 from __future__ import annotations
 
@@ -52,8 +52,8 @@ def chat_until_ok(client, prompt: str, check, retries: int,
         for k, v in usage.items():
             usage_sum[k] = usage_sum.get(k, 0) + v
         try:
-            obj = jsonio.extract_json_object(reply)
-        except (ValueError, json.JSONDecodeError) as exc:
+            obj = jsonio.load_object(reply)
+        except ValueError as exc:
             problems, accepted = [f"输出无法解析为 JSON 对象（{exc}）"], None
         else:
             problems, accepted = check(obj)

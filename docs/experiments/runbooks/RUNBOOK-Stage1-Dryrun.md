@@ -2,26 +2,26 @@
 
 ## 这是什么
 
-系统输出已在 `Stage1-Run` 冻结（前置：`RUNBOOK-Stage1-Run.md` 第 7 步完备性检查全绿、`experiments/data/runs/` 已冻结）。本步用**合成草稿 `synth-draft`**（双模型预标注的一致项，非金标）对冻结输出把整条评分链跑一遍——目的是验证装置、校准裁判、提前暴露口径问题。**本步产出的任何数字不得进入论文正文**：论文数字只来自 `Stage2-Gold` 审定后的 `experiments/data/gold/adjudicated/` 与 `Stage2-Eval` 单盲池化后的 `experiments/data/gold/pooled/`。
+系统输出已在 `Stage1-Run` 冻结（前置：`RUNBOOK-Stage1-Run.md` 第 7 步完备性检查全绿、`experiments/data/runs/` 已冻结）。本步用**空跑草稿 `synth-draft`**（两个模型都提出的候选，非金标）对冻结输出把整条评分链跑一遍——目的是验证装置、校准裁判、提前暴露口径问题。**本步产出的任何数字不得进入论文正文**：论文数字只来自 `Stage2-Gold` 审定后的 `experiments/data/gold/adjudicated/` 与 `Stage2-Eval` 单盲池化后的 `experiments/data/gold/pooled/`。
 
 歧义项只记「待人工」日志，统一延迟至 `Stage2-Gold` / `Stage2-Eval` 一次处理，不重复消耗人工触点。（提示：日常串联匹配、评分与报表可直接执行 `python -m experiments eval --version synth-draft [--skip-judges]`，无需逐条手敲下文底层命令。）
 
-## 1 草稿适配与实体匹配（产 `experiments/data/drafting/adapted-synth-draft/`，非金标）
+## 1 空跑草稿与实体匹配（草稿在 `experiments/data/drafting/synth-draft/`，非金标）
 
-- **草稿适配（Schema v3 四表答案键生成）**：`synth-draft` 分母 = 双模型**一致项**（`diff` 步 `merged-windows-*` 中 `disagree_fields` 为空的行）；分歧项排除并保留在 `review-windows-*` 待 `Stage2-Gold` 审定。适配产物落 `experiments/data/drafting/adapted-synth-draft/`——命令内置红线护栏，禁止写入 `experiments/data/gold/`：
+- **空跑草稿（两张表 `entities.jsonl`、`statements.jsonl`）**：只取两个模型都提出的候选断言，连同它们的实体（按默认簇归并；类型留空的实体临时取首处提及的类型）。只提出一次的候选不进空跑草稿，留给 `Stage2-Gold` 审定。草稿落 `experiments/data/drafting/synth-draft/`——它不是金标，命令不许写进 `experiments/data/gold/`：
 
   ```bash
   python -m experiments.expkit.synth.cli_synth build-gold \
-      --synth experiments/data/drafting/synth --chapters 7,15 \
-      --mode synth-draft --out experiments/data/drafting/adapted-synth-draft
+      --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
+      --mode synth-draft --out experiments/data/drafting/synth-draft
   ```
 
-- **实体匹配（按 `system` + `run_id` 轮次隔离生成 `entity_matches.csv`）**：
+- **实体匹配（按轨、`system`、`run_id` 与章隔离生成 `entity_matches.csv`）**：金标实体是跨页的簇，可以跨章，所以逐章各配一次，表里每一行带 `chapter`。
   - 离线零 API 成本空跑（Tier 1 跨度/唯一名称精确锁定预置 `confirmed=true`，Tier 2 低置信候选与多配对落败项不预置、进入 `entity_matches_ambiguity.csv`）：
 
     ```bash
     python -m experiments.expkit.match.cli_match --runs experiments/data/runs \
-        --gold experiments/data/drafting/adapted-synth-draft \
+        --gold experiments/data/drafting/synth-draft \
         --windows experiments/data/windows \
         --no-llm --auto-confirm
     ```
@@ -32,7 +32,7 @@
 
 ```bash
 python -m experiments.scoring.rule_layer --runs experiments/data/runs \
-    --gold experiments/data/drafting/adapted-synth-draft \
+    --gold experiments/data/drafting/synth-draft \
     --out experiments/data/output/scores/synth-draft/e1 \
     --windows experiments/data/windows \
     --predicates experiments/configs/predicates.json \
@@ -44,13 +44,13 @@ python -m experiments.scoring.rule_layer --runs experiments/data/runs \
 
 ## 3 裁判层（E3 问答 × 六条件）
 
-对 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 逐条件运行：
+空跑用的题集是绑定空跑草稿的那一份，在 `experiments/data/drafting/qa/qa.jsonl`（生成命令见 `experiments/README.md` 阶段 ②，把 `--gold-dir` 换成空跑草稿目录、`--out` 换成这个路径）；空跑草稿重新生成时它跟着重新生成，不覆盖 `experiments/data/gold/qa/` 的正式题集。对 `ClosedBook` / `BookRAG` / `KB` / `BookPlusKB` / `GraphRAG` / `LightRAG` 逐条件运行：
 
 ```bash
 python -m experiments.scoring.judge_layer \
     --answers experiments/data/runs/qa/<COND>/<role>/<run_id>/answers.csv \
     --contexts experiments/data/runs/qa/<COND>/<role>/<run_id>/contexts.jsonl \
-    --qa experiments/data/gold/qa/qa.jsonl \
+    --qa experiments/data/drafting/qa/qa.jsonl \
     --out experiments/data/output/scores/synth-draft/e3/judge/<COND>
 ```
 
@@ -71,7 +71,7 @@ python -m experiments.scoring.judge_layer --mode e1 \
 # E1 事实保留评分：原子事实保留率与认识论保真率（纯书内窗口子图）
 python -m experiments.scoring.fact_retention \
     --runs experiments/data/runs \
-    --gold experiments/data/drafting/adapted-synth-draft \
+    --gold experiments/data/drafting/synth-draft \
     --windows experiments/data/windows \
     --out experiments/data/output/scores/synth-draft/e1
 
@@ -81,16 +81,16 @@ python -m experiments.scoring.audit_score \
     --out experiments/data/output/scores/synth-draft/e2
 ```
 
-- `Stage2-Eval` 阶段单盲池化补漏（仅抽纯书内窗口未匹配候选，自动排除 `origin=external`）：
-  `python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/windows --out experiments/data/gold/pooled` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.synth.blind_pool apply --sheet ... --secret ... --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled`。
+- `Stage2-Eval` 阶段单盲池化补漏（只抽纯书内的未命中实体对，自动排除 `origin=external`）。盲审表里不出现系统名称与内部编号，`evidence_page`、`evidence_quote` 由程序按主宾名称在同句里的共现预填，采纳的项必须带着能在页块里定位的证据引文：
+  `python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/windows --out experiments/data/drafting/blind-pool` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.synth.blind_pool apply --sheet experiments/data/drafting/blind-pool/blind_pool_sheet.csv --secret experiments/data/drafting/blind-pool/pool_key_secret.json --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled --runs experiments/data/runs --windows experiments/data/windows`。
 
-## 5 裁判校准（50 题校准题集；本手册唯一需要人工前置填表的一步）
+## 5 裁判校准（约 50 题校准题集；本手册唯一需要人工前置填表的一步）
 
-先对 `calibration-set.jsonl` 逐条填 `human_verdict.score`（0 或 1），然后：
+校准题集由 [RUNBOOK-Stage1-Run.md](RUNBOOK-Stage1-Run.md) 第 2 节的 `calibration` 命令抽出来（事实保留一档读空跑草稿的断言，证据支持、限定保持、引证有效三档读 E2 的一致项，多跳一档读问答集）。先对 `calibration-set.jsonl` 逐条填 `human_verdict.score`（0 或 1），然后：
 
 ```bash
 python -m experiments.scoring.judge_calibration \
-    --set experiments/data/drafting/synth/calibration-set.jsonl \
+    --set experiments/data/drafting/calibration-set.jsonl \
     --out experiments/data/output/scores/synth-draft/calibration
 ```
 

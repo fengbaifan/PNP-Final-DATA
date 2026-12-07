@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from gold_fixture import make_entity, make_page, make_statement, write_custom_gold, write_pages
 
 from experiments import cli as exp_cli
 from experiments.expkit import matrix, run_bundle
@@ -37,19 +38,11 @@ def test_dual_track_runs_discovery_incremental_upsert_and_immutable_runs(tmp_pat
         'chp-7:s1,7,07.md,1,2,"Guercino painted Saint Petronilla in Rome."\n',
         encoding="utf-8",
     )
-    gold = tmp_path / "gold"
-    gold.mkdir()
-    (gold / "entities.csv").write_text(
-        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
-        "g1,Guercino,person,Guercino,chp-7:s1\n"
-        "g2,Rome,place,Rome,chp-7:s1\n",
-        encoding="utf-8-sig",
-    )
-    (gold / "relations.csv").write_text(
-        "id,subj,obj,pred,dir,segment_id\n"
-        "gr1,g1,g2,active_at,->,chp-7:s1\n",
-        encoding="utf-8-sig",
-    )
+    page = make_page("c7-01", "Guercino painted Saint Petronilla in Rome.", segment_id="chp-7:s1")
+    guercino = make_entity(page, 1, "Guercino", "person", ["Guercino"])
+    rome = make_entity(page, 2, "Rome", "place", ["Rome"])
+    gold = write_custom_gold(tmp_path / "gold", [guercino, rome], [
+        make_statement(page, 1, guercino["id"], "active_at", rome["id"], "Guercino painted Saint Petronilla in Rome")])
 
     runs = tmp_path / "runs"
     for trk, place_type in (("deepseek", "institution"), ("glm", "place")):
@@ -119,10 +112,10 @@ def test_dual_track_runs_discovery_incremental_upsert_and_immutable_runs(tmp_pat
 def test_fact_retention_rejects_empty_runs_directory_explicitly(tmp_path: Path):
     empty_runs = tmp_path / "runs"
     empty_runs.mkdir()
-    gold = tmp_path / "gold"
-    gold.mkdir()
-    (gold / "statements.csv").write_text("statement_id,statement_kind,subj,obj\n", encoding="utf-8-sig")
-    (gold / "entity_matches.csv").write_text("gold_id,sys_id,confirmed\n", encoding="utf-8-sig")
+    page = make_page("c7-01", "Guercino painted.")
+    gold = write_custom_gold(tmp_path / "gold", [make_entity(page, 1, "Guercino", "person", ["Guercino"])], [], matches=[
+        {"track": "glm", "system": "Twostage", "run_id": "r1", "chapter": 7, "gold_id": "c7-01:e1", "sys_id": "e1",
+         "match_type": "exact", "tier": "", "confirmed": True, "reason": "init"}])
     (tmp_path / "judges.json").write_text('{"dispute_score_gap": 0.5}', encoding="utf-8")
 
     with pytest.raises(ValueError, match="未找到任何有效运行轮次"):
@@ -252,11 +245,11 @@ def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
     from experiments.scoring import audit_score
 
     audit_dir = tmp_path / "audit"
-    draft_a = tmp_path / "drafts" / "draft_a"
-    draft_b = tmp_path / "drafts" / "draft_b"
+    annot_a = tmp_path / "drafts" / "annot_a"
+    annot_b = tmp_path / "drafts" / "annot_b"
     synth_dir = tmp_path / "synth"
     out_audit = tmp_path / "audit_adjudicated"
-    for p in (audit_dir, draft_a, draft_b):
+    for p in (audit_dir, annot_a, annot_b):
         p.mkdir(parents=True)
 
     (audit_dir / "_meta.json").write_text(
@@ -269,13 +262,13 @@ def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
         "f2,u2,ulan,5001,external\n",
         encoding="utf-8",
     )
-    (draft_a / "fields.csv").write_text(
+    (annot_a / "fields.csv").write_text(
         "occurrence_id,ku_id,field_path,value,origin,value_supported,origin_correct,audit_note\n"
         "f1,u1,birth,1600,book,yes,yes,\n"
         "f2,u2,ulan,5001,external,yes,yes,\n",
         encoding="utf-8",
     )
-    (draft_b / "fields.csv").write_text(
+    (annot_b / "fields.csv").write_text(
         "occurrence_id,ku_id,field_path,value,origin,value_supported,origin_correct,audit_note\n"
         "f1,u1,birth,1600,book,yes,yes,\n"
         "f2,u2,ulan,5001,external,no,yes,\n",
@@ -283,7 +276,7 @@ def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
     )
 
     audit_diff.diff_audit(
-        draft_a / "fields.csv", draft_b / "fields.csv",
+        annot_a / "fields.csv", annot_b / "fields.csv",
         key="occurrence_id", fields=["value_supported", "origin_correct"],
         layer="fields", out_dir=synth_dir,
     )
@@ -396,25 +389,16 @@ def _make_minimal_run(rdir: Path, sys_name: str, ent_name: str) -> None:
 def test_eval_and_cli_match_preserve_human_confirmations(tmp_path: Path):
     """核验修复 #2：正式口径（无 --auto-confirm）下重跑 cli_match 或总控 eval 绝不抹空已确认配对。"""
     runs, gold, wins = tmp_path / "runs", tmp_path / "gold", tmp_path / "wins"
-    wins.mkdir(parents=True); gold.mkdir(parents=True)
-    (wins / "windows-ch7.csv").write_text(
-        "segment_id,chapter,source_file,line_start,line_end,text\n"
-        'chp-7:s1,7,02-sources/02-Markdown/07_CHP-7.md,1,2,"Salvator Rosa lived in Rome."\n',
-        encoding="utf-8",
-    )
-    (gold / "entities.csv").write_text(
-        "gold_id,canonical_name,type,aliases_in_window,segment_ids\n"
-        "windows-ch7:G1,Salvator Rosa,person,Salvator Rosa,chp-7:s1\n",
-        encoding="utf-8",
-    )
-    (gold / "relations.csv").write_text("id,subj,obj,pred,dir,segment_ids\n", encoding="utf-8")
+    page = make_page("c7-01", "Salvator Rosa lived in Rome.", segment_id="chp-7:s1")
+    write_pages(wins, [page])
+    gold = write_custom_gold(gold, [make_entity(page, 1, "Salvator Rosa", "person", ["Salvator Rosa"])], [])
     _make_minimal_run(runs / "glm" / "Onestep" / "r1-20261128", "Onestep", "Salvator Rosa")
 
     # 初次正式模式匹配（不带 --auto-confirm）：confirmed 为空
     cli_match.main(["--runs", str(runs), "--gold", str(gold), "--windows", str(wins), "--no-llm"])
     mpath = gold / "entity_matches.csv"
     rows = list(csv.DictReader(open(mpath, encoding="utf-8-sig")))
-    assert len(rows) == 1 and rows[0]["confirmed"] == ""
+    assert len(rows) == 1 and rows[0]["confirmed"] == "false"
 
     # 模拟人工审定确认 confirmed=true，并追加一条人工从歧义表提升的确认记录
     rows[0]["confirmed"] = "true"
@@ -459,26 +443,25 @@ def test_entity_strict_prf_penalizes_type_errors_and_triplet_gold_n_is_invariant
     assert abs(ent_res["recall"] - 1 / 3) < 1e-9            # 1 / |gold|(3)
     assert ent_res["f1"] < ent_res["relaxed"]["f1"]
 
-    # #4a: 非对称谓词同端点异方向（-> 与 <-）不得被合并吞分母
-    gold_dir = [
-        {"id": "r1", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "->"},
-        {"id": "r2", "subj": "g1", "obj": "g2", "pred": "cites", "dir": "<-"},
-    ]
-    r_full = metrics.score_relations(gold_dir, [], {"g1": "s1", "g2": "s2"})
-    r_empty = metrics.score_relations(gold_dir, [], {})
+    # #4a: 非对称谓词的同端点异方向（一条 g1→g2、一条 g2→g1）是两条金标，不得被合并吞分母
+    vocabulary = {"cites", "active_at"}
+    gold_dir = [{"id": "r1", "subject": "g1", "object": "g2", "predicate": "cites"},
+                {"id": "r2", "subject": "g2", "object": "g1", "predicate": "cites"}]
+    r_full = metrics.score_relations(gold_dir, [], {"g1": "s1", "g2": "s2"}, vocabulary=vocabulary)
+    r_empty = metrics.score_relations(gold_dir, [], {}, vocabulary=vocabulary)
     assert r_full["gold_triple_merged"] == 0
     assert r_full["strict"]["fn"] == 2 and r_empty["strict"]["fn"] == 2
 
     # #4b: 跨章金标实体映射到同一全书 sys_id 时，两条独立金标关系不得合并缩减分母
     gold_cross = [
-        {"id": "r7", "subj": "ch7:g1", "obj": "ch7:g2", "pred": "active_at", "dir": "->"},
-        {"id": "r15", "subj": "ch15:g1", "obj": "ch15:g2", "pred": "active_at", "dir": "->"},
+        {"id": "c7-01:001", "subject": "c7-01:e1", "object": "c7-01:e2", "predicate": "active_at"},
+        {"id": "c15-01:001", "subject": "c15-01:e1", "object": "c15-01:e2", "predicate": "active_at"},
     ]
-    g2s_cross = {"ch7:g1": "u_person", "ch7:g2": "u_rome", "ch15:g1": "u_person", "ch15:g2": "u_rome"}
+    g2s_cross = {"c7-01:e1": "u_person", "c7-01:e2": "u_rome", "c15-01:e1": "u_person", "c15-01:e2": "u_rome"}
     r_cross = metrics.score_relations(
         gold_cross,
-        [{"id": "sr1", "subj": "u_person", "obj": "u_rome", "pred": "active_at", "dir": "->"}],
-        g2s_cross,
+        [{"id": "sr1", "subj": "u_person", "obj": "u_rome", "pred": "active_at"}],
+        g2s_cross, vocabulary=vocabulary, schema_constrained=True,
     )
     assert r_cross["gold_triple_merged"] == 0
     assert r_cross["aligned_triplet"]["aligned_gold_triplets"] == 2
@@ -497,11 +480,8 @@ def test_cli_match_embed_flag_and_predicate_count_docs_sync(tmp_path: Path, monk
         lambda self, texts: ([[1.0, 0.0] for _ in texts], {"prompt_tokens": len(texts)}),
     )
     runs, gold = tmp_path / "runs", tmp_path / "gold"
-    gold.mkdir(parents=True)
-    (gold / "entities.csv").write_text(
-        "gold_id,canonical_name,type\nG1,Filippo Farsetti,person\n",
-        encoding="utf-8",
-    )
+    page = make_page("c7-01", "Filippo Farsetti lived here.")
+    write_custom_gold(gold, [make_entity(page, 1, "Filippo Farsetti", "person", ["Filippo Farsetti"])], [])
     _make_minimal_run(runs / "deepseek" / "Onestep" / "r1", "Onestep", "Farsetti")
     cli_match.main(["--runs", str(runs), "--gold", str(gold), "--no-llm", "--embed", "--auto-confirm"])
     assert (gold / "entity_matches.csv").is_file()

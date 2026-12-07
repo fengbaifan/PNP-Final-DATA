@@ -20,7 +20,7 @@ def test_models_cfg_schema():
         assert entry["api_key_env"]
         assert set(entry["prices"]) == {"in_per_1m", "out_per_1m"}
         assert entry["prices"]["in_per_1m"] >= 0 and entry["prices"]["out_per_1m"] >= 0
-    for role in ("judge_a", "judge_b", "answer_open", "answer_closed", "draft_b", "ours_main"):
+    for role in ("judge_a", "judge_b", "answer_open", "answer_closed", "annot_b", "ours_main"):
         entry = roles[role]
         assert entry["provider"] in ("claude-cli", "agy-cli")
         assert entry["cli"] and entry["model"]
@@ -48,15 +48,15 @@ def test_models_cfg_qa_judge_roles():
     assert rr["prices"] == {"in_per_1m": 0.0, "out_per_1m": 0.0}
 
 
-def test_models_cfg_draft_roles():
+def test_models_cfg_annotator_roles():
     cfg = json.loads(CFG.read_text(encoding="utf-8"))
     assert "e4_cross" not in cfg["roles"]
     assert "d1_matrix" not in cfg
-    r = cfg["roles"]["draft_a"]
+    r = cfg["roles"]["annot_a"]
     assert r["model"] == "deepseek-flash"
     assert r["api_key_env"] == "DEEPSEEK_API_KEY"
     assert r["prices"]["in_per_1m"] == 2.0
-    db = cfg["roles"]["draft_b"]
+    db = cfg["roles"]["annot_b"]
     assert db["provider"] == "claude-cli" and db["model"] == "glm-5.3"
     assert "api_key_env" not in db and "base_url" not in db
     assert db["prices"] == {"in_per_1m": 8.0, "out_per_1m": 28.0}

@@ -140,7 +140,7 @@
         "out_per_1m": 0.0
       }
     },
-    "draft_a": {
+    "annot_a": {
       "provider": "deepseek",
       "base_url": "https://api.deepseek.com/v1",
       "api_key_env": "DEEPSEEK_API_KEY",
@@ -152,7 +152,7 @@
         "out_per_1m": 8.0
       }
     },
-    "draft_b": {
+    "annot_b": {
       "provider": "claude-cli",
       "cli": "claude",
       "model": "glm-5.3",

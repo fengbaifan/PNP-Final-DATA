@@ -9,7 +9,9 @@
 6. `single_answer_is_denied`：单跳题出在一条被否定的关系上，标准答案是原书否认的事；
 7. `unsupported_non_agent_social`：无据题使用社交谓词（交往/书信/合作）但两端实体均非人物/家族/机构（语义退化题）。
 
-第 4–6 类只在给了金标目录时检查；第 4 类判断“还有哪些同样正确的答案”用的是出题器同一条规则（`qa.single_hop_valid_answers`）。
+第 4–6 类只在给了金标目录时检查；给了而目录或表不在就报错，不悄悄略过。
+第 4 类判断“还有哪些同样正确的答案”用的是出题器同一条规则（`qa.single_hop_valid_answers`）和同一份改写
+（`qa_gen.relation_rows_from_gold`）：题的 `provenance.kb_refs` 记的是它所依据的金标断言编号。
 """
 from __future__ import annotations
 
@@ -17,8 +19,8 @@ import argparse
 import json
 from pathlib import Path
 
-from experiments.expkit import inputs
-from experiments.expkit.qa import qa
+from experiments.expkit.gold import DEFAULT_GOLD_BY_VERSION, load_gold
+from experiments.expkit.qa import qa, qa_gen
 
 _SOCIAL_KEYWORDS = ("交往", "往来", "合作", "朋友", "师承", "书信", "受雇", "资助", "委托")
 
@@ -31,30 +33,17 @@ def lint_qa_dataset(
     qpath = Path(qa_path)
     rows = [json.loads(ln) for ln in qpath.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
-    gold_ents: dict[str, dict] = {}
-    gold_rels: list[dict] = []
-    if gold_dir is not None and Path(gold_dir).is_dir():
-        gpath = Path(gold_dir)
-        if (gpath / "entities.csv").is_file():
-            gold_ents = {r["gold_id"]: r for r in inputs.read_csv_rows(gpath / "entities.csv")}
-        if (gpath / "relations.csv").is_file():
-            gold_rels = inputs.read_csv_rows(gpath / "relations.csv")
-
-    # 金标关系换成出题器用的行格式，「这道题还有哪些同样正确的答案」才能用出题器那条规则来判
-    gold_rels_of_questions = [
-        {"relation_id": gr.get("id", ""), "subject_ku_id": gr.get("subj", ""),
-         "object_ku_id": gr.get("obj", ""), "predicate": gr.get("pred", ""),
-         "polarity": gr.get("polarity", "affirmed"),
-         "symmetric": str(gr.get("symmetric") or "").strip().lower() == "true"}
-        for gr in gold_rels
-    ]
-    gold_rel_by_id = {gr["relation_id"]: gr for gr in gold_rels_of_questions}
+    gold = None
+    gold_rel_by_id: dict[str, dict] = {}
+    if gold_dir is not None:
+        gold = load_gold(Path(gold_dir))            # 目录或哪张表不在：报错点名，不当成“没有可查的”
+        # 金标断言换成出题器用的关系行，「这道题还有哪些同样正确的答案」才能用出题器那条规则来判
+        gold_rel_by_id = {gr["relation_id"]: gr for gr in qa_gen.relation_rows_from_gold(gold)}
 
     def _name_forms(gid: str) -> list[str]:
-        """金标实体的规范名与窗口内别名——出题器给一个实体起别名时用的就是这些写法（外加派生变体）。"""
-        ent = gold_ents.get(gid, {})
-        canonical = " ".join((ent.get("canonical_name") or ent.get("name") or gid).split())
-        return [canonical, *(a.strip() for a in str(ent.get("aliases_in_window") or "").split(";"))]
+        """金标实体的名称与各处提及的写法——出题器给一个实体起别名时用的就是这些（外加派生变体）。"""
+        entity = gold.entity(gid)
+        return [" ".join(entity["name"].split()), *(m["text"] for m in entity["mentions"])]
 
     issues: list[dict] = []
     counts: dict[str, int] = {}
@@ -86,19 +75,20 @@ def lint_qa_dataset(
             _flag(qid, "all_caps_alias", f"含全大写 OCR 别名: {aliases}")
 
         prov = r.get("provenance") or {}
-        if qtype == "single" and gold_rel_by_id:
-            # 出题器把出题所依据的关系记在 provenance.kb_refs；对不上就点名，不悄悄跳过
+        if qtype == "single" and gold is not None:
+            # 出题器把出题所依据的断言记在 provenance.kb_refs；对不上就点名，不悄悄跳过
             source_ids = [str(x) for x in (prov.get("kb_refs") or [])]
             rel = gold_rel_by_id.get(source_ids[0]) if source_ids else None
             if rel is None:
                 _flag(qid, "single_source_relation_not_in_gold",
-                      f"出题所依据的关系 {source_ids[:1]} 不在金标 relations.csv 里，无从核对答案：题集与金标可能不同源")
+                      f"出题所依据的断言 {source_ids[:1]} 不是金标 statements.jsonl 里能出单跳题的关系断言，"
+                      "无从核对答案：题集与金标可能不同源")
             elif str(rel.get("polarity") or "affirmed").strip().lower() == "negated":
                 _flag(qid, "single_answer_is_denied",
                       f"这道题出在被否定的关系 {rel['relation_id']} 上，标准答案「{gans}」是原书否认的事")
             else:
                 missing = [_name_forms(gid)[0]
-                           for gid in qa.single_hop_valid_answers(rel, gold_rels_of_questions)
+                           for gid in qa.single_hop_valid_answers(rel, list(gold_rel_by_id.values()))
                            if not any(form.lower() in lower_als for form in _name_forms(gid) if form)]
                 if missing:
                     _flag(qid, "single_multi_answer",
@@ -244,7 +234,7 @@ def apply_unsupported_sheet(qa_path: Path | str, sheet_csv: Path | str) -> dict:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="E3 问答题集质量检查与无据题人工核验表工具")
     ap.add_argument("--qa", default="experiments/data/gold/qa/qa.jsonl", help="qa.jsonl 路径")
-    ap.add_argument("--gold", default="experiments/data/drafting/adapted-synth-draft", help="对应窗口金标目录（核查 1-to-many 多答案）")
+    ap.add_argument("--gold", default=DEFAULT_GOLD_BY_VERSION["synth-draft"], help="题集所依据的金标目录（核查 1-to-many 多答案）")
     ap.add_argument("--export-unsupported", default=None, help="导出 20 道无据题人工原书核验表 CSV")
     ap.add_argument("--apply-unsupported", default=None, help="将填妥的无据题人工核验表 CSV 回写至 --qa")
     args = ap.parse_args(argv)

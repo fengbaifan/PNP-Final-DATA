@@ -1,7 +1,7 @@
 """E2 审计抽样表的预裁决：逐行让模型填裁决草稿（LLM as a judge）。
 
 取值不在合法枚举里的，带着错误反馈重试一次；仍非法的留空并计数，不中断整轮。断点续跑恒开。
-窗口金标的穷尽抽取在 expkit/synth/preannotate.py；两者共用 expkit/runtime/batch.py 的批量调用件。
+抽取金标的候选生成（两个模型实体先行各抽一遍）在 expkit/synth/candidates/extract.py；两者共用 expkit/runtime/batch.py 的批量调用件。
 """
 from __future__ import annotations
 

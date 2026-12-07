@@ -185,9 +185,9 @@ def test_cost_row_keys_match_chatclient(monkeypatch):
     c = claude_cli.ClaudeCliClient(CFG)
     row = c.cost_row({"prompt_tokens": 13, "completion_tokens": 5},
                      system="synth", run_id="synth",
-                     stage="extract_windows", seconds=1.2345)
+                     stage="fill_audit", seconds=1.2345)
     assert row == {"system": "synth", "run_id": "synth",
-                   "stage": "extract_windows", "tokens_in": 13, "tokens_out": 5,
+                   "stage": "fill_audit", "tokens_in": 13, "tokens_out": 5,
                    "calls": 1, "usd": 0.0, "cny": 0.0, "currency": "CNY", "seconds": 1.234}
     priced = claude_cli.ClaudeCliClient(
         {**CFG, "prices": {"in_per_1m": 2.0, "out_per_1m": 8.0}})
@@ -236,11 +236,11 @@ def test_client_for_role_dispatches_claude_cli(monkeypatch):
     _patch_cli(monkeypatch, FakeCli([]))
     monkeypatch.setenv("T_KEY", "k")
     models = {"roles": {
-        "draft_b": dict(CFG),
+        "annot_b": dict(CFG),
         "onestep_main": {"provider": "deepseek", "base_url": "https://api.test/v1",
                     "api_key_env": "T_KEY", "model": "m",
                     "prices": {"in_per_1m": 1.0, "out_per_1m": 2.0}}}}
-    b = llm.client_for_role(models, "draft_b")
+    b = llm.client_for_role(models, "annot_b")
     assert isinstance(b, claude_cli.ClaudeCliClient) and b.model == "glm-5.3"
     assert isinstance(llm.client_for_role(models, "onestep_main"), llm.ChatClient)
     with pytest.raises(KeyError):

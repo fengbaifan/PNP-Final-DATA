@@ -1,8 +1,8 @@
-"""claude CLI 无头（print 模式）执行通道的 LLM 客户端：draft_b 专用
+"""claude CLI 无头（print 模式）执行通道的 LLM 客户端：annot_b 专用
 （2026-11-21 用户决定，记要见 models.json comment）。与 llm.ChatClient 同接口
 （chat/cost_row），经 client_for_role 在 provider=="claude-cli" 时换装——
-draft_a 单发 API、draft_b 本机 claude -p，构成方法异构双草稿（金标一致项
-免人工，方法异构降低两侧相关错误）。
+annot_a 单发 API、annot_b 本机 claude -p：两个模型方法异构，抽取金标的候选生成与
+E2 审计的预裁决都让它们各出一遍（方法异构降低两侧的相关错误）。
 
 输入对齐（agent 侧与单发调用看到的信息完全相同）：--bare 跳过 CLAUDE.md/
 自动记忆/技能/MCP；--tools "" 零内建工具；--strict-mcp-config 断掉环境 MCP；

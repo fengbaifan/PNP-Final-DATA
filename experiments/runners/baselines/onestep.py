@@ -50,8 +50,8 @@ def run(
             client.cost_row(usage, system=SYSTEM_NAME, run_id=run_id, stage=stage, seconds=t.seconds)
         )
         data = common.parse_object(text, SYSTEM_NAME)
-        ents_raw = common.require_list(data, "entities", SYSTEM_NAME)
-        rels_raw = common.require_list(data, "relations", SYSTEM_NAME)
+        ents_raw = common.require_list(data, "entities", SYSTEM_NAME, fields=("name",))
+        rels_raw = common.require_list(data, "relations", SYSTEM_NAME, fields=("subject", "object", "predicate"))
         if ents_raw or rels_raw:
             break
     else:

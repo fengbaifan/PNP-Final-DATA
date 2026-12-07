@@ -2,7 +2,7 @@ def test_render_e1_relations_d2_formats_schema_free_as_na():
     from experiments.expkit.analysis import metrics, reportgen as rg
 
     g2s = {"g1": "s1", "g2": "s2"}
-    gold = [{"id": "gr1", "subj": "g2", "obj": "g1", "pred": "created_by", "dir": "->"}]
+    gold = [{"id": "gr1", "subject": "g2", "object": "g1", "predicate": "created_by"}]
     results = {
         "GraphRAG": {
             "r1": {
@@ -10,7 +10,7 @@ def test_render_e1_relations_d2_formats_schema_free_as_na():
                     gold,
                     [{"id": "sr1", "subj": "s1", "obj": "s2", "pred": "Guercino painted it", "undirected": True}],
                     g2s,
-                    controlled_preds={"created_by"},
+                    vocabulary={"created_by"},
                     schema_constrained=False,
                 )
             }
@@ -19,9 +19,9 @@ def test_render_e1_relations_d2_formats_schema_free_as_na():
             "r1": {
                 "relation": metrics.score_relations(
                     gold,
-                    [{"id": "sr1", "subj": "s2", "obj": "s1", "pred": "created_by", "dir": "->"}],
+                    [{"id": "sr1", "subj": "s2", "obj": "s1", "pred": "created_by"}],
                     g2s,
-                    controlled_preds={"created_by"},
+                    vocabulary={"created_by"},
                     schema_constrained=True,
                 )
             }
@@ -38,11 +38,11 @@ def test_render_e1_relations_shows_pair_denominator_and_edges_per_pair():
     from experiments.expkit.analysis import metrics, reportgen as rg
 
     g2s = {"g1": "s1", "g2": "s2"}
-    gold = [{"id": "gr1", "subj": "g1", "obj": "g2", "pred": "created_by", "dir": "->"}]
+    gold = [{"id": "gr1", "subject": "g1", "object": "g2", "predicate": "created_by"}]
     rel = metrics.score_relations(
         gold,
-        [{"id": f"sr{i}", "subj": "s1", "obj": "s2", "pred": "created_by", "dir": "->"} for i in range(3)],
-        g2s, controlled_preds={"created_by"}, schema_constrained=True,
+        [{"id": f"sr{i}", "subj": "s1", "obj": "s2", "pred": "created_by"} for i in range(3)],
+        g2s, vocabulary={"created_by"}, schema_constrained=True,
     )
     md = rg.render_e1_relations({"Ours-Full": {"r1": {"relation": rel}}})
     lines = md.splitlines()
