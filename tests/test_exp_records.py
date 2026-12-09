@@ -99,7 +99,24 @@ def test_reading_does_not_check_references(tmp_path):
     (tmp_path / "adjudication-record.jsonl").write_text(
         '{"object": "c7-99:e1", "action": "merge", "into": "nowhere", "by": "a", "at": "t"}\n', encoding="utf-8")
     assert [r.object for r in R.load_records(tmp_path)] == ["c7-99:e1"]          # 引用是否存在由建库时核对
-    assert R.load_records(tmp_path / "missing") == []
+
+
+def test_a_missing_record_dir_is_named_and_an_empty_one_reads_as_no_records(tmp_path):
+    """目录不存在多半是路径写错了，报错点名；目录在、里面没有记录文件，才是「一条都没定过」。"""
+    with pytest.raises(FileNotFoundError, match="审定记录目录不存在.*missing"):
+        R.load_records(tmp_path / "missing")
+    (tmp_path / "empty").mkdir()
+    assert R.load_records(tmp_path / "empty") == []
+
+
+def test_a_file_in_the_pages_dir_that_is_not_named_after_a_page_is_named(tmp_path):
+    """各页的记录文件须以页块编号命名：混进别的文件名时报错点名这个文件，不是抛一处整数转换错误。"""
+    pages = tmp_path / "adjudication-pages"
+    pages.mkdir()
+    (pages / "c7-01.jsonl").write_text('{"object": "c7-01:001", "action": "keep", "by": "a", "at": "t"}\n', encoding="utf-8")
+    (pages / "notes.jsonl").write_text('{"object": "c7-01:002", "action": "keep", "by": "a", "at": "t"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="notes.jsonl.*页块编号"):
+        R.load_records(tmp_path)
 
 
 def test_a_broken_line_is_named(tmp_path):

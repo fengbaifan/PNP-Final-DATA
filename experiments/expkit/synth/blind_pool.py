@@ -14,7 +14,7 @@
 - 端点：贡献方那一轮里这个系统实体在这一章配到了哪个金标实体，就沿用它（几个贡献方配到了不同的金标实体就报错）；
   没配到的按归一化名称找同名的金标实体，先在这一章里找（同名的有多个时取证据引文里有它提及的那个，分不清就报错）；
   这一章没有、别的章有：恰好一个、而且名称出现在证据引文里才沿用，并把名称在引文里的出现加成它在证据页块上的一处提及
-  （评分按章取配对，它在这一章没有页块就永远配不上）；都没有就新建 `{页块}:pe{n}`，并用它的名称在证据引文里的出现作为第一处提及。
+  （评分按章取配对，它在这一章没有页块就永远配不上）；都没有就新建 `{页块}:pe{n}`，并用它的名称在证据引文里的出现作为第一处提及。两个端点解析到同一个金标实体时这一项不成立，报错点名。
   谓词在词表里就记代码，不在就记原文写法。
 """
 from __future__ import annotations
@@ -456,6 +456,9 @@ def apply_blind_pool(
             contributors=contributors)
         s_gid = endpoint_of(row["subj_name"], "subject_id", str(row.get("subj_type") or sec.get("subj_type") or ""))
         o_gid = endpoint_of(row["obj_name"], "object_id", str(row.get("obj_type") or sec.get("obj_type") or ""))
+        if s_gid == o_gid:
+            raise ValueError(f"{pid}：主语和宾语解析到了同一个金标实体（{s_gid}），这条池化项不是两个实体之间的关系；"
+                             "请改成 reject，或核对主宾名称")
 
         if any(s["subject"] == s_gid and s["predicate"] == pred and s["object"] == o_gid
                and s["id"].split(":")[0] == page_id for s in statements):

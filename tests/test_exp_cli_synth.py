@@ -244,6 +244,16 @@ def test_cmd_build_gold_adjudicated_names_pending_pages(tmp_path):
     assert not (tmp_path / "gold" / "adjudicated").exists()
 
 
+def test_cmd_build_gold_names_a_missing_record_dir(tmp_path):
+    """--records 指向不存在的目录：报的是目录不存在，不是「若干条待裁」。"""
+    from gold_fixture import write_candidates
+    windows, cands = write_candidates(tmp_path)
+    with pytest.raises(SystemExit, match="审定记录目录不存在.*no-such-dir"):
+        cli_synth.main(["build-gold", "--candidates", str(cands), "--windows", str(windows),
+                        "--records", str(tmp_path / "no-such-dir"), "--mode", "adjudicated", "--out", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
 def test_cmd_build_gold_adjudicated_writes_gold_and_summary(tmp_path):
     from gold_fixture import keep_all_records, write_candidates, write_records
     windows, cands = write_candidates(tmp_path)
@@ -298,6 +308,18 @@ def test_cmd_export_cas(tmp_path):
     with open(out / "c7-01.cas.json", "rb") as fh:                      # 同章的合并建议一并导出，审定时逐条回答
         exported = load_cas_from_json(fh)
     assert sorted(s.first for s in exported.select("custom.MergeSuggestion")) == ["c7-01:e4", "c7-01:e5"]
+
+
+def test_cmd_export_cas_names_a_merge_suggestion_pointing_outside_the_entity_list(tmp_path):
+    """实体清单被改动过（少了一行），合并建议指向清单里没有的实体：命令报错点名，不是一处 KeyError 的调用栈。"""
+    from gold_fixture import write_candidates
+    _, cands = write_candidates(tmp_path)
+    path = cands / "entities.jsonl"
+    path.write_text("".join(line + "\n" for line in path.read_text(encoding="utf-8").splitlines()
+                            if '"id": "c7-01:e11"' not in line), encoding="utf-8")
+    with pytest.raises(SystemExit, match="c7-01:e4.*c7-01:e11"):
+        cli_synth.main(["export-cas", "--candidates", str(cands), "--page", "c7-01", "--out", str(tmp_path / "cas")])
+    assert not (tmp_path / "cas" / "c7-01.cas.json").exists()
 
 
 def test_cli_synth_imports_without_the_cassis_library(monkeypatch):

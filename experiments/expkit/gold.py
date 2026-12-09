@@ -168,17 +168,9 @@ class Gold:
         """所在页块属于这一章的断言。"""
         return [s for s in self.statements if chapter_of(s["id"].split(":")[0]) == chapter]
 
-    def mentions(self) -> list[dict]:
-        """全部提及，摊平成一行一处，带上所属实体的编号（`entity`）。"""
-        return [{"entity": e["id"], **m} for e in self.entities for m in e["mentions"]]
-
     def graph_edges(self) -> list[dict]:
         """成立的图谱边：`kind` 为 `relation`、原文没有否定、也不是未实现的设想。"""
         return [s for s in self.statements if is_graph_edge(s)]
-
-    def vocab_edges(self, vocabulary: set[str]) -> list[dict]:
-        """成立的图谱边里谓词在词表中的那些（三元组指标用）。"""
-        return [s for s in self.graph_edges() if s["predicate"] in vocabulary]
 
 
 def _read_jsonl(path: Path, what: str) -> list[tuple[str, dict]]:
@@ -254,6 +246,8 @@ def _load_statements(path: Path, entities: Sequence[dict]) -> list[dict]:
         if row["kind"] == "relation":
             if row["object"] not in known:
                 raise GoldError(f"{where}：断言 {row['id']} 的宾语 {row['object']!r} 不是金标里的实体编号")
+            if row["object"] == row["subject"]:
+                raise GoldError(f"{where}：断言 {row['id']} 的主语和宾语是同一个实体（{row['subject']}）")
         elif row["kind"] == "attribute":
             if not isinstance(row["object"], str) or not row["object"].strip():
                 raise GoldError(f"{where}：断言 {row['id']} 是属性断言，属性值不能是空的")
@@ -272,7 +266,7 @@ def _load_statements(path: Path, entities: Sequence[dict]) -> list[dict]:
 
 
 def load_gold(gold_dir: Path) -> Gold:
-    """读一个金标目录：两张表都在、字段齐全、编号不重复、断言的主语与宾语都解析得到，否则报错点名。"""
+    """读一个金标目录：两张表都在、字段齐全、编号不重复、断言的主语与宾语都解析得到且不是同一个实体，否则报错点名。"""
     gold_dir = Path(gold_dir)
     if not gold_dir.is_dir():
         raise FileNotFoundError(f"金标目录不存在：{gold_dir}")

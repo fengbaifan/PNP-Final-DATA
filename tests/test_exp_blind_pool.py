@@ -611,3 +611,18 @@ def test_two_same_named_entities_in_other_chapters_stop_the_pooling(tmp_path):
     rows = _with_verdicts(world["pool"], lambda r: "accept")
     with pytest.raises(ValueError, match=f"{rows[0]['pool_id']}.*Rome.*c7-01:e2.*c7-01:e3"):
         _apply(world["pool"], world["gold"], tmp_path / "gold_pooled", world["windows"])
+
+
+def test_an_accepted_item_whose_two_ends_resolve_to_one_gold_entity_is_refused(tmp_path):
+    """审定表上一行的宾语名称被改成了与主语同名：两个端点解析到同一个金标实体，这条关系不成立。
+    报错点名这一项与那个实体，不写盘。"""
+    world = _world(tmp_path)
+    pool_dir = tmp_path / "pool"
+    _build(world, pool_dir)
+    rows = _with_verdicts(pool_dir, ACCEPT_CENTO)
+    row = next(r for r in rows if r["obj_name"] == "Cento")
+    row["obj_name"] = "Guercino"
+    _write_sheet(pool_dir, rows)
+    with pytest.raises(ValueError, match=f"{row['pool_id']}.*主语和宾语.*{GUERCINO['id']}"):
+        _apply(pool_dir, world["gold"], tmp_path / "gold_v1_1", world["windows"])
+    assert not (tmp_path / "gold_v1_1").exists()

@@ -14,7 +14,7 @@ def test_load_gold_reads_two_tables_and_indexes_them(tmp_path):
     assert gold.pages() == ("c7-01", "c7-02", "c15-01")
     assert gold.entity("c7-01:e1")["pages"] == ["c7-01", "c15-01"] and gold.has_entity("c7-01:e1")
     assert not gold.has_entity("c7-01:e99")
-    assert [m["id"] for m in gold.mentions() if m["entity"] == "c7-01:e1"] == ["c7-01:m1", "c15-01:m1"]
+    assert [m["id"] for m in gold.entity("c7-01:e1")["mentions"]] == ["c7-01:m1", "c15-01:m1"]
     assert [s["id"] for s in gold.statements] == [s["id"] for s in gold_statements()]
 
 
@@ -31,7 +31,7 @@ def test_graph_edges_exclude_negated_and_hypothetical_and_attributes(tmp_path):
     vocabulary = G.load_vocabulary()
     assert "travelled_to" in vocabulary and "employed_by" in vocabulary and "wrote to" not in vocabulary
     assert {s["id"] for s in gold.graph_edges()} == {"c7-01:001", "c7-01:002", "c7-02:001"}
-    assert {s["id"] for s in gold.vocab_edges(vocabulary)} == {"c7-01:001", "c7-01:002"}
+    assert {s["id"] for s in gold.graph_edges() if s["predicate"] in vocabulary} == {"c7-01:001", "c7-01:002"}   # 三元组指标只取词表内的边
 
 
 def _load_mutated(tmp_path, name, *, entities=None, statements=None):
@@ -71,6 +71,13 @@ def test_load_gold_names_broken_references_and_duplicates(tmp_path):
     rows[0]["origin"] = "c7-01:001"
     with pytest.raises(G.GoldError, match=r"c7-01:001.*origin"):
         _load_mutated(tmp_path, "origin", statements=rows)
+
+
+def test_load_gold_refuses_a_relation_whose_subject_and_object_are_one_entity(tmp_path):
+    rows = gold_statements()
+    rows[0]["object"] = rows[0]["subject"]
+    with pytest.raises(G.GoldError, match=r"c7-01:001.*主语和宾语是同一个实体.*c7-01:e1"):
+        _load_mutated(tmp_path, "loop", statements=rows)
 
 
 def test_load_gold_names_a_missing_file(tmp_path):

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from cassis import load_cas_from_json, load_typesystem
 
 from experiments.expkit.synth.candidates import cas
@@ -98,6 +99,27 @@ def test_export_ignores_cross_chapter_and_other_pages_suggestions(tmp_path):
     assert across["context"] == "c7-02：Ferdinando Tacca stayed."              # 别页的给出它在那一页的那一句
     assert across["summary"] == "c7-01:e5 Pietro Tacca ← c7-02:e4 Ferdinando Tacca"
     assert cas.merge_suggestions(cands, "c7-02") == [] and cas.merge_suggestions(cands, "c15-01") == []
+
+
+def test_a_merge_suggestion_pointing_outside_the_entity_list_is_named(tmp_path):
+    """清单被改动过、合并建议指向清单里没有的实体：报错点名是哪个实体的建议指向谁，不是一处 KeyError。"""
+    from gold_fixture import write_candidates
+    _, cands = write_candidates(tmp_path)
+    path = cands / "entities.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    next(row for row in rows if row["id"] == "c7-01:e4")["merge_suggestions"].append("c7-01:e99")
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+    with pytest.raises(ValueError, match="c7-01:e4.*c7-01:e99"):
+        cas.merge_suggestions(cands, "c7-01")
+
+
+def test_a_suggestion_whose_first_entity_is_not_on_the_page_is_named(tmp_path):
+    src, out = tmp_path / "c7-01.json", tmp_path / "out"
+    src.write_text(json.dumps(_tiny_candidate()), encoding="utf-8")
+    suggestion = {"first": "c7-01:e9", "second": "c7-02:e1", "summary": "c7-01:e9 ← c7-02:e1"}
+    with pytest.raises(ValueError, match="c7-01:e9.*不在这一页"):
+        cas.export_page(src, out / "c7-01.cas.json", suggestions=[suggestion])
+    assert not out.exists()
 
 
 def test_export_carries_every_sentence_mention_and_statement(tmp_path):

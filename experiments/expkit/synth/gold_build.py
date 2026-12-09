@@ -185,8 +185,10 @@ def _load_state(candidates_dir: Path, windows_dir: Path | None, pages: Sequence[
     candidates_dir = Path(candidates_dir)
     if not candidates_dir.is_dir():
         raise GoldBuildError(f"候选目录不存在：{candidates_dir}")
-    manifest_path = candidates_dir / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+    for name in ("entities.jsonl", "manifest.json"):        # 缺了清单，跨页的簇与合并建议会无声地丢掉，所以不按「没有」处理
+        if not (candidates_dir / name).is_file():
+            raise GoldBuildError(f"候选目录不全，缺 {candidates_dir / name}")
+    manifest = json.loads((candidates_dir / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("failed"):
         pending = sorted({f["page"] for f in manifest["failed"]}, key=page_order)
         raise GoldBuildError("这些页块的候选没有生成，先把没通过的步骤重跑：" + "、".join(pending))
@@ -207,7 +209,7 @@ def _load_state(candidates_dir: Path, windows_dir: Path | None, pages: Sequence[
         docs = {p: doc for p, doc in docs.items() if p in pages}
     if not docs:
         raise GoldBuildError(f"候选目录里一个页块都没有：{candidates_dir}")
-    rows = _read_jsonl(candidates_dir / "entities.jsonl") if (candidates_dir / "entities.jsonl").is_file() else []
+    rows = _read_jsonl(candidates_dir / "entities.jsonl")
     return _State(docs, rows, manifest.get("rejected_items", []))
 
 
@@ -303,6 +305,8 @@ def _check_endpoints(state: _State, record: Record, subject: str, object_: str, 
     if kind == "relation":
         if object_ not in state.entities:
             raise _fail(record, f"断言的宾语 {object_} 不是已知的实体编号")
+        if subject == object_:
+            raise _fail(record, f"断言的主语和宾语是同一个实体（{subject}）")
     elif not object_.strip() or looks_like_entity_id(object_):
         raise _fail(record, "属性断言的宾语是属性值的原文，不能像实体编号")
 
@@ -401,8 +405,6 @@ def _adjudicated(state: _State, records: Sequence[Record], roles: Sequence[str])
             entity.name = record.name
         else:
             entity.dropped = True
-            for mention in entity.mentions:
-                mention.dropped = True
 
     # 2 提及：迁走或删掉记下序号，后面要查哪些断言因此需要重新决定
     moves: list[tuple[int, int, str, int]] = []            # 起点、终点、迁走或删掉之前所属的实体、记录序号
@@ -422,6 +424,12 @@ def _adjudicated(state: _State, records: Sequence[Record], roles: Sequence[str])
     for record in records:
         if record.action == "add" and record.mention is not None:
             _add_mention(state, record)
+    # 一处提及算不算数，只看它自己的最终决定是不是 drop、它最终所在的实体有没有被删：
+    # 所以实体被删之后名下提及的作废放在迁走之后，按最终的归属统一处理，不在第 1 步里跟着删除动作一起标
+    for entity in state.entities.values():
+        if entity.dropped:
+            for mention in entity.mentions:
+                mention.dropped = True
 
     # 3 断言：补录的先建起来，再应用每条断言最终的那一条决定
     candidate_ids = {s.id for s in state.statements}
@@ -496,6 +504,10 @@ def _adjudicated(state: _State, records: Sequence[Record], roles: Sequence[str])
             stale.append(statement.id)
     if stale:
         problems.append("提及被迁走或删掉之后，这些断言还没有重新决定：" + "、".join(sorted(stale, key=id_key)))
+    loops = [s.id for s in state.statements
+             if s.decision in ("keep", "edit", "add") and s.kind == "relation" and state.find(s.subject) == state.find(s.object)]
+    if loops:
+        problems.append("并入之后主语和宾语成了同一个实体的断言，请删除或改写：" + "、".join(sorted(loops, key=id_key)))
     if problems:
         raise GoldBuildError("审定记录还不全，建不了审定金标：\n" + "\n".join(f"- {problem}" for problem in problems))
 

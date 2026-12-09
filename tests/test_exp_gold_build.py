@@ -131,6 +131,17 @@ def test_build_refuses_a_whole_missing_chapter(tmp_path):
     assert load_gold(tmp_path / "out").pages() == ("c7-01", "c7-02") and summary["pages"] == 2
 
 
+def test_build_names_a_candidates_dir_missing_its_entity_list_or_manifest(tmp_path):
+    """候选目录缺实体清单或汇总文件时不按「没有」处理：清单缺了，跨页的簇与合并建议会无声地丢掉。"""
+    for name in ("entities.jsonl", "manifest.json"):
+        windows, cands = write_candidates(tmp_path / name)
+        (cands / name).unlink()
+        for mode in ("synth-draft", "adjudicated"):
+            with pytest.raises(GoldBuildError, match=name):
+                build_gold(cands, tmp_path / "out", mode=mode, windows_dir=windows, record_dir=tmp_path / "records")
+            assert not (tmp_path / "out").exists()
+
+
 def test_statement_ids_and_origins_follow_candidates(tmp_path):
     _, gold, cands = _build(tmp_path)
     candidates = {s["id"]: (page, s) for page in ("c7-01", "c7-02", "c15-01")
@@ -292,6 +303,24 @@ def test_merge_unions_clusters_and_repoints_statements(tmp_path):
     assert not gold.has_entity("c7-01:e11") and len(gold.entity("c7-01:e5")["mentions"]) == 5 and summary["merges"] == 2
 
 
+def test_merging_the_two_ends_of_a_kept_statement_is_refused_until_it_is_dropped(tmp_path):
+    """补录一条连接两个实体的断言，再把这两个实体并入：断言的主语和宾语成了同一个实体，建库点名、要人删除或改写，
+    补上删除才建得了。直接补录或改写出主宾相同的断言，同样被拒并点名。"""
+    windows, cands, records_dir = _setup(tmp_path)
+    statement = {"subject": "c7-01:e8", "predicate": "same_as", "object": "c7-01:e5", "kind": "relation",
+                 "qualifiers": {}, "evidence": "Tacca was a Florentine sculptor"}
+    added, merge = record("add", "c7-01:n1", statement=statement), record("merge", "c7-01:e8", into="c7-01:e5")
+    with pytest.raises(GoldBuildError, match="同一个实体.*c7-01:n1"):
+        _adjudicated(windows, cands, records_dir, keep_all_records(cands) + [added, merge])
+    assert not (records_dir.parent / "out").exists()
+    _, gold = _adjudicated(windows, cands, records_dir, keep_all_records(cands) + [added, merge, record("drop", "c7-01:n1")])
+    assert "c7-01:n1" not in {s["id"] for s in gold.statements} and not gold.has_entity("c7-01:e8")
+    for bad in (record("add", "c7-01:n1", statement={**statement, "object": "c7-01:e8"}),
+                record("edit", "c7-01:001", set={"object": "c7-01:e1"})):
+        with pytest.raises(GoldBuildError, match="adjudication-record.jsonl.*主语和宾语是同一个实体"):
+            _adjudicated(windows, cands, records_dir, keep_all_records(cands) + [bad])
+
+
 def test_keep_apart_records_the_decision_without_merging(tmp_path):
     windows, cands, records_dir = _setup(tmp_path)
     _, gold = _adjudicated(windows, cands, records_dir, keep_all_records(cands))
@@ -345,8 +374,9 @@ def test_untyped_entities_must_be_typed_dropped_or_merged(tmp_path):
         _adjudicated(windows, cands, records_dir, untyped)
     _, gold = _adjudicated(windows, cands, records_dir, base)
     assert gold.entity("c7-01:e9")["type"] in MENTION_TYPE_ALLOWED
-    _, gold = _adjudicated(windows, cands, records_dir, untyped + [record("merge", "c7-01:e9", into="c7-01:e8")])
-    assert gold.entity("c7-01:e8")["type"] == "person"
+    # 并入有类型的实体也算定型。并入之后不能留下主宾相同的断言，所以并入的是同名的另一个实体，它俩之间没有断言
+    _, gold = _adjudicated(windows, cands, records_dir, untyped + [record("merge", "c7-01:e9", into="c7-01:e10")])
+    assert not gold.has_entity("c7-01:e9") and gold.entity("c7-01:e10")["type"] == "place"
 
 
 def test_dropped_entity_forbids_statements_still_pointing_at_it(tmp_path):
@@ -356,6 +386,33 @@ def test_dropped_entity_forbids_statements_still_pointing_at_it(tmp_path):
     _, gold = _adjudicated(windows, cands, records_dir, replaced(
         keep_all_records(cands), record("drop", "c7-01:e3"), record("drop", "c7-01:002"), record("drop", "c7-01:003")))
     assert not gold.has_entity("c7-01:e3")
+
+
+def test_a_mention_moved_out_of_a_dropped_entity_follows_its_new_owner(tmp_path):
+    """先删除一个实体，后把它的某处提及迁到别的实体：一处提及算不算数，只看它自己的最终决定（迁走，不是删除）
+    和它最终所在的实体有没有被删，所以这处提及跟着新的归属留下来；实体名下没有迁走的提及照旧作废。"""
+    windows, cands, records_dir = _setup(tmp_path)
+    records = replaced(keep_all_records(cands), record("drop", "c7-01:e1"), record("move", "c7-01:m3", to="c7-01:e2"),
+                       record("drop", "c7-01:001"))              # e1 被删后，以它为主语的断言另作删除
+    _, gold = _adjudicated(windows, cands, records_dir, records)
+    assert not gold.has_entity("c7-01:e1")
+    assert [m["id"] for m in gold.entity("c7-01:e2")["mentions"]] == ["c7-01:m2", "c7-01:m3"]
+    assert "c7-01:001" not in {s["id"] for s in gold.statements}
+    partner = next(e for e in gold.entities if any(m["id"] == "c7-02:m3" for m in e["mentions"]))
+    assert [m["id"] for m in partner["mentions"]] == ["c7-02:m3"]     # 簇里别的页块上的成员照旧，只是不再带 c7-01 上的提及
+
+
+def test_a_mention_moved_into_an_entity_that_is_dropped_later_is_dropped_with_it(tmp_path):
+    """镜像的情形：先把一处提及迁进某个实体，这个实体后来被删——提及跟着它最终所在的实体一起作废；
+    这个实体所在的簇还有别的成员时，簇留着，只带那几个成员自己的提及。"""
+    windows, cands, records_dir = _setup(tmp_path)
+    records = replaced(keep_all_records(cands), record("merge", "c7-01:e11", into="c7-01:e4"),
+                       record("move", "c7-01:m3", to="c7-01:e4"), record("drop", "c7-01:e4"),
+                       record("drop", "c7-01:002"), record("drop", "c7-01:003"))
+    _, gold = _adjudicated(windows, cands, records_dir, records)
+    assert [m["id"] for m in gold.entity("c7-01:e11")["mentions"]] == ["c7-01:m13"]
+    assert "c7-01:m3" not in {m["id"] for e in gold.entities for m in e["mentions"]}
+    assert [m["id"] for m in gold.entity("c7-01:e1")["mentions"]] == ["c7-01:m1", "c7-02:m3"]
 
 
 def test_later_record_wins_for_the_same_object(tmp_path):

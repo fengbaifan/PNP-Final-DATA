@@ -271,8 +271,11 @@ def cmd_export_cas(args) -> None:
     out = Path(args.out)
     typesystem = candidate_cas.write_typesystem(out / "candidate-typesystem.xml")
     # 同章的合并建议一并导出（每对只在 first 所在的页块上导一次），审定时逐条回答
-    written = candidate_cas.export_page(src, out / f"{page}.cas.json",
-                                        suggestions=candidate_cas.merge_suggestions(args.candidates, page))
+    try:
+        written = candidate_cas.export_page(src, out / f"{page}.cas.json",
+                                            suggestions=candidate_cas.merge_suggestions(args.candidates, page))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc       # 清单或候选文件被改动过、对不上时在这里点名
     print(f"OK {written}（类型系统 {typesystem}）")
 
 

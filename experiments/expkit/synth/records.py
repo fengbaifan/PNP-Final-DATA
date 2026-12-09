@@ -38,6 +38,7 @@ ACTIONS_BY_KIND = {
 KIND_NAME = {"statement": "断言", "entity": "实体", "mention": "提及"}
 
 _ID_RE = re.compile(r"^c\d+-\d+:(ne|pe|nm|n|p|e|m)?(\d+)$")
+_PAGE_FILE_RE = re.compile(r"^c\d+-\d+\.jsonl$")
 _KIND_BY_PREFIX = {"": "statement", "n": "statement", "p": "statement",
                    "e": "entity", "ne": "entity", "pe": "entity", "m": "mention", "nm": "mention"}
 
@@ -238,10 +239,16 @@ def parse_record(obj: dict, *, where: str, index: int = 1) -> Keep | Edit | Drop
 
 
 def load_records(record_dir: Path) -> list[Record]:
-    """读一个审定记录目录：先各页的文件（按页块先后），再主记录文件。两处都没有返回空表。"""
+    """读一个审定记录目录：先各页的文件（按页块先后），再主记录文件。目录里两处都没有文件返回空表；目录不存在报错点名。"""
     record_dir = Path(record_dir)
+    if not record_dir.is_dir():
+        raise FileNotFoundError(f"审定记录目录不存在：{record_dir}")
     pages_dir = record_dir / PAGES_SUBDIR
-    sources = sorted(pages_dir.glob("*.jsonl"), key=lambda p: page_order(p.stem)) if pages_dir.is_dir() else []
+    sources = sorted(pages_dir.glob("*.jsonl")) if pages_dir.is_dir() else []
+    for path in sources:
+        if not _PAGE_FILE_RE.fullmatch(path.name):
+            raise ValueError(f"{path}：各页的记录文件须以页块编号命名（如 c7-10.jsonl），请把它移出 {PAGES_SUBDIR} 或改名")
+    sources.sort(key=lambda p: page_order(p.stem))
     if (record_dir / MAIN_FILE).is_file():
         sources.append(record_dir / MAIN_FILE)
     records: list[Record] = []

@@ -276,8 +276,9 @@ def test_main_takes_the_judge_list_and_dispute_gap_from_the_config(tmp_path, mon
 
 def test_main_rejects_duplicate_qualifier_key_the_same_way_track_a_does(tmp_path, monkeypatch):
     """同一关系的同一个键出现两行：事实保留评分此前取后一行、图结构评分报错；两轨统一为报错并点名。"""
-    gold = write_custom_gold(tmp_path / "gold", [G_ARTIST], [make_statement(
-        PAGE, 1, G_ARTIST["id"], "friend_of", G_ARTIST["id"], "Guercino")], matches=[_pair(G_ARTIST["id"], "e1")])
+    gold = write_custom_gold(tmp_path / "gold", [G_ARTIST, ROME], [make_statement(
+        PAGE, 1, G_ARTIST["id"], "friend_of", ROME["id"], "Guercino")],
+        matches=[_pair(G_ARTIST["id"], "e1"), _pair(ROME["id"], "e2")])
     _run_dir(tmp_path / "glm" / "Twostage" / "r1", relation="friend_of", qualifiers=[
         {"relation_id": "r1", "qual_key": "time", "qual_value": "1630"},
         {"relation_id": "r1", "qual_key": "time", "qual_value": "1665"}])

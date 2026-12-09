@@ -60,6 +60,9 @@ def merge_suggestions(candidates_dir: Path, page: str) -> list[dict]:
         if row["page"] != page:
             continue
         for other in row["merge_suggestions"]:
+            if other not in page_of:
+                raise ValueError(f"实体 {row['id']} 的合并建议指向清单里没有的实体 {other}；"
+                                 f"{candidates_dir / 'entities.jsonl'} 被改动过，请重新生成候选")
             first, second = sorted((row["id"], other), key=order_key)
             if first.split(":")[0] == page and chapter_of(page_of[second]) == chapter_of(page):
                 pairs.add((first, second))
@@ -115,6 +118,9 @@ def export_page(candidate_json: Path, out_json: Path, *, suggestions: Sequence[d
         ))
     entities = {entity["id"]: entity for entity in doc["entities"]}
     for suggestion in suggestions:
+        if suggestion["first"] not in entities:
+            raise ValueError(f"合并建议 {suggestion['first']} ← {suggestion['second']} 的前一个实体 {suggestion['first']} 不在这一页的候选里"
+                             f"（{candidate_json}）；候选文件与实体清单不一致，请重新生成候选")
         anchor = sentence_at(min(m["start"] for m in entities[suggestion["first"]]["mentions"]))
         cas.add(suggestion_type(
             begin=anchor["start"], end=anchor["end"], first=suggestion["first"], second=suggestion["second"],

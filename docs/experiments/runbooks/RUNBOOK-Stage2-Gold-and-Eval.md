@@ -42,6 +42,8 @@
 - **补录**：先在右上角把缺省层选成 `Statement`、粒度选成 Sentence-level，再从一句话的一端拖到另一端，就建出一条盖住整句的断言，字段逐项填齐，**编号栏留空**。漏掉的实体提及同样选中文字新建：`entity` 填它所属实体的编号（新实体的编号写成还没用过的「页块:ne数字」），`entity_type` 填九类之一或 `other`。
 - **实体**：同一章的合并建议（紫色的 `MergeSuggestion` 标注，横条上写着「哪个并入哪个」）每一对都要回答——勾 `merge`（并入）或 `keep_apart`（不是同一对象）。类型留空的实体，把它的提及的 `entity_type` 改成应有的类型（同一实体的提及须一致）。把一处提及的 `entity` 改成另一个实体的编号，就是把这处提及迁到那个实体。
 - **迁走或删掉提及之后**，证据盖到那处文字、却还以它原来所属的实体为主宾的断言要重新决定（导出文件里没有每条操作的时间，程序分不清勾选、改动与迁走的先后）。转换时这些断言上已有的勾选与改动不会被采信：建库会按页块报出它们还没有决定，核对之后在主记录文件里补一条（仍然保留写 `keep`，要改的写 `edit`）。在 INCEpTION 里改写时已经把主宾换成别的实体的，照常转成改写，不用再补。
+- **并入两个实体之后**，原来连接它们的断言主语和宾语成了同一个实体，须删除或改写，否则建库点名。
+- **删除实体**（主记录文件里写 `drop`）时，它名下没有迁走的提及跟着作废。先删实体、后迁走的提及跟着新的归属留下；先迁进去、后来实体被删的提及跟着作废。
 - **类型留空的实体**（两个模型给的类型不一致）不用在 INCEpTION 里先统一每一处提及：原样导出也能转换，建库会按「类型还空着」点名；统一成一种类型则记作定型。
 - 改动不用手动保存，关掉浏览器再打开仍在。一页审完导出、转换之后接着审下一页。
 
@@ -54,7 +56,7 @@ python -m experiments.expkit.synth.cli_synth build-gold \
     --mode adjudicated --records experiments/data/gold --out experiments/data/gold/adjudicated
 ```
 
-缺决定时命令不会出金标，而是按页块报出：还有多少条候选断言没有决定、多少对同章合并建议没有回答、哪些实体的类型还空着、哪些断言的端点所指的实体已经一处提及都不剩。没给 `--pages` 时还先核对候选目录覆盖了窗口表里的全部页块，缺一页或整章没跑都报错并点名页块；只建其中几页加 `--pages c7-06,c7-10`，这时不作这项要求。
+缺决定时命令不会出金标，而是按页块报出：还有多少条候选断言没有决定、多少对同章合并建议没有回答、哪些实体的类型还空着、哪些断言的端点所指的实体已经一处提及都不剩、哪些断言在并入实体之后主宾成了同一个实体。没给 `--pages` 时还先核对候选目录覆盖了窗口表里的全部页块，缺一页或整章没跑都报错并点名页块；只建其中几页加 `--pages c7-06,c7-10`，这时不作这项要求。候选目录缺 `entities.jsonl` 或 `manifest.json`、`--records` 指向的目录不存在、`adjudication-pages/` 里有不以页块编号命名的文件，都直接报错点名，不建库。
 
 **验收产物**：`experiments/data/gold/adjudicated/` 下有 `entities.jsonl` 与 `statements.jsonl`（另带 `summary.json`、`build-meta.json`），`python -m experiments status` 显示 `gold[adjudicated]: READY`；实体匹配之后同一目录下还有 `entity_matches.csv`。
 
@@ -187,7 +189,7 @@ python -m experiments.expkit.synth.blind_pool build \
 #    引文须是该页块正文的逐字子串，在页内只出现一处（出现多处就写长一些）
 
 # 3) 合入通过项并向全体参评系统公平传播新增实体配对，生成最终 gold/pooled（每条采纳项都要有能定位的证据，
-#    裁决留空、引文定位不到都会报错并点名 pool_id）
+#    裁决留空、引文定位不到、两个端点解析到同一个金标实体，都会报错并点名 pool_id）
 python -m experiments.expkit.synth.blind_pool apply \
     --sheet experiments/data/drafting/blind-pool/blind_pool_sheet.csv \
     --secret experiments/data/drafting/blind-pool/pool_key_secret.json \
