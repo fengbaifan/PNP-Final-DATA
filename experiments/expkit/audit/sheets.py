@@ -4,7 +4,7 @@
 每张表 = 从 04-knowledge/tables 某张知识表按层规格（configs/layers.json）
 分层抽出的一批 KB 事实行，行尾追加空的裁决列（如 type_ok、verdict），
 交给预标注模型与人工逐行填。盲裁边界：审计层裁决对象即 KB 事实本身
-（含系统产出列是审计任务）；原文窗口穷尽标注由 synth/text_windows.py
+（含系统产出列是审计任务）；原文窗口穷尽标注由 expkit/text_windows.py
 另行生成，只含原文与标注指南。
 """
 from __future__ import annotations

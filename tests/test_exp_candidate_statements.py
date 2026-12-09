@@ -1,8 +1,8 @@
 import pytest
 
 from candidate_fixture import PAGE_TEXT, STATEMENTS_A, STATEMENTS_B, fixture_page_entities
-from experiments.expkit.synth.candidates.sentences import split_sentences
-from experiments.expkit.synth.candidates.statements import (
+from experiments.expkit.goldbuild.sentences import split_sentences
+from experiments.expkit.goldbuild.candidates.statements import (
     build_statement_candidates, check_statements, render_entity_list)
 
 SYMMETRIC = {"corresponded_with", "friend_of", "same_as"}
@@ -89,7 +89,7 @@ def test_check_statements_rejects_relation_mislabelled_as_attribute():
 
 def test_entity_list_keeps_one_line_per_entity_when_a_mention_spans_a_line_break():
     from candidate_fixture import ground
-    from experiments.expkit.synth.candidates.entities import build_page_entities
+    from experiments.expkit.goldbuild.candidates.entities import build_page_entities
     page = "Duke\nVincenzo came to Rome. Vincenzo stayed."
     a = ground([("Duke\nVincenzo", "person", "g1", "Duke\nVincenzo came to"),
                 ("Rome", "place", "g2", "came to Rome."),
@@ -103,7 +103,7 @@ def test_entity_list_keeps_one_line_per_entity_when_a_mention_spans_a_line_break
 
 def test_check_statements_grounds_evidence_with_tolerance():
     from candidate_fixture import ground
-    from experiments.expkit.synth.candidates.entities import build_page_entities
+    from experiments.expkit.goldbuild.candidates.entities import build_page_entities
     page = "Florence was famous for its wealth because ofthe artists who settled there."
     a = ground([("Florence", "place", "g1", "Florence was famous")], page)
     pe = build_page_entities("c7-01", 7, page, {0}, a, a)

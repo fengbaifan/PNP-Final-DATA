@@ -31,10 +31,12 @@ from pathlib import Path
 from experiments.expkit import inputs, matrix, run_bundle
 from experiments.expkit.entity_types import MENTION_TYPE_ALLOWED
 from experiments.expkit.eval import window_scope
-from experiments.expkit.gold import chapter_of, load_gold, load_matches, load_pages, page_order, write_matches
+from experiments.expkit.gold import load_gold
+from experiments.expkit.goldbuild.grounding import find_all_offsets
+from experiments.expkit.goldbuild.sentences import split_sentences
 from experiments.expkit.match import match_table
-from experiments.expkit.synth.candidates.sentences import split_sentences
-from experiments.expkit.synth.grounding import find_all_offsets
+from experiments.expkit.match.match_table import load_matches, write_matches
+from experiments.expkit.text_windows import chapter_of, load_pages, page_order
 
 SHEET_HEADER = [
     "pool_id",

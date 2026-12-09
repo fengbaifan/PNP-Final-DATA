@@ -1,35 +1,33 @@
-"""读金标目录（设计说明 4.6、4.7）：两张表、实体匹配表、页块。
+"""金标两表的契约与只读加载入口（设计说明 4.6、4.7）。
 
-金标目录里有 `entities.jsonl`（一行一个实体，也就是跨页合并后的一个簇）和 `statements.jsonl`（一行一条断言）；
-评分时实体匹配往同一目录写 `entity_matches.csv`（记每个系统实体配到了哪个金标实体）。所有读金标的代码只经这里读，
-不再各自读文件。页块（窗口表）也从这里读，页块内偏移换算成原书行号的方法只有这一份。
+金标目录里有 `entities.jsonl`（一行一个实体，也就是跨页合并后的一个簇）和 `statements.jsonl`（一行一条断言）。
+所有读金标的代码只经这里读，不再各自读文件；窗口页块读写与原书行号换算在 `expkit.text_windows`，
+实体匹配表 `entity_matches.csv` 的读写与筛选在 `expkit.match.match_table`。
 
 实体是跨页的簇：编号取簇里较前那个实体的编号，`pages` 列出它的提及分布在哪些页块。一个簇可以跨章，
 所以按章取实体时它在哪些章有页块就出现在哪些章；断言按它所在的页块分章。
 """
 from __future__ import annotations
 
-import csv
 import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from experiments.expkit import inputs
-from experiments.expkit.match import predicates
+from experiments.expkit.text_windows import chapter_of, page_order
 
 ENTITIES_FILE = "entities.jsonl"
 STATEMENTS_FILE = "statements.jsonl"
-MATCHES_FILE = "entity_matches.csv"
-
-#: 实体匹配表的列。`chapter` 记这一条配对属于哪一章：跨章的簇在每章各有一条一对一的配对。
-MATCH_COLUMNS = ("track", "system", "run_id", "chapter", "gold_id", "sys_id", "match_type", "tier", "confirmed", "reason")
 
 ENTITY_FIELDS = ("id", "name", "type", "pages", "mentions")
 MENTION_FIELDS = ("id", "segment_id", "start", "end", "text", "type")
 STATEMENT_FIELDS = ("id", "segment_id", "subject", "predicate", "object", "kind", "qualifiers", "evidence", "origin")
+
+#: 限定只有这六个键。前三个是范围上的限定，后三个是认识上的限定。
 QUALIFIER_KEYS = ("time", "role", "scope", "polarity", "modality", "attribution")
+#: 等于「没写」的取值：没写 polarity 就是肯定，没写 modality 就是作者直陈。
+QUALIFIER_DEFAULTS = {"polarity": "affirmed", "modality": "stated"}
 
 PREDICATES_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "predicates.json"
 #: 各评分版本的金标目录，相对数据根目录。空跑草稿（synth-draft）只取两个模型都提出的候选，不是金标，放在 drafting/ 下。
@@ -41,77 +39,48 @@ GOLD_SUBDIR_BY_VERSION = {
 DATA_ROOT = "experiments/data"
 DEFAULT_GOLD_BY_VERSION = {version: f"{DATA_ROOT}/{subdir}" for version, subdir in GOLD_SUBDIR_BY_VERSION.items()}
 
-_ID_RE = re.compile(r"^(c\d+-\d+):(\w+)$")
-_WINDOWS_FILE_RE = re.compile(r"^windows-ch(\d+)\.csv$")
+#: 完整对象编号：`{页块}:{前缀}{数字}`（断言无前缀 / n / p，实体 e / ne / pe，提及 m / nm）。
+OBJECT_ID_RE = re.compile(r"^(c\d+-\d+):(ne|pe|nm|n|p|e|m)?(\d+)$")
+#: 页内短实体编号（抽断言模型输出及属性宾语误写检查用，如 e18、E3）。
+LOCAL_ENTITY_ID_RE = re.compile(r"^e\d+$", re.IGNORECASE)
+_KIND_BY_PREFIX = {
+    "": "statement", "n": "statement", "p": "statement",
+    "e": "entity", "ne": "entity", "pe": "entity",
+    "m": "mention", "nm": "mention",
+}
+_RANK_BY_PREFIX = {
+    "e": 0, "": 0, "m": 0,
+    "ne": 1, "n": 1, "nm": 1,
+    "pe": 2, "p": 2,
+}
 
 
 class GoldError(ValueError):
     """金标目录的内容不合用：缺字段、编号重复、引用解析不到。说明里带文件名与编号。"""
 
 
-# ---------- 页块 ----------
+# ---------- 编号契约与断言判据 ----------
 
-def page_index(page: str) -> str:
-    """页块编号里章内的序号两位数字（c7-10 → 10）。"""
-    return page.split("-", 1)[1]
-
-
-def read_pages(windows_csv: Path, chapter: int) -> list[dict]:
-    """窗口表的行，每行加 `page`（页块编号，序号就是行序）；chapter、line_start、line_end 转成整数。"""
-    with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    return [
-        {
-            "page": f"c{chapter}-{index:02d}",
-            "segment_id": row["segment_id"],
-            "chapter": chapter,
-            "source_file": row["source_file"],
-            "line_start": int(row["line_start"]),
-            "line_end": int(row["line_end"]),
-            "text": row["text"],
-        }
-        for index, row in enumerate(rows, start=1)
-    ]
+def kind_of(object_id: str) -> str:
+    """对象编号说明它是什么：statement、entity 或 mention。"""
+    match = OBJECT_ID_RE.fullmatch(object_id) if isinstance(object_id, str) else None
+    if not match:
+        raise ValueError(f"对象编号 {object_id!r} 须形如「页块:编号」（如 c7-10:e7、c7-10:010）")
+    return _KIND_BY_PREFIX[match.group(2) or ""]
 
 
-def page_order(page: str) -> tuple[int, int]:
-    """页块的先后：章、页序（c7-10 → (7, 10)）。"""
-    chapter, _, index = page[1:].partition("-")
-    return (int(chapter), int(index))
+def id_key(object_id: str) -> tuple:
+    """编号的先后：页块、种类（候选在前，人工补录、池化在后）、数字。"""
+    match = OBJECT_ID_RE.fullmatch(object_id) if isinstance(object_id, str) else None
+    if not match:
+        raise ValueError(f"对象编号 {object_id!r} 须形如「页块:编号」（如 c7-10:e7、c7-10:010）")
+    page, prefix, number = match.groups()
+    return (page_order(page), _RANK_BY_PREFIX[prefix or ""], int(number))
 
 
-def chapter_of(page: str) -> int:
-    """页块所在的章。"""
-    return page_order(page)[0]
-
-
-def load_pages(windows_dir: Path, chapters: Sequence[int] | None = None) -> dict[str, dict]:
-    """窗口表里的全部页块，键是页块编号、按先后排；`chapters` 给了就只读这几章。"""
-    windows_dir = Path(windows_dir)
-    found = sorted((int(_WINDOWS_FILE_RE.match(p.name).group(1)), p) for p in windows_dir.glob("windows-ch*.csv"))
-    wanted = [p for chapter, p in found if chapters is None or chapter in set(chapters)]
-    if not wanted:
-        raise FileNotFoundError(f"{windows_dir} 里没有窗口表（windows-ch<章>.csv）")
-    return {
-        page["page"]: page
-        for path in wanted
-        for page in read_pages(path, int(_WINDOWS_FILE_RE.match(path.name).group(1)))
-    }
-
-
-def line_numbers(page: dict, start: int, end: int) -> tuple[int, int]:
-    """页块内 `[start, end)` 这段文字在原书里的起止行号：页块首行的行号加上到该位置为止的换行数。"""
-    text = page["text"]
-    first = page["line_start"] + text[:start].count("\n")
-    last = page["line_start"] + text[:max(start, end - 1)].count("\n")
-    return (first, last)
-
-
-# ---------- 金标 ----------
-
-def load_vocabulary() -> set[str]:
-    """规范谓词表里的全部代码。"""
-    return set(predicates.load(PREDICATES_CONFIG))
+def looks_like_entity_id(value: str) -> bool:
+    """一个字符串长得像页内实体编号（如 e18、E3）。"""
+    return bool(LOCAL_ENTITY_ID_RE.fullmatch(value))
 
 
 def is_graph_edge(statement: dict) -> bool:
@@ -136,6 +105,8 @@ def is_marked_epistemic(statement: dict) -> bool:
         or bool(str(qualifiers.get("attribution") or "").strip())
     )
 
+
+# ---------- 金标只读加载 ----------
 
 @dataclass(frozen=True)
 class Gold:
@@ -197,17 +168,17 @@ def _check_fields(obj: dict, fields: Sequence[str], where: str, what: str) -> No
 
 
 def _id_parts(value, where: str, what: str) -> tuple[str, str]:
-    match = _ID_RE.fullmatch(value) if isinstance(value, str) else None
+    match = OBJECT_ID_RE.fullmatch(value) if isinstance(value, str) else None
     if not match:
         raise GoldError(f"{where}：这条{what}的编号 {value!r} 须形如「页块:编号」（如 c7-10:e7）")
-    return match.group(1), match.group(2)
+    return match.group(1), f"{match.group(2) or ''}{match.group(3)}"
 
 
 def _load_entities(path: Path) -> list[dict]:
     entities, by_id, mention_ids = [], {}, set()
     for where, row in _read_jsonl(path, "实体"):
         _check_fields(row, ENTITY_FIELDS, where, "实体")
-        page, _ = _id_parts(row["id"], where, "实体")
+        _id_parts(row["id"], where, "实体")
         if row["id"] in by_id:
             raise GoldError(f"{where}：实体编号 {row['id']} 重复")
         if not isinstance(row["pages"], list) or not row["pages"]:
@@ -265,7 +236,7 @@ def _load_statements(path: Path, entities: Sequence[dict]) -> list[dict]:
     return statements
 
 
-def load_gold(gold_dir: Path) -> Gold:
+def load_gold(gold_dir: Path | str) -> Gold:
     """读一个金标目录：两张表都在、字段齐全、编号不重复、断言的主语与宾语都解析得到且不是同一个实体，否则报错点名。"""
     gold_dir = Path(gold_dir)
     if not gold_dir.is_dir():
@@ -274,34 +245,3 @@ def load_gold(gold_dir: Path) -> Gold:
     statements = _load_statements(gold_dir / STATEMENTS_FILE, entities)
     chapters = tuple(sorted({chapter_of(p) for e in entities for p in e["pages"]}))
     return Gold(gold_dir, tuple(entities), tuple(statements), chapters, {e["id"]: e for e in entities})
-
-
-# ---------- 实体匹配表 ----------
-
-def parse_match_rows(rows: Sequence[dict]) -> list[dict]:
-    """匹配表的行读成程序用的样子：`chapter` 是整数、`confirmed` 是布尔；表头与 `MATCH_COLUMNS` 不同即报错。"""
-    if rows and list(rows[0]) != list(MATCH_COLUMNS):
-        raise GoldError(f"实体匹配表的表头须是 {list(MATCH_COLUMNS)}，现在是 {list(rows[0])}")
-    return [
-        {**row, "chapter": int(row["chapter"]),
-         "confirmed": str(row["confirmed"]).strip().lower() in ("true", "1")}
-        for row in rows
-    ]
-
-
-def match_rows_for_csv(rows: Sequence[dict]) -> list[dict]:
-    """匹配表的行写成 CSV 里用的样子：`chapter` 是数字、`confirmed` 是 true 或 false。"""
-    return [{**row, "chapter": int(row["chapter"]), "confirmed": "true" if row["confirmed"] else "false"} for row in rows]
-
-
-def load_matches(gold_dir: Path) -> list[dict]:
-    """读 `entity_matches.csv`；没有这个文件返回空表。"""
-    path = Path(gold_dir) / MATCHES_FILE
-    return parse_match_rows(inputs.read_csv_rows(path)) if path.is_file() else []
-
-
-def write_matches(gold_dir: Path, rows: Sequence[dict]) -> Path:
-    """按固定的列顺序写 `entity_matches.csv`。"""
-    path = Path(gold_dir) / MATCHES_FILE
-    inputs.write_csv_rows(path, list(MATCH_COLUMNS), match_rows_for_csv(rows))
-    return path

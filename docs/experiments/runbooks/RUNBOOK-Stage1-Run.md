@@ -32,41 +32,41 @@
 ```bash
 # 1) 原文窗口：直接从 02-sources/02-Markdown 标准整章原文切出连续正文页块（20 + 12 = 32 页块，零依赖 04-knowledge）
 #    窗口表是冻结的评测范围，候选生成与各版本评分共用，所以放在 data/windows/ 而不是 drafting/ 下
-python -m experiments.expkit.synth.cli_synth windows \
+python -m experiments.expkit.goldbuild windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
     --out experiments/data/windows
 
 # 2a) 第 1 步：两个模型各自逐页抽实体提及（调模型；每页每模型的原始输出落一个 JSON）
-python -m experiments.expkit.synth.cli_synth extract-entities \
+python -m experiments.expkit.goldbuild extract-entities \
     --windows experiments/data/windows --chapters 7,15 \
     --out experiments/data/drafting/raw --concurrency 5
 
 # 2b) 第 3 步：两个模型各自抽断言（调模型；某一页第 1 步的实体输出不全或没通过时跳过并点名，其余页照常）
-python -m experiments.expkit.synth.cli_synth extract-statements \
+python -m experiments.expkit.goldbuild extract-statements \
     --windows experiments/data/windows --chapters 7,15 \
     --out experiments/data/drafting/raw --concurrency 5
 
 # 2c) 第 4 步：只读原始输出生成候选（不调模型）；候选目录里没通过校验的页块在命令结束时点名
-python -m experiments.expkit.synth.cli_synth candidates \
+python -m experiments.expkit.goldbuild candidates \
     --windows experiments/data/windows --raw experiments/data/drafting/raw \
     --chapters 7,15 --out experiments/data/drafting/candidates
 
 # 2d) 审计抽样表预裁决与比对（E2 轨道，可后补）：两个模型各出一遍裁决草稿，再比对出一致项 merged-<层>.csv 与分歧表 disputes-<层>.csv
-python -m experiments.expkit.synth.cli_synth preannotate \
+python -m experiments.expkit.audit preannotate \
     --audit experiments/data/audit --out experiments/data/drafting/drafts
-python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/synth
+python -m experiments.expkit.audit diff \
+    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/audit-diff
 
 # 3) 空跑草稿：只取两个模型都提出的候选，供 Stage1-Dryrun 验证评分链（它不是金标，所以不放 gold/ 下）。
 #    Stage2 人工审定之后换 --mode adjudicated --records experiments/data/gold --out experiments/data/gold/adjudicated
-python -m experiments.expkit.synth.cli_synth build-gold \
+python -m experiments.expkit.goldbuild build-gold \
     --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
     --mode synth-draft --out experiments/data/drafting/synth-draft
 
 # 4) 校准题集（交用户前置裁决填 human_verdict.score 0/1）：事实保留一档读金标目录的断言（--gold），
 #    证据支持、限定保持、引证有效三档读 E2 的一致项（--merged），多跳一档读问答集（--qa）
-python -m experiments.expkit.synth.cli_synth calibration \
-    --merged experiments/data/drafting/synth --qa experiments/data/drafting/qa/qa.jsonl \
+python -m experiments.scoring.calibration_set \
+    --merged experiments/data/drafting/audit-diff --qa experiments/data/drafting/qa/qa.jsonl \
     --gold experiments/data/drafting/synth-draft --out experiments/data/drafting/calibration-set.jsonl
 ```
 

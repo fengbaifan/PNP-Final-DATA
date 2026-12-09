@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from cassis import load_cas_from_json, load_typesystem
 
-from experiments.expkit.synth.candidates import cas
+from experiments.expkit.goldbuild.adjudication import to_cas as cas
 
 SENT = "de.tudarmstadt.ukp.dkpro.core.api.segmentation.type.Sentence"
 

@@ -3,7 +3,7 @@
 唯一权威管道（独立于被测 `04-knowledge/tables`）：
 从一个金标目录（`--gold-dir`，两张 JSONL）与它覆盖的页块（`--windows-dir`，`--chapters 7,15`）生成 120 道题：
 - 题面使用原书自然实体名：金标实体的 `name` 与各处提及的写法，不泄漏 KB 特有的 `中文名（English name）` 拼接格式；
-- 有据题的证据行号由断言证据在页块内的偏移经窗口表换算成原书行号（`experiments.expkit.gold.line_numbers`）；
+- 有据题的证据行号由断言证据在页块内的偏移经窗口表换算成原书行号（`experiments.expkit.text_windows.line_numbers`）；
 - 多跳题优先选取双边来自不同段落的跨段整合题（`provenance.cross_segment=true`）；
 - 无据题在排除全部金标关系/断言及同段共现后，进一步扫描第 7、15 章全文确认零同段/相邻段共现，并标记待人工原书终审。
 """
@@ -16,10 +16,11 @@ import re
 from pathlib import Path
 
 from experiments.expkit import inputs
-from experiments.expkit.gold import PREDICATES_CONFIG, Gold, line_numbers, load_gold, load_pages, load_vocabulary
+from experiments.expkit.gold import PREDICATES_CONFIG, Gold, load_gold
 from experiments.expkit.match import predicates
+from experiments.expkit.match.predicates import load_vocabulary
 from experiments.expkit.qa import qa, retrieval
-from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
+from experiments.expkit.text_windows import DEFAULT_WINDOWS_DIR, line_numbers, load_pages
 
 #: 出题读的金标文件；`qa.meta.json` 记它们的哈希
 GOLD_CONSUMED = ("entities.jsonl", "statements.jsonl")

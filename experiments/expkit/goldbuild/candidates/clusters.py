@@ -8,14 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from experiments.expkit.synth.candidates.entities import PageEntities
-from experiments.expkit.synth.candidates.names import core_name, has_proper_noun, name_tokens
-
-def order_key(entity_id: str) -> tuple[int, int, int]:
-    """实体编号的先后：章、页、页内编号（c7-01:e5 → (7, 1, 5)）。"""
-    page, number = entity_id.split(":e")
-    chapter, index = page[1:].split("-")
-    return (int(chapter), int(index), int(number))
+from experiments.expkit.gold import id_key
+from experiments.expkit.goldbuild.candidates.entities import PageEntities
+from experiments.expkit.goldbuild.candidates.names import core_name, has_proper_noun, name_tokens
 
 
 def _types_compatible(x: str | None, y: str | None) -> bool:
@@ -69,7 +64,7 @@ def build_entity_rows(pages: Sequence[PageEntities]) -> list[dict]:
     cluster_of: dict[str, str] = {}
     cross_chapter: dict[str, bool] = {}
     for group in members.values():
-        first = min((entries[i][1]["id"] for i in group), key=order_key)
+        first = min((entries[i][1]["id"] for i in group), key=id_key)
         cross_chapter[first] = len({entries[i][0].chapter for i in group}) > 1
         for i in group:
             cluster_of[entries[i][1]["id"]] = first
@@ -96,7 +91,7 @@ def build_entity_rows(pages: Sequence[PageEntities]) -> list[dict]:
             "type": e["type"],
             "cluster": cluster_of[e["id"]],
             "cross_chapter": cross_chapter[cluster_of[e["id"]]],
-            "merge_suggestions": sorted(suggestions[e["id"]], key=order_key),
+            "merge_suggestions": sorted(suggestions[e["id"]], key=id_key),
         }
-        for _, e in sorted(entries, key=lambda entry: order_key(entry[1]["id"]))
+        for _, e in sorted(entries, key=lambda entry: id_key(entry[1]["id"]))
     ]

@@ -1,4 +1,4 @@
-from experiments.expkit.synth.candidates.names import core_name, has_proper_noun, name_tokens
+from experiments.expkit.goldbuild.candidates.names import core_name, has_proper_noun, name_tokens
 
 
 def test_core_name_strips_titles_articles_and_possessives():

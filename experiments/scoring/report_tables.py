@@ -25,9 +25,11 @@ from pathlib import Path
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.analysis import metrics, stats
 from experiments.expkit.eval import window_scope
-from experiments.expkit.gold import chapter_of, is_graph_edge, load_gold, load_matches, load_pages
+from experiments.expkit.gold import is_graph_edge, load_gold
 from experiments.expkit import inputs
 from experiments.expkit.match import match_table
+from experiments.expkit.match.match_table import load_matches
+from experiments.expkit.text_windows import chapter_of, load_pages
 from experiments.scoring import qa_rule, rule_layer
 
 #: matrix.yaml 里决定“进哪张表”的四个标记，按（系统，模型轨）声明

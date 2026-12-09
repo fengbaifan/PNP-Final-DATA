@@ -1,6 +1,6 @@
 from candidate_fixture import PAGE_TEXT
-from experiments.expkit.synth.candidates.locate import locate_mentions
-from experiments.expkit.synth.grounding import find_all_offsets
+from experiments.expkit.goldbuild.candidates.locate import locate_mentions
+from experiments.expkit.goldbuild.grounding import find_all_offsets
 
 
 def test_find_all_offsets_exact_then_typography():
@@ -55,7 +55,7 @@ def test_repeated_listing_of_one_place_shares_its_span():
 
 
 def test_evidence_span_tolerates_ellipsis_joins_and_missing_spaces():
-    from experiments.expkit.synth.grounding import find_evidence_span
+    from experiments.expkit.goldbuild.grounding import find_evidence_span
     page = ("It was in 1621 that Rubens arrived. He was approached and asked to paint the two long galleries "
             "in her new palace with allegorical scenes, himself probably chosen because ofhis connections.")
     first = page.index("was approached")

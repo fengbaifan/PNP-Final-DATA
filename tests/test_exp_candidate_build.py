@@ -7,7 +7,7 @@ from candidate_fixture import (
 
 
 def test_build_candidates_writes_every_artifact_and_is_deterministic(tmp_path):
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     windows = write_windows(tmp_path)
     raw = write_raw_outputs(tmp_path / "raw")
     out1, out2 = tmp_path / "c1", tmp_path / "c2"
@@ -35,7 +35,7 @@ def test_build_candidates_writes_every_artifact_and_is_deterministic(tmp_path):
 
 
 def test_manifest_counts_pages_and_names_failed_inputs(tmp_path):
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     windows, out = write_windows(tmp_path), tmp_path / "out"
     raw = write_raw_outputs(tmp_path / "raw")
     with pytest.raises(ValueError, match="c7-02、c15-01"):
@@ -78,7 +78,7 @@ def test_review_draft_shows_candidates_entities_and_suggestions(tmp_path):
 
 def test_cross_chapter_suggestions_do_not_break_the_readable_draft(tmp_path):
     from candidate_fixture import write_all_raw_outputs
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     windows, out = write_windows(tmp_path), tmp_path / "out"
     manifest = build_candidates(windows, write_all_raw_outputs(tmp_path / "raw"), out, (7, 15))
     assert [p["page"] for p in manifest["pages"]] == ["c7-01", "c7-02", "c15-01"]
@@ -93,7 +93,7 @@ def test_cross_chapter_suggestions_do_not_break_the_readable_draft(tmp_path):
 def test_build_refuses_statements_made_on_a_different_entity_list(tmp_path):
     """第 1 步重做过之后，第 3 步旧的断言输出依据的是另一份实体清单，不能拿来生成候选。"""
     from candidate_fixture import MENTIONS_B, _mentions, write_raw_outputs
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     windows, out = write_windows(tmp_path), tmp_path / "out"
     raw = write_raw_outputs(tmp_path / "raw")
     changed = {"mentions": [_mentions(MENTIONS_B)["mentions"][i] for i in range(len(MENTIONS_B)) if i != 3]}
@@ -109,7 +109,7 @@ def test_build_refuses_statements_made_on_a_different_entity_list(tmp_path):
 
 def test_pages_subset_does_not_wipe_other_pages(tmp_path):
     from candidate_fixture import write_all_raw_outputs
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     windows, out = write_windows(tmp_path), tmp_path / "out"
     raw = write_all_raw_outputs(tmp_path / "raw")
     build_candidates(windows, raw, out, (7, 15))
@@ -120,7 +120,7 @@ def test_pages_subset_does_not_wipe_other_pages(tmp_path):
 
 
 def test_review_draft_flags_untyped_entities_and_splits_suggestions_by_chapter():
-    from experiments.expkit.synth.candidates import render
+    from experiments.expkit.goldbuild.candidates import review_markdown as render
     text = "The Florentine sculptor worked in Florence.\n"
     doc = {"page": "c7-01", "line_start": 1, "line_end": 2, "text": text,
            "sentences": [{"id": "c7-01:s1", "start": 0, "end": 40}],
@@ -148,7 +148,7 @@ def test_review_draft_flags_untyped_entities_and_splits_suggestions_by_chapter()
 
 
 def test_readable_draft_puts_each_candidate_on_one_line():
-    from experiments.expkit.synth.candidates import render
+    from experiments.expkit.goldbuild.candidates import review_markdown as render
     doc = {"page": "c7-01", "line_start": 1, "line_end": 2, "text": "A met B\nin Rome.",
            "sentences": [{"id": "c7-01:s1", "start": 0, "end": 18}],
            "entities": [{"id": "c7-01:e1", "name": "A", "type": "person",
@@ -163,7 +163,7 @@ def test_readable_draft_puts_each_candidate_on_one_line():
 
 
 def test_readable_draft_puts_each_merge_suggestion_on_one_line():
-    from experiments.expkit.synth.candidates import render
+    from experiments.expkit.goldbuild.candidates import review_markdown as render
     doc = {"page": "c7-01", "line_start": 1, "line_end": 2, "text": "A met B\nin Rome.",
            "sentences": [{"id": "c7-01:s1", "start": 0, "end": 16}],
            "entities": [{"id": "c7-01:e1", "name": "B in Rome", "type": "place",

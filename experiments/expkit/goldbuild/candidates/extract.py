@@ -19,19 +19,16 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from experiments.expkit.entity_types import ENTITY_TYPE_LABELS
+from experiments.expkit.goldbuild.candidates.citations import citation_authors, names_citation
+from experiments.expkit.goldbuild.candidates.entities import load_raw, page_entities_from_raw
+from experiments.expkit.goldbuild.candidates.locate import locate_mentions
+from experiments.expkit.goldbuild.candidates.statements import check_statements, render_entity_list
+from experiments.expkit.goldbuild.schemas import MentionsOutput, StatementsOutput, pydantic_problems
 from experiments.expkit.match.predicates import prompt_glossary_lines
-from experiments.expkit.gold import page_index, read_pages
 from experiments.expkit.runtime.batch import append_cost_row, chat_until_ok, run_pool
-from experiments.expkit.synth.candidates.build import (
-    CONFIGS,
-    load_raw,
-    page_entities_from_raw,
-)
-from experiments.expkit.synth.candidates.locate import locate_mentions
-from experiments.expkit.synth.candidates.notes import citation_authors, names_citation
-from experiments.expkit.synth.candidates.schemas import MentionsOutput, StatementsOutput, pydantic_problems
-from experiments.expkit.synth.candidates.statements import check_statements, render_entity_list
+from experiments.expkit.text_windows import page_index, read_pages
 
+CONFIGS = Path(__file__).resolve().parents[3] / "configs"
 PROMPTS = CONFIGS / "prompts" / "preannotate"
 
 _CHAPTER_FILE_RE = re.compile(r"^windows-ch(\d+)\.csv$")

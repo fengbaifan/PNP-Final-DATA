@@ -11,4 +11,4 @@ relations 300 / decisions 200 / fields 250。每行 = 从 `04-knowledge/tables/`
 查准率（考题来自系统输出、答案锚定原书，故只测查准不测查全，也不得用作
 E1 金标）；judge–人一致率经校准题集作辅助指标报告（门槛 0.85）。
 
-重建（知识表变化后）：先确认五张表的裁决列尚无内容，删除五张表与 `_meta.json`，再调用 `expkit.audit.sheets.build_sheets(tables_dir, layers, seed, out_dir)`（Python API；`layers` 取 `configs/layers.json` 的 `layers`，`seed` 取同文件的 `seed`）。重抽后运行 `scoring/audit_score.py`：审计表与 `_meta.json` 不同源时会直接报错。
+重建（知识表变化后）：先确认五张表的裁决列尚无内容，删除五张表与 `_meta.json`，再运行 `python -m experiments.expkit.audit sheets --tables 04-knowledge/tables --out experiments/data/audit`（底层调用 `expkit.audit.sheets.build_sheets`，层规格与 `seed` 取自 `configs/layers.json`）。重抽后运行 `scoring/audit_score.py`：审计表与 `_meta.json` 不同源时会直接报错。

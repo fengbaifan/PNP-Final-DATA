@@ -10,7 +10,8 @@ import pytest
 from gold_fixture import add_mention, make_entity, make_page, make_statement, write_custom_gold, write_pages
 
 from experiments.expkit.analysis import stats
-from experiments.expkit.gold import load_gold, load_matches
+from experiments.expkit.gold import load_gold
+from experiments.expkit.match.match_table import load_matches
 from experiments.runners import common
 from experiments.scoring import report_tables, rule_layer
 

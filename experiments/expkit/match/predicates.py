@@ -14,11 +14,19 @@ PLURAL = {"persons": "person", "families": "family", "institutions": "institutio
 Table = dict[str, tuple[list[str], list[str]]]
 
 
-def load(json_path: Path) -> Table:
+DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "predicates.json"
+
+
+def load(json_path: Path = DEFAULT_CONFIG) -> Table:
     """读取 predicates.json，返回谓词 → (domain, range) 元组表。"""
     data = json.loads(Path(json_path).read_text(encoding="utf-8-sig"))
     return {pred: (spec["domain"], spec["range"])
             for pred, spec in data["domain_range"].items()}
+
+
+def load_vocabulary(json_path: Path = DEFAULT_CONFIG) -> set[str]:
+    """规范谓词表里的全部代码。"""
+    return set(load(json_path))
 
 
 def load_raw(json_path: Path) -> dict:

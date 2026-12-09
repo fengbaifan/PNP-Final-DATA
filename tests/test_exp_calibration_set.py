@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from gold_fixture import make_entity, make_page, make_statement, write_custom_gold
 
-from experiments.expkit.synth import calibration_set as cs
+from experiments.scoring import calibration_set as cs
 
 
 def _lines(path: Path) -> list[dict]:
@@ -138,3 +138,50 @@ def test_calibration_names_a_missing_dry_run_gold(tmp_path):
     with pytest.raises(FileNotFoundError, match="statements.jsonl"):
         cs.build_calibration_set(merged_dir=tmp_path, qa=qa, out=tmp_path / "cal.jsonl", gold_dir=missing)
     assert not (tmp_path / "cal.jsonl").exists()
+
+
+def test_calibration_set_cli_main(tmp_path):
+    """scoring.calibration_set 命令行：事实保留一档读 --gold，证据支持读 E2 一致项，多跳读问答集。"""
+    from collections import Counter
+
+    from gold_fixture import make_entity, make_page, make_statement, write_custom_gold
+
+    merged = tmp_path / "merged"
+    merged.mkdir()
+    (merged / "merged-relations.csv").write_text(
+        "relation_id,subject_ku_id,predicate,object_ku_id,verdict,disagree_fields\n"
+        "r1,units/a,cites,units/b,accept,\n", encoding="utf-8")
+    qa = tmp_path / "qa.jsonl"
+    qa.write_text(json.dumps({"question_id": "q1", "qtype": "multi",
+                              "question": "Q", "gold_answer": "G"}) + "\n",
+                  encoding="utf-8")
+    page = make_page("c7-01", "Guercino worked in Rome.")
+    guercino = make_entity(page, 1, "Guercino", "person", ["Guercino"])
+    rome = make_entity(page, 2, "Rome", "place", ["Rome"])
+    gold = write_custom_gold(tmp_path / "synth-draft", [guercino, rome], [
+        make_statement(page, 1, guercino["id"], "active_at", rome["id"], "Guercino worked in Rome")])
+    out = tmp_path / "calibration-set.jsonl"
+    cs.main(["--merged", str(merged), "--qa", str(qa), "--out", str(out), "--gold", str(gold)])
+    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert Counter(r["metric_type"] for r in rows) == {
+        "fact_retention": 1, "evidence_support": 1, "multi_hop_correctness": 1}
+    assert rows[0]["payload"]["statement"]["evidence"]["quote"] == "Guercino worked in Rome"
+    meta = json.loads((tmp_path / "calibration-meta.json").read_text(encoding="utf-8"))
+    assert meta["actual"]["evidence_support"] == 1 and meta["actual"]["qualifier_preservation"] == 0
+
+
+def test_calibration_set_cli_defaults_to_dry_run_gold(tmp_path, monkeypatch):
+    """不带 --gold 时读缺省的空跑草稿金标目录。"""
+    from experiments.expkit.gold import DEFAULT_GOLD_BY_VERSION
+
+    seen = {}
+
+    def fake(merged_dir, qa, out, quotas=None, resolver=None, *, qa_answers=None, gold_dir=None):
+        seen["gold_dir"] = gold_dir
+        return Path(out)
+
+    monkeypatch.setattr(cs, "build_calibration_set", fake)
+    (tmp_path / "calibration-meta.json").write_text(json.dumps({"requested": {}, "actual": {}}), encoding="utf-8")
+    cs.main(["--merged", str(tmp_path), "--qa", str(tmp_path / "qa.jsonl"),
+             "--out", str(tmp_path / "calibration-set.jsonl")])
+    assert seen["gold_dir"] == DEFAULT_GOLD_BY_VERSION["synth-draft"]

@@ -241,7 +241,7 @@ def test_stage2_gate_checks_dual_track_and_meta_consistency(tmp_path: Path):
 def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
     """验证 E2 断头路已闭合：diff_audit 保留上下文与预填列 -> 未裁决报错阻断 -> 填妥后 apply-audit 合表 -> audit_score 出分。"""
     from experiments.expkit.audit import diff as audit_diff
-    from experiments.expkit.synth import cli_synth
+    from experiments.expkit.audit import cli_audit
     from experiments.scoring import audit_score
 
     audit_dir = tmp_path / "audit"
@@ -291,14 +291,14 @@ def test_e2_audit_dispute_adjudication_and_apply_audit_loop(tmp_path: Path):
     with pytest.raises(ValueError, match="human_value_supported"):
         audit_diff.apply_audit_adjudication(audit_dir, synth_dir, out_audit, strict=True)
 
-    # 人工填入裁决后通过 cli_synth apply-audit 合表并直接驱动 audit_score
+    # 人工填入裁决后通过 cli_audit apply-audit 合表并直接驱动 audit_score
     dq_rows[0]["human_value_supported"] = "yes"
     with open(dq_path, "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(dq_rows[0].keys()))
         w.writeheader()
         w.writerows(dq_rows)
 
-    cli_synth.main(["apply-audit", "--audit", str(audit_dir), "--synth", str(synth_dir), "--out", str(out_audit)])
+    cli_audit.main(["apply-audit", "--audit", str(audit_dir), "--diff", str(synth_dir), "--out", str(out_audit)])
     scored = audit_score.score_audit(out_audit)
     assert scored["layers"]["fields"]["value_supported"]["sample_rate"] == 1.0
     assert scored["layers"]["fields"]["origin_correct"]["sample_rate"] == 1.0

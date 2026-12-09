@@ -103,8 +103,8 @@ def write_windows(tmp_path) -> Path:
 
 def ground(raw, page_text):
     """把四元组形式的提及原始输出经 locate_mentions 落地成 GroundedMention；落不了地就直接让测试失败。"""
-    from experiments.expkit.synth.candidates.entities import GroundedMention
-    from experiments.expkit.synth.candidates.locate import locate_mentions
+    from experiments.expkit.goldbuild.candidates.entities import GroundedMention
+    from experiments.expkit.goldbuild.candidates.locate import locate_mentions
     spans = locate_mentions(page_text, [{"text": t, "context": c} for t, _, _, c in raw])
     assert all(isinstance(s, tuple) for s in spans), spans
     return [GroundedMention(text=page_text[s:e], type=ty, group=g, start=s, end=e)
@@ -113,8 +113,8 @@ def ground(raw, page_text):
 
 def fixture_page_entities():
     """夹具页上两个角色的实体归并结果。"""
-    from experiments.expkit.synth.candidates.entities import build_page_entities
-    from experiments.expkit.synth.candidates.sentences import split_sentences
+    from experiments.expkit.goldbuild.candidates.entities import build_page_entities
+    from experiments.expkit.goldbuild.sentences import split_sentences
     return build_page_entities("c7-01", 7, PAGE_TEXT, {b for b, _ in split_sentences(PAGE_TEXT)},
                                ground(MENTIONS_A, PAGE_TEXT), ground(MENTIONS_B, PAGE_TEXT))
 
@@ -151,8 +151,8 @@ def raw_accepted_for(page, step, role):
 
 def entity_list_for(raw_root, page) -> str:
     """按磁盘上这一页两个角色的第 1 步输出，算出抽断言那一步给模型看的实体清单。"""
-    from experiments.expkit.synth.candidates.build import page_entities_from_raw
-    from experiments.expkit.synth.candidates.statements import render_entity_list
+    from experiments.expkit.goldbuild.candidates.entities import page_entities_from_raw
+    from experiments.expkit.goldbuild.candidates.statements import render_entity_list
     chapter, _, segment_id, text = PAGES[page]
     pe = page_entities_from_raw(raw_root, {"page": page, "segment_id": segment_id, "chapter": chapter, "text": text})
     return render_entity_list(pe, text)
@@ -206,7 +206,7 @@ def write_all_raw_outputs(raw_root) -> Path:
 
 def candidates_dir_with_page_one(tmp_path) -> Path:
     """用夹具的四个原始输出写出只有 c7-01 一页的候选目录，返回候选目录。"""
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     out = tmp_path / "candidates"
     build_candidates(write_windows(tmp_path), write_raw_outputs(tmp_path / "raw"), out, (7,), pages=["c7-01"])
     return out

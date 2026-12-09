@@ -5,13 +5,21 @@
 - 两个模型都把这两处归为同一组；
 - 去掉敬称、冠词与所有格之后名称相同、类型相同、并且名称里有专有名词。
 只有单个模型做的归并保持拆开，记成页内合并建议，留给人在审定时逐条决定。
+
+原始输出读取（`load_raw`）与从原始输出重建本页统一实体清单（`page_entities_from_raw`）也放在这里，
+供第 3 步在线抽断言（`extract.py`）与第 4 步离线成包（`build.py`）共用，避免 `extract` 反向依赖 `build`。
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
-from experiments.expkit.synth.candidates.names import core_name, has_proper_noun
+from experiments.expkit.goldbuild.candidates.locate import locate_mentions
+from experiments.expkit.goldbuild.candidates.names import core_name, has_proper_noun
+from experiments.expkit.goldbuild.sentences import split_sentences
+from experiments.expkit.text_windows import page_index
 
 #: 配对阈值：字符区间的交叠长度除以并集长度。
 PAIR_OVERLAP = 0.5
@@ -189,3 +197,46 @@ def build_page_entities(
     proper_entities = {e["id"]: any(proper[i] for i in range(n) if entity_of[i] == e["id"]) for e in entities}
     return PageEntities(page_id, chapter, entities, sorted(suggestions, key=lambda s: tuple(map(_entity_number, s))),
                         proper_entities)
+
+
+# ---------- 原始输出读取与本页统一实体重建（第 2 步） ----------
+
+def load_raw(raw_root: Path, role: str, step: str, chapter: int, page: str) -> dict | None:
+    """读某一页某一步某个角色的原始输出文件；没有文件返回 None。"""
+    path = Path(raw_root) / role / step / f"ch{chapter}" / f"{page_index(page)}.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def grounded_mentions(page_text: str, mentions: Sequence[dict]) -> list[GroundedMention]:
+    """把通过了校验的提及原始输出落到正文位置上；原样重复的几条并成一条。"""
+    spans = locate_mentions(page_text, mentions)
+    grounded: list[GroundedMention] = []
+    seen: set[tuple[int, int, str, str]] = set()
+    for m, span in zip(mentions, spans):
+        start, end = span
+        key = (start, end, m["type"], m["group"])
+        if key in seen:
+            continue
+        seen.add(key)
+        grounded.append(GroundedMention(text=page_text[start:end], type=m["type"], group=m["group"],
+                                        start=start, end=end))
+    return grounded
+
+
+def page_entities_from_raw(raw_root: Path, page: dict, roles: tuple[str, str] = ("annot_a", "annot_b")) -> PageEntities:
+    """读两个角色在第 1 步的原始输出，重建这一页的统一实体清单。
+
+    缺文件抛 FileNotFoundError，没通过校验抛 ValueError，都点名页块与角色。
+    """
+    sides: list[list[GroundedMention]] = []
+    for role in roles:
+        record = load_raw(raw_root, role, "entities", page["chapter"], page["page"])
+        if record is None:
+            raise FileNotFoundError(f"{page['page']}：第 1 步 {role} 的原始输出文件不存在")
+        if record["problems"]:
+            raise ValueError(f"{page['page']}：第 1 步 {role} 的原始输出没有通过校验：{'；'.join(record['problems'])}")
+        sides.append(grounded_mentions(page["text"], record["accepted"]["mentions"]))
+    spans = split_sentences(page["text"])
+    return build_page_entities(page["page"], page["chapter"], page["text"], {b for b, _ in spans}, sides[0], sides[1], roles)

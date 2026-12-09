@@ -1,7 +1,7 @@
-"""匹配表的读方（设计说明 4.7）：金标实体按章分组，以及 `entity_matches.csv` 里某一轮、某一章的已确认配对。
+"""实体匹配表 `entity_matches.csv` 的读写契约与轮次配对筛选（设计说明 4.7）。
 
-写方是 cli_match：按轨道、系统、轮次、章逐条隔离落盘。读方有规则层、事实保留评分、统计制表、单盲池化，都经这里取，
-不再各写一份「哪些行算这一轮的」。
+写方是 `cli_match`（及赛后池化 `goldbuild.blind_pool`）：按轨道、系统、轮次、章逐条隔离落盘。
+读方有规则层、事实保留评分、统计制表、单盲池化，都经这里读写与筛选，不再各写一份列契约或“哪些行算这一轮的”。
 
 金标实体是跨页的簇，一个簇可以跨章。按章分组时，它在哪些章有页块就进哪些章的组，每章各有一对一的配对；
 所以同一个簇在第 7 章和第 15 章可以配到两个不同的系统实体。凡是要把金标断言的端点映射到系统实体，
@@ -14,7 +14,53 @@
 """
 from __future__ import annotations
 
-from experiments.expkit.gold import Gold
+from collections.abc import Sequence
+from pathlib import Path
+
+from experiments.expkit import inputs
+from experiments.expkit.gold import Gold, GoldError
+
+MATCHES_FILE = "entity_matches.csv"
+#: 实体匹配表的列。`chapter` 记这一条配对属于哪一章：跨章的簇在每章各有一条一对一的配对。
+MATCH_COLUMNS = (
+    "track", "system", "run_id", "chapter", "gold_id", "sys_id",
+    "match_type", "tier", "confirmed", "reason",
+)
+
+
+def parse_match_rows(rows: Sequence[dict]) -> list[dict]:
+    """匹配表的行读成程序用的样子：`chapter` 是整数、`confirmed` 是布尔；表头与 `MATCH_COLUMNS` 不同即报错。"""
+    if rows and list(rows[0]) != list(MATCH_COLUMNS):
+        raise GoldError(f"实体匹配表的表头须是 {list(MATCH_COLUMNS)}，现在是 {list(rows[0])}")
+    return [
+        {
+            **row,
+            "chapter": int(row["chapter"]),
+            "confirmed": str(row["confirmed"]).strip().lower() in ("true", "1"),
+        }
+        for row in rows
+    ]
+
+
+def match_rows_for_csv(rows: Sequence[dict]) -> list[dict]:
+    """匹配表的行写成 CSV 里用的样子：`chapter` 是数字、`confirmed` 是 true 或 false。"""
+    return [
+        {**row, "chapter": int(row["chapter"]), "confirmed": "true" if row["confirmed"] else "false"}
+        for row in rows
+    ]
+
+
+def load_matches(gold_dir: Path | str) -> list[dict]:
+    """读 `entity_matches.csv`；没有这个文件返回空表。"""
+    path = Path(gold_dir) / MATCHES_FILE
+    return parse_match_rows(inputs.read_csv_rows(path)) if path.is_file() else []
+
+
+def write_matches(gold_dir: Path | str, rows: Sequence[dict]) -> Path:
+    """按固定的列顺序写 `entity_matches.csv`。"""
+    path = Path(gold_dir) / MATCHES_FILE
+    inputs.write_csv_rows(path, list(MATCH_COLUMNS), match_rows_for_csv(rows))
+    return path
 
 
 def chapter_groups(gold: Gold) -> list[tuple[int, dict[str, dict]]]:
@@ -54,7 +100,7 @@ def confirmed_pairs_for_run(
 ) -> list[dict]:
     """某一轮、某一章已确认、且落进这一轮评测范围的配对，保持表内顺序；取不到即抛 ValueError。
 
-    matches             entity_matches.csv 的行（`gold.load_matches` 读入的：chapter 是整数、confirmed 是布尔）
+    matches             entity_matches.csv 的行（`match_table.load_matches` 读入的：chapter 是整数、confirmed 是布尔）
     system, run_id      轮次
     sys_entities        这一轮评测范围内的系统实体，{entity_id: row}
     track               模型轨；给了就只取这一轨的行

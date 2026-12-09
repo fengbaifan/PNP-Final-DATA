@@ -1,7 +1,7 @@
 from candidate_fixture import MENTIONS_2, PAGE2_TEXT, fixture_page_entities, ground
-from experiments.expkit.synth.candidates.clusters import build_entity_rows
-from experiments.expkit.synth.candidates.entities import build_page_entities
-from experiments.expkit.synth.candidates.sentences import split_sentences
+from experiments.expkit.goldbuild.candidates.clusters import build_entity_rows
+from experiments.expkit.goldbuild.candidates.entities import build_page_entities
+from experiments.expkit.goldbuild.sentences import split_sentences
 
 
 def _three_pages():

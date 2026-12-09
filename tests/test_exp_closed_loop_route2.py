@@ -29,10 +29,11 @@ import pytest
 from gold_fixture import make_entity, make_page, make_statement, write_custom_gold
 
 from experiments.expkit.eval import window_scope
-from experiments.expkit.gold import load_gold, load_matches
+from experiments.expkit.gold import load_gold
+from experiments.expkit.match.match_table import load_matches
 from experiments.expkit.gate import runpack
 from experiments.expkit.qa import qa, retrieval
-from experiments.expkit.synth import blind_pool
+from experiments.expkit.goldbuild import blind_pool
 from experiments.runners import common
 from experiments.runners.e4 import prepare_e4
 from experiments.runners.qa import qa_answer

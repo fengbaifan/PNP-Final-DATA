@@ -16,7 +16,8 @@ from pathlib import Path
 from gold_fixture import make_entity, make_page, write_custom_gold
 
 from experiments.expkit.eval import window_scope
-from experiments.expkit.gold import load_gold, load_matches
+from experiments.expkit.gold import load_gold
+from experiments.expkit.match.match_table import load_matches
 from experiments.expkit import inputs
 from experiments.expkit.gate import runpack
 from experiments.runners import common

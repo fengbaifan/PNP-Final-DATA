@@ -1,7 +1,7 @@
 """裁判校准装置：人机吻合率（Stage1-Run 门槛，Stage1-Dryrun 前复测通过）。
 
 校准题集格式（本 docstring 与 tests/fixtures/calibration-set-example.jsonl
-双重记录；真题集约 50 条由 cli_synth calibration 抽出：事实保留一档取自金标断言，
+双重记录；真题集约 50 条由 scoring.calibration_set 抽出：事实保留一档取自金标断言，
 其余几档取自 E2 审计的双模型一致项与问答集）：
 
     每行一个 JSON 对象：
@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:
 
     ap = argparse.ArgumentParser(description="裁判校准（人机吻合率，Stage1-Run 门槛）")
     ap.add_argument("--set", required=True, dest="set_path",
-                    help="校准题集 jsonl（expkit.synth.calibration_set 生成）")
+                    help="校准题集 jsonl（scoring.calibration_set 生成）")
     ap.add_argument("--judges", default=None,
                     help="可选：逗号分隔的裁判角色；不传则用 --config 里的 judges")
     ap.add_argument("--config", default=DEFAULT_JUDGES_CONFIG,

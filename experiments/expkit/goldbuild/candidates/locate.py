@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from experiments.expkit.synth.grounding import find_all_offsets
+from experiments.expkit.goldbuild.grounding import find_all_offsets
 
 _TOKEN_RE = re.compile(r"\S+")
 

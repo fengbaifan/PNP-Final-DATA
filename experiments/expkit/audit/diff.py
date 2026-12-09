@@ -3,8 +3,6 @@
 - diff_audit：按行键逐字段比对两份审计预裁决草稿，产出一致项 merged-<layer>.csv 与带上下文的分歧表
   disputes-<layer>.csv（双侧已一致的字段预填进 human_<字段>，人工只补分歧字段）；
 - apply_audit_adjudication：把一致项与人工填妥的分歧裁决合并回写为标准审计表目录，供 scoring.audit_score 读取。
-
-窗口草稿的对齐在 expkit/synth/diff.py。
 """
 from __future__ import annotations
 

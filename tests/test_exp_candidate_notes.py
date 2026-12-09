@@ -1,5 +1,5 @@
 """出处注的识别：注释里哪些位置是交待文献出处的作者或书名（这些不是实体）。"""
-from experiments.expkit.synth.candidates.notes import citation_authors
+from experiments.expkit.goldbuild.candidates.citations import citation_authors
 
 PAGE = (
     "Body text about Malvasia.\n"
@@ -38,7 +38,7 @@ def test_pages_without_source_notes_have_no_citations():
 
 def test_a_mention_ending_inside_a_citation_name_counts():
     """提及比认出的姓名长出开头一段（带缩写），或只是其中的一部分（两个人名拆成两处），都算。"""
-    from experiments.expkit.synth.candidates.notes import names_citation
+    from experiments.expkit.goldbuild.candidates.citations import names_citation
     line = "8 Pope-Hennessy, 1953, pp. 157-62; Whinney and Millar, pp. 121-2.\n"
     spans = citation_authors(line)
     for mention in ("Pope-Hennessy", "Whinney", "Millar"):

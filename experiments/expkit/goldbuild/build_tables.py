@@ -9,25 +9,22 @@
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from experiments.expkit.gold import chapter_of, load_pages, page_order
-from experiments.expkit.synth.candidates.schemas import looks_like_entity_id
-from experiments.expkit.synth.candidates.sentences import split_sentences
-from experiments.expkit.synth.grounding import find_all_offsets, find_evidence_span
-from experiments.expkit.synth.records import Record, load_records
+from experiments.expkit.gold import OBJECT_ID_RE, id_key, looks_like_entity_id
+from experiments.expkit.goldbuild.adjudication.records import Record, load_records
+from experiments.expkit.goldbuild.grounding import find_all_offsets, find_evidence_span
+from experiments.expkit.goldbuild.sentences import split_sentences
+from experiments.expkit.text_windows import chapter_of, load_pages, page_order
 
 MODES = ("synth-draft", "adjudicated")
 ROLES = ("annot_a", "annot_b")
 STATEMENT_COUNTS = ("kept_both", "kept_single", "edited", "added", "pooled", "dropped")
 ORIGIN_TAG = {"add": "added", "pooled": "pooled"}
-
-_ID_RE = re.compile(r"^(c\d+-\d+):(ne|pe|nm|n|p|e|m)?(\d+)$")
 
 
 class GoldBuildError(ValueError):
@@ -72,12 +69,6 @@ class Statement:
     proposed_by: tuple[str, ...] = ()
     decision: str | None = None        # keep / edit / drop / add
     decision_index: int = 0
-
-
-def id_key(object_id: str) -> tuple:
-    """编号的先后：页块、种类（候选在前，人工补录、池化在后）、数字。"""
-    page, prefix, number = _ID_RE.fullmatch(object_id).groups()
-    return (page_order(page), {"e": 0, "": 0, "ne": 1, "n": 1, "pe": 2, "p": 2, "m": 0, "nm": 1}[prefix or ""], int(number))
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -256,7 +247,7 @@ def _entity(state: _State, record: Record, entity_id: str) -> Entity:
 
 def _check_new_id(state: _State, record: Record, prefix: str) -> None:
     """补录的对象编号须是 `{页块}:{前缀}{数字}`，页块在这次建的范围内，编号还没用过。"""
-    match = _ID_RE.fullmatch(record.object)
+    match = OBJECT_ID_RE.fullmatch(record.object)
     if not match or (match.group(2) or "") != prefix or match.group(1) not in state.pages:
         raise _fail(record, f"补录的对象编号须形如「页块:{prefix}数字」、页块在这次建的范围内，现在是 {record.object}")
     if record.object in state.used_ids():

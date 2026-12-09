@@ -4,7 +4,8 @@ from gold_fixture import (
     add_mention, make_entity, make_page, make_statement, write_custom_gold, write_pages,
 )
 
-from experiments.expkit.gold import load_gold, load_matches
+from experiments.expkit.gold import load_gold
+from experiments.expkit.match.match_table import load_matches
 from experiments.expkit.match import matching
 class FakeClient:
     def __init__(self, content):
@@ -260,7 +261,7 @@ def test_cli_match_without_a_window_aligns_book_objects_only(tmp_path):
 
 def test_a_rerun_keeps_manually_confirmed_pairs(tmp_path):
     """重跑匹配时不带 --replace-all：人工确认过的配对原样继承，没确认过的候选重新生成。"""
-    from experiments.expkit.gold import write_matches
+    from experiments.expkit.match.match_table import write_matches
     from experiments.expkit.match import cli_match
 
     gold = _people_gold(tmp_path / "gold", ["Guercino", "Salvator Rosa"])

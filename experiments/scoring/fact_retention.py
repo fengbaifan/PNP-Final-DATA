@@ -19,7 +19,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, field_validator
 
-from experiments.expkit.gold import chapter_of, is_marked_epistemic, plain_modality
+from experiments.expkit.gold import is_marked_epistemic, plain_modality
+from experiments.expkit.text_windows import chapter_of
 from experiments.scoring.judges import extract_json
 
 PROMPT_PATH = Path(__file__).resolve().parents[1] / "configs" / "prompts" / "judge_fact_retention.md"
@@ -598,8 +599,9 @@ def main(argv: list[str] | None = None) -> None:
     import argparse
     from experiments.expkit import run_bundle
     from experiments.expkit.eval import window_scope
-    from experiments.expkit.gold import load_gold, load_matches
+    from experiments.expkit.gold import load_gold
     from experiments.expkit.match import match_table
+    from experiments.expkit.match.match_table import load_matches
     from experiments.scoring import judge_layer
 
     ap = argparse.ArgumentParser(description="E1 事实保留评分（原子事实保留率与认识论保真率）CLI")

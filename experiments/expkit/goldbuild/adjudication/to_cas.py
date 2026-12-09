@@ -2,7 +2,7 @@
 
 建模：句用内建的句子类型；提及、断言、合并建议各是一个跨度类型；断言锚在证据起点所在的那一句上，合并建议锚在
 `first` 首次提及所在的那一句上，字段都是各自的特征，不连到具体提及。断言上有一个 `keep` 勾选栏、合并建议上有
-`merge` 与 `keep_apart` 两个勾选栏，供人在 INCEpTION 里审定（导出后再由 `cas_records` 转成审定记录）。
+`merge` 与 `keep_apart` 两个勾选栏，供人在 INCEpTION 里审定（导出后再由 `from_cas` 转成审定记录）。
 类型系统另存一份 XML（`cas_typesystem.xml`），导入工具时要先导入它。
 偏移直接给码点下标，dkpro-cassis 写 JSON 时自己换成 UTF-16 码元数、读回时换回来（INCEpTION 按 UTF-16 计）。
 特征不能叫 `type`（cassis 里的保留名），所以提及的类型叫 `entity_type`。
@@ -16,9 +16,8 @@ from pathlib import Path
 
 from cassis import Cas, load_typesystem
 
-from experiments.expkit.gold import chapter_of
-from experiments.expkit.synth.candidates.clusters import order_key
-from experiments.expkit.synth.candidates.schemas import QUALIFIER_KEYS
+from experiments.expkit.gold import QUALIFIER_KEYS, id_key
+from experiments.expkit.text_windows import chapter_of
 
 TYPESYSTEM_XML = Path(__file__).resolve().parent / "cas_typesystem.xml"
 SENTENCE_TYPE = "de.tudarmstadt.ukp.dkpro.core.api.segmentation.type.Sentence"
@@ -63,11 +62,11 @@ def merge_suggestions(candidates_dir: Path, page: str) -> list[dict]:
             if other not in page_of:
                 raise ValueError(f"实体 {row['id']} 的合并建议指向清单里没有的实体 {other}；"
                                  f"{candidates_dir / 'entities.jsonl'} 被改动过，请重新生成候选")
-            first, second = sorted((row["id"], other), key=order_key)
+            first, second = sorted((row["id"], other), key=id_key)
             if first.split(":")[0] == page and chapter_of(page_of[second]) == chapter_of(page):
                 pairs.add((first, second))
     out = []
-    for first, second in sorted(pairs, key=lambda pair: (order_key(pair[0]), order_key(pair[1]))):
+    for first, second in sorted(pairs, key=lambda pair: (id_key(pair[0]), id_key(pair[1]))):
         context = ""
         other_page = page_of[second]
         if other_page != page:

@@ -1,6 +1,6 @@
 from candidate_fixture import fixture_page_entities, ground
-from experiments.expkit.synth.candidates.entities import GroundedMention, build_page_entities, pair_by_overlap
-from experiments.expkit.synth.candidates.sentences import split_sentences
+from experiments.expkit.goldbuild.candidates.entities import GroundedMention, build_page_entities, pair_by_overlap
+from experiments.expkit.goldbuild.sentences import split_sentences
 
 
 def test_pair_by_overlap_is_one_to_one_regardless_of_type():

@@ -84,7 +84,7 @@ for name in ("pydantic", "deepeval"):       # 让 import 它们的语句直接�
     sys.modules[name] = None
 from experiments.cli import main
 for module in ("experiments.scoring.judge_layer", "experiments.scoring.qa_rule", "experiments.scoring.audit_score",
-               "experiments.expkit.match.cli_match", "experiments.expkit.synth.blind_pool"):
+               "experiments.expkit.match.cli_match", "experiments.expkit.goldbuild.blind_pool"):
     importlib.import_module(module)
 for argv in json.loads(sys.argv[1]):
     try:

@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from experiments.expkit.synth.candidates.schemas import MentionsOutput, StatementOut, pydantic_problems
+from experiments.expkit.goldbuild.schemas import MentionsOutput, StatementOut, pydantic_problems
 
 
 def test_mention_output_normalizes():

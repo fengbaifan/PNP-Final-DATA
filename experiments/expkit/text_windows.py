@@ -1,4 +1,4 @@
-"""原文窗口生成器（spec §3，穷尽标注评测地盘）：
+"""原文窗口（spec §3，穷尽标注评测地盘）：切窗口、读页块、页块编号与原书行号换算。
 
 严格仅读取 `02-sources/02-Markdown/{07_CHP-7,15_CHP-15}.md` 标准整章原书文本，
 **零依赖 `04-knowledge/` 任何知识表或覆盖台账**：
@@ -6,13 +6,18 @@
 2. 每章按阅读顺序连续取前 `n` 个正文页块（或 `"all"` 取整章全部正文页块），保证 `text` 与源文件
    `[line_start, line_end]`（1-based 闭区间）逐字节严格一致；
 3. 写出 `windows-ch<章>.csv` 与 `_meta.json`（含 `texts_sha256` 内容哈希冻结）。
+
+页块编号（如 `c7-10`）、窗口表读取（`read_pages` / `load_pages`）与页块内偏移换算原书行号（`line_numbers`）
+也集中在这里，供金标构建、问答派生、评分与门禁共用。
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from experiments.expkit import inputs
@@ -25,7 +30,72 @@ DEFAULT_WINDOWS_DIR = "experiments/data/windows"
 
 _PAGE_DIVIDER_RE = re.compile(r"^---\s*\[Page\s+(\d+)\]\s*---\s*$", re.IGNORECASE)
 _PLATE_HEADER_RE = re.compile(r"^(?:plate\s+\d+|part\s+[ivxlcdm]+\b)", re.IGNORECASE)
+_WINDOWS_FILE_RE = re.compile(r"^windows-ch(\d+)\.csv$")
 
+
+# ---------- 页块读取与编号 ----------
+
+def page_index(page: str) -> str:
+    """页块编号里章内的序号两位数字（c7-10 → 10）。"""
+    return page.split("-", 1)[1]
+
+
+def page_order(page: str) -> tuple[int, int]:
+    """页块的先后：章、页序（c7-10 → (7, 10)）。"""
+    chapter, _, index = page[1:].partition("-")
+    return (int(chapter), int(index))
+
+
+def chapter_of(page: str) -> int:
+    """页块所在的章。"""
+    return page_order(page)[0]
+
+
+def read_pages(windows_csv: Path, chapter: int) -> list[dict]:
+    """窗口表的行，每行加 `page`（页块编号，序号就是行序）；chapter、line_start、line_end 转成整数。"""
+    with open(windows_csv, encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    return [
+        {
+            "page": f"c{chapter}-{index:02d}",
+            "segment_id": row["segment_id"],
+            "chapter": chapter,
+            "source_file": row["source_file"],
+            "line_start": int(row["line_start"]),
+            "line_end": int(row["line_end"]),
+            "text": row["text"],
+        }
+        for index, row in enumerate(rows, start=1)
+    ]
+
+
+def load_pages(windows_dir: Path | str, chapters: Sequence[int] | None = None) -> dict[str, dict]:
+    """窗口表里的全部页块，键是页块编号、按先后排；`chapters` 给了就只读这几章。"""
+    windows_dir = Path(windows_dir)
+    found = sorted(
+        (int(_WINDOWS_FILE_RE.match(p.name).group(1)), p)
+        for p in windows_dir.glob("windows-ch*.csv")
+        if _WINDOWS_FILE_RE.match(p.name)
+    )
+    wanted = [p for chapter, p in found if chapters is None or chapter in set(chapters)]
+    if not wanted:
+        raise FileNotFoundError(f"{windows_dir} 里没有窗口表（windows-ch<章>.csv）")
+    return {
+        page["page"]: page
+        for path in wanted
+        for page in read_pages(path, int(_WINDOWS_FILE_RE.match(path.name).group(1)))
+    }
+
+
+def line_numbers(page: dict, start: int, end: int) -> tuple[int, int]:
+    """页块内 `[start, end)` 这段文字在原书里的起止行号：页块首行的行号加上到该位置为止的换行数。"""
+    text = page["text"]
+    first = page["line_start"] + text[:start].count("\n")
+    last = page["line_start"] + text[:max(start, end - 1)].count("\n")
+    return (first, last)
+
+
+# ---------- 窗口生成 ----------
 
 def window_is_contiguous(positions: list[int]) -> bool:
     """段位序列是否连续：逐对相邻差为 1（空序列与单元素视为连续）。"""
@@ -238,3 +308,41 @@ def build_text_windows(
         encoding="utf-8",
     )
     return odir
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(
+        prog="python -m experiments.expkit.text_windows",
+        description="直接从 02-sources/02-Markdown 切出各章连续正文窗口 CSV（离线，零依赖 04-knowledge）",
+    )
+    ap.add_argument("--markdown-dir", "--sources", dest="markdown_dir", default=DEFAULT_SOURCES_DIR,
+                    help="原书 Markdown 目录（默认 02-sources/02-Markdown）")
+    ap.add_argument("--chapters", default="7,15", help="章号逗号分隔，如 7,15")
+    ap.add_argument("--out", default=DEFAULT_WINDOWS_DIR, help=f"输出目录（默认 {DEFAULT_WINDOWS_DIR}）")
+    ap.add_argument("--n-segments", default="20,all",
+                    help="每章连续正文页块数：单值或与 --chapters 等长的逗号列表，支持 'all' 取整章（默认 20,all）")
+    ap.add_argument("--min-prose-chars", type=int, default=300,
+                    help="过滤半标题隔页与短图版插页的最小非空白字符数（默认 300）")
+    args = ap.parse_args(argv)
+    chapters = [x.strip() for x in args.chapters.split(",") if x.strip()]
+    try:
+        out = build_text_windows(
+            sources_dir=args.markdown_dir,
+            chapters=chapters,
+            out_dir=args.out,
+            n_segments=args.n_segments,
+            min_prose_chars=args.min_prose_chars,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    meta = json.loads((Path(out) / "_meta.json").read_text(encoding="utf-8"))
+    for ch, m in meta["windows"].items():
+        print(
+            f"OK windows-ch{ch}.csv：{m['segments']}/{m['total_prose_blocks_in_chapter']} 个连续正文页块 "
+            f"({m['source_file']} {m['line_range']})"
+        )
+    print(f"自查：{out}/_meta.json（texts_sha256={meta['texts_sha256'][:16]}… 零依赖 04-knowledge）")
+
+
+if __name__ == "__main__":
+    main()

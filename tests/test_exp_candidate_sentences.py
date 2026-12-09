@@ -1,4 +1,4 @@
-from experiments.expkit.synth.candidates.sentences import split_sentences
+from experiments.expkit.goldbuild.sentences import split_sentences
 
 
 def test_splits_on_terminal_punctuation_followed_by_whitespace():

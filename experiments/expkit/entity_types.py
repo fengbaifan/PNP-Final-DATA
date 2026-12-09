@@ -5,7 +5,7 @@
 - runners/common.py 再导出（GraphRAG 经 settings.yaml entity_types、LightRAG 经
   entity_types_guidance() 注入框架索引——只传标签不传释义，边界规则是
   Ours-*处理变量，不进框架基线）；
-- expkit/synth/candidates/extract.py 的实体一步与 candidates/schemas.py 的校验（2026-11-20 用户裁决：
+- expkit/goldbuild/candidates/extract.py 的实体一步与 goldbuild/schemas.py 的校验（2026-11-20 用户裁决：
   抽取金标的候选生成注入同一词表并对输出做枚举校验——标注必须对齐抽取
   目标；无法归入九类的有意义对象不丢不塞，type 填 "other" 待人工裁决）。
 """

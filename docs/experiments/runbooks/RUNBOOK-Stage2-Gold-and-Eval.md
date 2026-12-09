@@ -24,7 +24,7 @@
 2. 第一次使用时先导类型系统：项目 Settings › Layers › Import，导入 `export-cas` 写出的 `candidate-typesystem.xml`。CAS 文件里内嵌的类型系统不会被自动采用，不先导这一步文档导不进来。
 3. 逐页导出并导入候选：
    ```bash
-   python -m experiments.expkit.synth.cli_synth export-cas \
+   python -m experiments.expkit.goldbuild export-cas \
        --candidates experiments/data/drafting/candidates --page c7-10 --out experiments/data/drafting/cas
    ```
    再到 Settings › Documents 导入 `experiments/data/drafting/cas/c7-10.cas.json`，格式选 UIMA CAS JSON 0.4.0。
@@ -32,7 +32,7 @@
 5. 导出：**在标注页的工具栏点 Export document，格式选 UIMA CAS JSON 0.4.0**，存到 `experiments/data/drafting/cas-reviewed/`。不要用 Settings › Documents 文档行里的 Export——它下载的是导入时的原文件，不带标注。
 6. 转成审定记录：
    ```bash
-   python -m experiments.expkit.synth.cli_synth record-from-cas \
+   python -m experiments.expkit.goldbuild record-from-cas \
        --candidates experiments/data/drafting/candidates --page c7-10 \
        --cas experiments/data/drafting/cas-reviewed/c7-10.cas.json --by <审定人>
    ```
@@ -51,7 +51,7 @@
 全部页面审完后执行：
 
 ```bash
-python -m experiments.expkit.synth.cli_synth build-gold \
+python -m experiments.expkit.goldbuild build-gold \
     --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
     --mode adjudicated --records experiments/data/gold --out experiments/data/gold/adjudicated
 ```
@@ -105,8 +105,8 @@ python -m experiments lint-qa \
 ### 3.1 裁判校准门禁（运行正式裁判层前必过一次）
 1. 若尚未生成校准集，执行（事实保留一档读 `--gold` 指的金标目录里的断言，证据支持、限定保持、引证有效三档读 E2 两份预裁决比对后的一致项，多跳一档读问答集；约 50 题）：
    ```bash
-   python -m experiments.expkit.synth.cli_synth calibration \
-       --merged experiments/data/drafting/synth \
+   python -m experiments.scoring.calibration_set \
+       --merged experiments/data/drafting/audit-diff \
        --qa experiments/data/gold/qa/qa.jsonl \
        --gold experiments/data/gold/adjudicated \
        --out experiments/data/drafting/calibration-set.jsonl
@@ -137,20 +137,20 @@ python -m experiments eval --version adjudicated
 ## 4 阶段 ④：E2 建成知识库五层抽样审计与合表闭环
 
 > [!WARNING]
-> `audit_score.py` 强制校验 `data/audit/*.csv` 与 `data/audit/_meta.json` 母体分层计数同源。若主库 `04-knowledge/tables/` 在抽样后发生变动，须先用 `python -m experiments.expkit.audit.sheets` 重新生成五张抽样表，再启动下方预标注，避免 1,250 行白审。
+> `audit_score.py` 强制校验 `data/audit/*.csv` 与 `data/audit/_meta.json` 母体分层计数同源。若主库 `04-knowledge/tables/` 在抽样后发生变动，须先用 `python -m experiments.expkit.audit sheets` 重新生成五张抽样表，再启动下方预标注，避免 1,250 行白审。
 
 ```bash
 # 1) 双模型（annot_a / annot_b）独立预填五层审计表（断点续跑恒开）
-python -m experiments.expkit.synth.cli_synth preannotate \
+python -m experiments.expkit.audit preannotate \
     --audit experiments/data/audit --out experiments/data/drafting/drafts --concurrency 8
 
 # 2) 比对两份审计预裁决草稿 -> 产出一致项 merged-<layer>.csv 与分歧表 disputes-<layer>.csv
-python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/synth
+python -m experiments.expkit.audit diff \
+    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/audit-diff
 ```
 
 ### 4.1 人工分歧裁决规范
-打开 `experiments/data/drafting/synth/disputes-{entities,statements,relations,decisions,fields}.csv`：
+打开 `experiments/data/drafting/audit-diff/disputes-{entities,statements,relations,decisions,fields}.csv`：
 - 表中已保留原表全部可读上下文列，且双模型已一致的字段已自动预填进 `human_<字段>`；
 - 人工只需针对 `differing_fields` 列点名的分歧字段，在空白的 **`human_<字段>`** 列填入合法枚举值（见 `experiments/configs/preannotate.json`）：
   - `entities`：`human_type_ok`（`ok|wrong`）、`human_boundary_verdict`（`ok|merge|split`）；
@@ -161,9 +161,9 @@ python -m experiments.expkit.synth.cli_synth diff \
 
 ```bash
 # 3) 将一致项与人工分歧裁决一键合并回审定目录（漏填或枚举非法会精确报错定位）
-python -m experiments.expkit.synth.cli_synth apply-audit \
+python -m experiments.expkit.audit apply-audit \
     --audit experiments/data/audit \
-    --synth experiments/data/drafting/synth \
+    --diff experiments/data/drafting/audit-diff \
     --out experiments/data/audit
 
 # 4) 计算 E2 母体加权估计、Wilson 95% CI 与 book/external 零污染审计表
@@ -177,7 +177,7 @@ python -m experiments e2-eval --version adjudicated
 ### 5.1 E1 赛后单盲池化补漏（消除事前标注盲区）
 ```bash
 # 1) 从各参评系统给出、而审定金标没有覆盖的实体对里匿名抽样并打乱，写成盲审表（系统来源封存至 pool_key_secret.json）
-python -m experiments.expkit.synth.blind_pool build \
+python -m experiments.expkit.goldbuild pool-build \
     --runs experiments/data/runs \
     --gold experiments/data/gold/adjudicated \
     --windows experiments/data/windows \
@@ -190,7 +190,7 @@ python -m experiments.expkit.synth.blind_pool build \
 
 # 3) 合入通过项并向全体参评系统公平传播新增实体配对，生成最终 gold/pooled（每条采纳项都要有能定位的证据，
 #    裁决留空、引文定位不到、两个端点解析到同一个金标实体，都会报错并点名 pool_id）
-python -m experiments.expkit.synth.blind_pool apply \
+python -m experiments.expkit.goldbuild pool-apply \
     --sheet experiments/data/drafting/blind-pool/blind_pool_sheet.csv \
     --secret experiments/data/drafting/blind-pool/pool_key_secret.json \
     --gold-in experiments/data/gold/adjudicated \

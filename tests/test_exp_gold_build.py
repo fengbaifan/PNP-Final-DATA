@@ -11,7 +11,7 @@ from gold_fixture import (
 
 from experiments.expkit.entity_types import MENTION_TYPE_ALLOWED
 from experiments.expkit.gold import load_gold
-from experiments.expkit.synth.gold_build import GoldBuildError, build_gold
+from experiments.expkit.goldbuild.build_tables import GoldBuildError, build_gold
 
 
 def _build(tmp_path, **kwargs):

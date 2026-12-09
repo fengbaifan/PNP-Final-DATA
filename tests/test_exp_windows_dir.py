@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from experiments import cli as exp_cli
-from experiments.expkit.synth import text_windows
+from experiments.expkit import text_windows
 
 
 def test_the_windows_directory_holds_both_chapters_and_has_no_copy_left_under_drafting():

@@ -1,8 +1,7 @@
-"""两个抽取步骤的模型输出结构（pydantic）：既是校验，也能导出 JSON Schema 交给模型接口。
+"""模型输出与审定补录共用的 pydantic 结构：既是校验，也能导出 JSON Schema 交给模型接口。
 
-抽实体一步输出 MentionsOutput（提及清单），抽断言一步输出 StatementsOutput（断言清单）。
-模型解析用 json_repair，几乎不会解析失败，所以合不合用全靠这里：多出字段、类型不对、组号不规范、
-上下文不含提及文字、宾语该是编号却不是，都在这里挡下来，写成的说明会原样反馈给模型重试。
+抽实体一步输出 MentionsOutput（提及清单），抽断言一步输出 StatementsOutput（断言清单）；
+审定记录（`adjudication.records`）复用这里的 `QualifiersOut`、`StatementOut` 与 `pydantic_problems`。
 """
 from __future__ import annotations
 
@@ -12,14 +11,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from experiments.expkit.entity_types import MENTION_TYPE_ALLOWED
-
-#: 限定只有这六个键。前三个是范围上的限定，后三个是认识上的限定。
-QUALIFIER_KEYS = ("time", "role", "scope", "polarity", "modality", "attribution")
-#: 等于「没写」的取值：没写 polarity 就是肯定，没写 modality 就是作者直陈。
-_QUALIFIER_DEFAULTS = {"polarity": "affirmed", "modality": "stated"}
+from experiments.expkit.gold import (
+    QUALIFIER_DEFAULTS,
+    QUALIFIER_KEYS,
+    looks_like_entity_id,
+)
 
 _GROUP_RE = re.compile(r"^g\d+$")
-_ENTITY_ID_RE = re.compile(r"^e\d+$", re.IGNORECASE)
 
 
 def pydantic_problems(exc: ValidationError, limit: int = 10) -> list[str]:
@@ -56,7 +54,7 @@ class QualifiersOut(_Output):
         return {
             k: getattr(self, k)
             for k in QUALIFIER_KEYS
-            if getattr(self, k) not in (None, "") and getattr(self, k) != _QUALIFIER_DEFAULTS.get(k)
+            if getattr(self, k) not in (None, "") and getattr(self, k) != QUALIFIER_DEFAULTS.get(k)
         }
 
 
@@ -112,7 +110,7 @@ class StatementOut(_Output):
     @field_validator("object")
     @classmethod
     def _lower_entity_id(cls, v: str) -> str:
-        return v.lower() if _ENTITY_ID_RE.fullmatch(v) else v
+        return v.lower() if looks_like_entity_id(v) else v
 
     @field_validator("qualifiers", mode="before")
     @classmethod
@@ -122,8 +120,3 @@ class StatementOut(_Output):
 
 class StatementsOutput(_Output):
     statements: list[StatementOut]
-
-
-def looks_like_entity_id(value: str) -> bool:
-    """一个字符串长得像实体编号（如 e18、E3）。"""
-    return bool(_ENTITY_ID_RE.fullmatch(value))

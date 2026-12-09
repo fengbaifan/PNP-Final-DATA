@@ -95,7 +95,7 @@ def write_gold(gold_dir, *, entities=UNCHANGED, statements=UNCHANGED, matches=No
         if rows is not None:
             (gold_dir / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     if matches is not None:
-        from experiments.expkit.gold import write_matches
+        from experiments.expkit.match.match_table import write_matches
         write_matches(gold_dir, matches)
     return gold_dir
 
@@ -131,7 +131,7 @@ def write_candidates(tmp_path, *, overrides=None):
     各角色断言记录里依据的实体清单会按新的实体输出重算。
     """
     from candidate_fixture import PAGES, raw_record, write_all_raw_outputs, write_raw_page, write_windows
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
 
     def record_for(raw_root, page, step, role, value):
         record = raw_record(raw_root, step, role, page=page)      # 断言记录依据的实体清单按磁盘上现有的实体输出算
@@ -178,7 +178,7 @@ def candidate_pages(candidates_dir):
 
 def same_chapter_pairs(candidates_dir):
     """候选目录里的同章合并建议，一对只列一次，按编号先后。"""
-    from experiments.expkit.synth.gold_build import id_key
+    from experiments.expkit.gold import id_key
     rows = [json.loads(line) for line in (Path(candidates_dir) / "entities.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     def chapter(page_id):
         return int(page_id[1:].split("-")[0])

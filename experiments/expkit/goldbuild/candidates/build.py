@@ -11,59 +11,24 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from experiments.expkit.gold import page_index, read_pages
+from experiments.expkit.goldbuild.candidates import review_markdown
+from experiments.expkit.goldbuild.candidates.clusters import build_entity_rows
+from experiments.expkit.goldbuild.candidates.entities import (
+    build_page_entities,
+    grounded_mentions,
+    load_raw,
+)
+from experiments.expkit.goldbuild.candidates.statements import (
+    build_statement_candidates,
+    render_entity_list,
+)
+from experiments.expkit.goldbuild.sentences import split_sentences
 from experiments.expkit.match.predicates import load as load_predicate_table
 from experiments.expkit.match.predicates import symmetric_predicates
-from experiments.expkit.synth.candidates import render
-from experiments.expkit.synth.candidates.clusters import build_entity_rows
-from experiments.expkit.synth.candidates.entities import GroundedMention, build_page_entities
-from experiments.expkit.synth.candidates.locate import locate_mentions
-from experiments.expkit.synth.candidates.sentences import split_sentences
-from experiments.expkit.synth.candidates.statements import build_statement_candidates, render_entity_list
+from experiments.expkit.text_windows import page_index, page_order, read_pages
 
 CONFIGS = Path(__file__).resolve().parents[3] / "configs"
 STEPS = ("entities", "statements")
-
-
-def load_raw(raw_root: Path, role: str, step: str, chapter: int, page: str) -> dict | None:
-    """读某一页某一步某个角色的原始输出文件；没有文件返回 None。"""
-    path = Path(raw_root) / role / step / f"ch{chapter}" / f"{page_index(page)}.json"
-    if not path.is_file():
-        return None
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def grounded_mentions(page_text: str, mentions: Sequence[dict]) -> list[GroundedMention]:
-    """把通过了校验的提及原始输出落到正文位置上；原样重复的几条并成一条。"""
-    spans = locate_mentions(page_text, mentions)
-    grounded: list[GroundedMention] = []
-    seen: set[tuple[int, int, str, str]] = set()
-    for m, span in zip(mentions, spans):
-        start, end = span
-        key = (start, end, m["type"], m["group"])
-        if key in seen:
-            continue
-        seen.add(key)
-        grounded.append(GroundedMention(text=page_text[start:end], type=m["type"], group=m["group"],
-                                        start=start, end=end))
-    return grounded
-
-
-def page_entities_from_raw(raw_root: Path, page: dict, roles: tuple[str, str] = ("annot_a", "annot_b")) -> PageEntities:
-    """读两个角色在第 1 步的原始输出，重建这一页的统一实体清单。
-
-    缺文件抛 FileNotFoundError，没通过校验抛 ValueError，都点名页块与角色。
-    """
-    sides: list[list[GroundedMention]] = []
-    for role in roles:
-        record = load_raw(raw_root, role, "entities", page["chapter"], page["page"])
-        if record is None:
-            raise FileNotFoundError(f"{page['page']}：第 1 步 {role} 的原始输出文件不存在")
-        if record["problems"]:
-            raise ValueError(f"{page['page']}：第 1 步 {role} 的原始输出没有通过校验：{'；'.join(record['problems'])}")
-        sides.append(grounded_mentions(page["text"], record["accepted"]["mentions"]))
-    spans = split_sentences(page["text"])
-    return build_page_entities(page["page"], page["chapter"], page["text"], {b for b, _ in spans}, sides[0], sides[1], roles)
 
 
 def build_page_document(page: dict, pe, statements: list[dict]) -> dict:
@@ -205,14 +170,13 @@ def build_candidates(
                 json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         # 可读稿要用全部页块的实体行：合并建议可以指向别的章的实体
         (out_dir / f"review-ch{chapter}.md").write_text(
-            render.render_chapter(chapter, docs, rows, vocabulary), encoding="utf-8")
+            review_markdown.render_chapter(chapter, docs, rows, vocabulary), encoding="utf-8")
     (out_dir / "entities.jsonl").write_text(
         "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     manifest = {"pages": manifest_pages, "rejected_items": manifest_rejected, "failed": manifest_failed}
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     if manifest_failed:
-        missing = sorted({f["page"] for f in manifest_failed},
-                         key=lambda p: (int(p[1:].split("-")[0]), int(page_index(p))))
+        missing = sorted({f["page"] for f in manifest_failed}, key=page_order)
         raise ValueError("以下页块没有生成候选：" + "、".join(missing))
     return manifest

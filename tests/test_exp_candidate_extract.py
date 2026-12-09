@@ -6,7 +6,7 @@ import pytest
 from candidate_fixture import (
     BAD_MENTIONS, BAD_STATEMENTS, MENTIONS_2, MENTIONS_A, MENTIONS_B, STATEMENTS_A, FakeCandidateClient, _mentions,
     write_raw_outputs, write_windows)
-from experiments.expkit.synth.candidates.extract import extract_entities, extract_statements
+from experiments.expkit.goldbuild.candidates.extract import extract_entities, extract_statements
 
 PROMPTS = "experiments/configs/prompts/preannotate"
 
@@ -186,7 +186,7 @@ def test_truncated_model_output_is_retried_then_recorded_as_failed(tmp_path):
 
 
 def test_identical_duplicate_mentions_are_collapsed_and_conflicts_are_reported():
-    from experiments.expkit.synth.candidates.extract import check_mentions
+    from experiments.expkit.goldbuild.candidates.extract import check_mentions
     from candidate_fixture import PAGE_TEXT
     row = {"text": "Guercino", "type": "person", "group": "g2", "context": "wrote to Guercino in"}
     problems, obj = check_mentions({"mentions": [row, dict(row)]}, PAGE_TEXT)
@@ -199,7 +199,7 @@ def test_identical_duplicate_mentions_are_collapsed_and_conflicts_are_reported()
 
 def test_statements_that_fail_grounding_are_recorded_not_discarded_with_the_page(tmp_path):
     """重试用尽后，逐条通过的断言保留；没通过的逐条记下原因，不连坐整页，也不悄悄丢掉。"""
-    from experiments.expkit.synth.candidates.build import build_candidates
+    from experiments.expkit.goldbuild.candidates.build import build_candidates
     windows, raw = _entities_for_both_roles(tmp_path)
     good = {"statements": STATEMENTS_A[:2] + [
         {"subject": "e1", "predicate": "saw", "object": "e2", "kind": "relation", "qualifiers": {}, "evidence": "they met in Rome"}]}
@@ -231,7 +231,7 @@ def test_extract_statements_needs_both_roles_for_the_entity_list(tmp_path):
 
 def test_citation_authors_in_source_notes_are_not_entities(tmp_path):
     """出处注里交待文献出处的作者不是实体：先让模型删，删不掉就逐条拒掉并记下原因；正文里的同名提法不受影响。"""
-    from experiments.expkit.synth.candidates.extract import check_mentions
+    from experiments.expkit.goldbuild.candidates.extract import check_mentions
     problems, kept = check_mentions({"mentions": [
         {"text": "Malvasia", "type": "person", "group": "g1", "context": "Malvasia praised the work"},
         {"text": "Malvasia", "type": "person", "group": "g2", "context": "1 Malvasia, II, p. 261"}]},

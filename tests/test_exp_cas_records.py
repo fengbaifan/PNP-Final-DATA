@@ -10,10 +10,10 @@ from cassis import load_cas_from_json
 from gold_fixture import read_candidate, record, write_candidates
 
 from experiments.expkit.gold import load_gold
-from experiments.expkit.synth import cas_records
-from experiments.expkit.synth.candidates import cas
-from experiments.expkit.synth.gold_build import GoldBuildError, build_gold
-from experiments.expkit.synth.records import load_records, write_page_records
+from experiments.expkit.goldbuild.adjudication import from_cas as cas_records
+from experiments.expkit.goldbuild.adjudication import to_cas as cas
+from experiments.expkit.goldbuild.build_tables import GoldBuildError, build_gold
+from experiments.expkit.goldbuild.adjudication.records import load_records, write_page_records
 
 BY, AT = "zhang", "2026-12-08T10:00:00"
 STATEMENT, MENTION, SUGGESTION = "custom.Statement", "custom.EntityMention", "custom.MergeSuggestion"
@@ -314,14 +314,14 @@ def test_build_names_the_statements_left_undecided_by_a_moved_mention(tmp_path):
 
 
 def test_cmd_record_from_cas_replaces_the_page_file(tmp_path):
-    from experiments.expkit.synth import cli_synth
+    from experiments.expkit.goldbuild import cli_goldbuild
     windows, cands, candidate, path = _export(tmp_path)
     edited = _load(path)
     _statement(edited, "c7-01:004").keep = True
     edited.to_json(path=tmp_path / "edited.cas.json")
     record_dir = tmp_path / "gold"
     for _ in range(2):
-        cli_synth.main(["record-from-cas", "--candidates", str(cands), "--page", "c7-01",
+        cli_goldbuild.main(["record-from-cas", "--candidates", str(cands), "--page", "c7-01",
                         "--cas", str(tmp_path / "edited.cas.json"), "--by", "zhang", "--at", AT, "--out", str(record_dir)])
     page_file = record_dir / "adjudication-pages" / "c7-01.jsonl"
     assert page_file.read_text(encoding="utf-8").count("\n") == 1

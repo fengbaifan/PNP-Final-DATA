@@ -4,6 +4,9 @@ import pytest
 from gold_fixture import GOLD_PAGES, gold_entities, gold_statements, write_gold, write_gold_windows
 
 from experiments.expkit import gold as G
+from experiments.expkit import text_windows as TW
+from experiments.expkit.match import match_table as MT
+from experiments.expkit.match import predicates as P
 
 CHAPTER_7_ENTITIES = ["c7-01:e1", "c7-01:e2", "c7-01:e3", "c7-01:e4", "c7-01:e5", "c7-02:e1", "c7-02:e2"]
 
@@ -28,7 +31,7 @@ def test_chapter_views_split_a_cross_chapter_cluster_into_both_chapters(tmp_path
 
 def test_graph_edges_exclude_negated_and_hypothetical_and_attributes(tmp_path):
     gold = G.load_gold(write_gold(tmp_path / "g"))
-    vocabulary = G.load_vocabulary()
+    vocabulary = P.load_vocabulary()
     assert "travelled_to" in vocabulary and "employed_by" in vocabulary and "wrote to" not in vocabulary
     assert {s["id"] for s in gold.graph_edges()} == {"c7-01:001", "c7-01:002", "c7-02:001"}
     assert {s["id"] for s in gold.graph_edges() if s["predicate"] in vocabulary} == {"c7-01:001", "c7-01:002"}   # 三元组指标只取词表内的边
@@ -87,35 +90,35 @@ def test_load_gold_names_a_missing_file(tmp_path):
 
 
 def test_page_helpers_order_and_split_ids():
-    assert G.page_order("c15-01") == (15, 1) and G.page_order("c7-10") == (7, 10)
-    assert G.chapter_of("c7-10") == 7 and G.page_index("c7-10") == "10"
+    assert TW.page_order("c15-01") == (15, 1) and TW.page_order("c7-10") == (7, 10)
+    assert TW.chapter_of("c7-10") == 7 and TW.page_index("c7-10") == "10"
 
 
 def test_line_numbers_map_page_offsets_to_book_lines():
     page = {"line_start": 10, "text": "a\nb\nc"}
-    assert G.line_numbers(page, 0, 1) == (10, 10)
-    assert G.line_numbers(page, 2, 3) == (11, 11)
-    assert G.line_numbers(page, 1, 5) == (10, 12)
-    assert G.line_numbers(page, 5, 5) == (12, 12)
+    assert TW.line_numbers(page, 0, 1) == (10, 10)
+    assert TW.line_numbers(page, 2, 3) == (11, 11)
+    assert TW.line_numbers(page, 1, 5) == (10, 12)
+    assert TW.line_numbers(page, 5, 5) == (12, 12)
 
 
 def test_load_pages_reads_every_window_table_by_chapter(tmp_path):
     windows = write_gold_windows(tmp_path / "windows")
-    pages = G.load_pages(windows)
+    pages = TW.load_pages(windows)
     assert list(pages) == ["c7-01", "c7-02", "c15-01"]
     assert pages["c7-01"]["text"] == GOLD_PAGES["c7-01"]["text"] and pages["c15-01"]["page"] == "c15-01"
-    assert list(G.load_pages(windows, chapters=(15,))) == ["c15-01"]
-    assert [p["page"] for p in G.read_pages(windows / "windows-ch7.csv", 7)] == ["c7-01", "c7-02"]
+    assert list(TW.load_pages(windows, chapters=(15,))) == ["c15-01"]
+    assert [p["page"] for p in TW.read_pages(windows / "windows-ch7.csv", 7)] == ["c7-01", "c7-02"]
 
 
 def test_matches_table_has_chapter_column_and_round_trips(tmp_path):
     row = {"track": "", "system": "s", "run_id": "r1", "chapter": 7, "gold_id": "c7-01:e1", "sys_id": "x1",
            "match_type": "exact", "tier": "", "confirmed": True, "reason": "t"}
-    assert G.load_matches(tmp_path) == []                                   # 没有匹配表就是空表
-    G.write_matches(tmp_path, [row])
-    back = G.load_matches(tmp_path)[0]
-    assert list(back) == list(G.MATCH_COLUMNS)
+    assert MT.load_matches(tmp_path) == []                                   # 没有匹配表就是空表
+    MT.write_matches(tmp_path, [row])
+    back = MT.load_matches(tmp_path)[0]
+    assert list(back) == list(MT.MATCH_COLUMNS)
     assert back["chapter"] == 7 and back["confirmed"] is True and back["gold_id"] == "c7-01:e1"
     from experiments.expkit import inputs
-    raw = inputs.read_csv_rows(tmp_path / G.MATCHES_FILE)[0]
+    raw = inputs.read_csv_rows(tmp_path / MT.MATCHES_FILE)[0]
     assert raw["chapter"] == "7" and raw["confirmed"] == "true"             # 表里照旧写成字符串

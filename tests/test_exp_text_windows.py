@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from experiments.expkit.synth import text_windows as tw
+from experiments.expkit import text_windows as tw
 
 
 def test_parse_chapter_prose_blocks_skips_part_dividers_and_plates_and_preserves_order(tmp_path: Path):

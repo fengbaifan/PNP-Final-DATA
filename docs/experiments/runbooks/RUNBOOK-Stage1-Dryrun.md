@@ -11,7 +11,7 @@
 - **空跑草稿（两张表 `entities.jsonl`、`statements.jsonl`）**：只取两个模型都提出的候选断言，连同它们的实体（按默认簇归并；类型留空的实体临时取首处提及的类型）。只提出一次的候选不进空跑草稿，留给 `Stage2-Gold` 审定。草稿落 `experiments/data/drafting/synth-draft/`——它不是金标，命令不许写进 `experiments/data/gold/`：
 
   ```bash
-  python -m experiments.expkit.synth.cli_synth build-gold \
+  python -m experiments.expkit.goldbuild build-gold \
       --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
       --mode synth-draft --out experiments/data/drafting/synth-draft
   ```
@@ -82,7 +82,7 @@ python -m experiments.scoring.audit_score \
 ```
 
 - `Stage2-Eval` 阶段单盲池化补漏（只抽纯书内的未命中实体对，自动排除 `origin=external`）。盲审表里不出现系统名称与内部编号，`evidence_page`、`evidence_quote` 由程序按主宾名称在同句里的共现预填，采纳的项必须带着能在页块里定位的证据引文：
-  `python -m experiments.expkit.synth.blind_pool build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/windows --out experiments/data/drafting/blind-pool` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.synth.blind_pool apply --sheet experiments/data/drafting/blind-pool/blind_pool_sheet.csv --secret experiments/data/drafting/blind-pool/pool_key_secret.json --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled --runs experiments/data/runs --windows experiments/data/windows`。
+  `python -m experiments.expkit.goldbuild pool-build --runs experiments/data/runs --gold experiments/data/gold/adjudicated --windows experiments/data/windows --out experiments/data/drafting/blind-pool` → 人工盲审 `blind_pool_sheet.csv` → `python -m experiments.expkit.goldbuild pool-apply --sheet experiments/data/drafting/blind-pool/blind_pool_sheet.csv --secret experiments/data/drafting/blind-pool/pool_key_secret.json --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled --runs experiments/data/runs --windows experiments/data/windows`。
 
 ## 5 裁判校准（约 50 题校准题集；本手册唯一需要人工前置填表的一步）
 

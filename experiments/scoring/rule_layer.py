@@ -27,15 +27,14 @@ from pathlib import Path
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.eval import window_scope
 from experiments.expkit.gold import (
-    MATCHES_FILE,
     PREDICATES_CONFIG,
     Gold,
     is_graph_edge,
     load_gold,
-    load_matches,
-    load_vocabulary,
 )
 from experiments.expkit.match import match_table
+from experiments.expkit.match.match_table import MATCHES_FILE, load_matches
+from experiments.expkit.match.predicates import load_vocabulary
 from experiments.expkit.runtime import cost
 from experiments.expkit.analysis import metrics, reportgen, spans
 

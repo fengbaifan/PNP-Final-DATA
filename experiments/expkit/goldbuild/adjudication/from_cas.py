@@ -1,6 +1,6 @@
 """把在 INCEpTION 里审过的页块（导出的 UIMA CAS JSON）转成审定记录（设计说明 4.8「在 INCEpTION 里审定」）。
 
-候选经 `candidates.cas.export_page` 导进标注工具，人在里面处置，导出之后由这里转成设计说明 4.5 的审定记录：
+候选经 `adjudication.to_cas.export_page` 导进标注工具，人在里面处置，导出之后由这里转成设计说明 4.5 的审定记录：
 
 - 候选断言：找不到了的记 `drop`；`kind`、主语、谓词、宾语、六个限定、证据引文有任何不同的记 `edit`（`set` 里只放改过的字段）；
   没改而勾了 `keep` 的记 `keep`；没改也没勾的不产生记录，建库时按页块报出来。编号栏空着的新断言记 `add`，编号顺次起 `{页块}:n{k}`。
@@ -21,9 +21,9 @@ from pathlib import Path
 from cassis import load_cas_from_json
 
 from experiments.expkit.entity_types import MENTION_TYPE_ALLOWED
-from experiments.expkit.synth.candidates.cas import MENTION_TYPE, STATEMENT_TYPE, SUGGESTION_TYPE
-from experiments.expkit.synth.candidates.schemas import QUALIFIER_KEYS
-from experiments.expkit.synth.grounding import find_all_offsets
+from experiments.expkit.gold import QUALIFIER_KEYS
+from experiments.expkit.goldbuild.adjudication.to_cas import MENTION_TYPE, STATEMENT_TYPE, SUGGESTION_TYPE
+from experiments.expkit.goldbuild.grounding import find_all_offsets
 
 KINDS = ("relation", "attribute")
 _NEW_ENTITY_RE = re.compile(r"^c\d+-\d+:ne\d+$")

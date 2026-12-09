@@ -2,7 +2,7 @@
 
 import pytest
 
-from experiments.expkit.synth import records as R
+from experiments.expkit.goldbuild.adjudication import records as R
 
 BY, AT = "zhang", "2026-12-08T10:00:00"
 

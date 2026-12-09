@@ -27,7 +27,7 @@ from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.gold import DATA_ROOT, DEFAULT_GOLD_BY_VERSION, GOLD_SUBDIR_BY_VERSION
-from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
+from experiments.expkit.text_windows import DEFAULT_WINDOWS_DIR
 
 # 可选扩展对照条件 KB-Enriched 用的索引：只在 e3-index --with-enriched 时构建。
 ENRICHED_KB_INDEX = "kb_enriched.npz"
@@ -111,13 +111,13 @@ def cmd_status(args: argparse.Namespace) -> int:
     print("\n=== ④ E2 全书五层抽样审计 ===")
     audit_dir = data_root / "audit"
     draft_dir = data_root / "drafting" / "drafts"
-    synth_dir = data_root / "drafting" / "synth"
+    diff_dir = data_root / "drafting" / "audit-diff"
     for layer in matrix.audit_layers():
         acsv = audit_dir / f"{layer}.csv"
         n_rows = len(inputs.read_csv_rows(acsv)) if acsv.is_file() else 0
         da_ok = (draft_dir / "annot_a" / f"{layer}.csv").is_file()
         db_ok = (draft_dir / "annot_b" / f"{layer}.csv").is_file()
-        m_ok = (synth_dir / f"merged-{layer}.csv").is_file()
+        m_ok = (diff_dir / f"merged-{layer}.csv").is_file()
         print(f"  {layer:12s}: rows={n_rows:<3d} | annot_a={'YES' if da_ok else 'NO ':3s} | annot_b={'YES' if db_ok else 'NO ':3s} | diff={'YES' if m_ok else 'NO ':3s}")
 
     print("\n=== ⑤ & ⑥ E3 下游问答 / E4 稳定性 / 报告完备度 ===")
@@ -208,8 +208,8 @@ def cmd_eval(args: argparse.Namespace) -> int:
     reports_ver = Path(args.reports_root) / args.version
 
     from experiments.expkit import inputs
-    from experiments.expkit.gold import parse_match_rows
     from experiments.expkit.match import cli_match
+    from experiments.expkit.match.match_table import parse_match_rows
     from experiments.scoring import report_tables, rule_layer
 
     match_csv = Path(gold) / "entity_matches.csv"

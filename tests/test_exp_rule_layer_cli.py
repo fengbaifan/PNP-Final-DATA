@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 from gold_fixture import make_entity, make_page, make_statement, write_custom_gold
 
-from experiments.expkit.gold import load_gold, load_vocabulary
+from experiments.expkit.gold import load_gold
+from experiments.expkit.match.predicates import load_vocabulary
 
 
 def _write(p: Path, header, rows):
@@ -477,7 +478,7 @@ def test_scoring_without_windows_refuses_a_per_chapter_match_table(tmp_path):
     gold_dir = write_custom_gold(tmp_path / "gold", entities, statements, matches=[
         _pair(guercino["id"], "guercino", chapter=7), _pair(rome["id"], "rome-7", chapter=7),
         _pair(farsetti["id"], "farsetti", chapter=15), _pair(rome["id"], "rome-15", chapter=15)])
-    from experiments.expkit.gold import load_matches
+    from experiments.expkit.match.match_table import load_matches
     with pytest.raises(ValueError, match="配到了不止一个"):
         rule_layer.score_run(tmp_path / "glm" / "Ours-Full" / "r1", load_gold(gold_dir), load_matches(gold_dir), track="glm")
     scored = rule_layer.score_run(tmp_path / "glm" / "Ours-Full" / "r1", load_gold(gold_dir), load_matches(gold_dir),

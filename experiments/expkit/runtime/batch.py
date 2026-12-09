@@ -1,6 +1,6 @@
 """批量调用模型的小件：带错误反馈重试的单次调用、任务级断点日志、有界线程池、成本行追加。
 
-抽取金标的候选生成（expkit/synth/candidates/extract.py）与 E2 审计行预裁决（expkit/audit/preannotate）共用这一套。
+抽取金标的候选生成（expkit/goldbuild/candidates/extract.py）与 E2 审计行预裁决（expkit/audit/preannotate）共用这一套。
 """
 from __future__ import annotations
 

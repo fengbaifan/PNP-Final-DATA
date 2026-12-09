@@ -2,7 +2,7 @@
 # 所有运行编排（experiments.cli）、门禁检查（gate.stage1）、词表契约判定（rule_layer）与论文制表（report_tables）共用本配置。
 # 这里只放代码会读的键：出现代码不读的键，`python -m experiments validate-matrix` 会点名。
 # 不写在这里的：投稿目标刊见 experiments/README.md；两条模型轨各用哪个模型见 configs/models.json 的角色；
-# 原文窗口切了多少页块见 data/windows/_meta.json（由 cli_synth windows 生成）。
+# 原文窗口切了多少页块见 data/windows/_meta.json（由 expkit.goldbuild windows 或 expkit.text_windows 生成）。
 
 evaluation_scope:
   chapters: [7, 15]

@@ -1,4 +1,4 @@
-"""赛后单盲池化（experiments/expkit/synth/blind_pool.py）：盲审表的预填与匿名、采纳后的写回、配对的传播与逐章口径。
+"""赛后单盲池化（experiments/expkit/goldbuild/blind_pool.py）：盲审表的预填与匿名、采纳后的写回、配对的传播与逐章口径。
 
 夹具是一页短文、两个金标实体（Guercino、Rome）、一条金标关系，两个系统各一轮运行；
 系统的名称、内部编号都不该出现在盲审表上，证据由程序从页块原文里预填。
@@ -13,8 +13,9 @@ import json
 import pytest
 from gold_fixture import add_mention, make_entity, make_page, make_statement, write_custom_gold, write_pages
 
-from experiments.expkit.gold import load_gold, load_matches
-from experiments.expkit.synth import blind_pool
+from experiments.expkit.gold import load_gold
+from experiments.expkit.goldbuild import blind_pool
+from experiments.expkit.match.match_table import load_matches
 from experiments.runners import common
 
 

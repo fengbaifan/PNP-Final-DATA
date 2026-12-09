@@ -34,15 +34,15 @@ from pathlib import Path
 
 from experiments.expkit import inputs
 from experiments.expkit import run_bundle
-from experiments.expkit.gold import (
+from experiments.expkit.gold import load_gold
+from experiments.expkit.match import match_table, matching
+from experiments.expkit.match.match_table import (
     MATCH_COLUMNS,
     MATCHES_FILE,
-    chapter_of,
-    load_gold,
     match_rows_for_csv,
     parse_match_rows,
 )
-from experiments.expkit.match import match_table, matching
+from experiments.expkit.text_windows import chapter_of
 
 SCOPED_MAIN_HEADER = list(MATCH_COLUMNS)
 SCOPED_AMB_HEADER = [

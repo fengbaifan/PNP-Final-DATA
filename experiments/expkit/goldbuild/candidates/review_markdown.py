@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from experiments.expkit.synth.candidates.clusters import order_key
-from experiments.expkit.synth.candidates.schemas import QUALIFIER_KEYS
+from experiments.expkit.gold import QUALIFIER_KEYS, id_key
+from experiments.expkit.text_windows import chapter_of
 
 #: 合并建议里每处提法前后各带几个词。
 SUGGESTION_CONTEXT_WORDS = 8
@@ -89,12 +89,12 @@ def _suggestion_lines(doc: dict, rows: Sequence[dict], docs_by_page: dict[str, d
         if row["page"] != doc["page"]:
             continue
         for other_id in row["merge_suggestions"]:
-            pair = tuple(sorted((row["id"], other_id), key=order_key))
+            pair = tuple(sorted((row["id"], other_id), key=id_key))
             if pair in seen:
                 continue
             seen.add(pair)
             line = _suggestion_line(pair[0], pair[1], names, docs_by_page)
-            if order_key(other_id)[0] == chapter:
+            if chapter_of(other_id.split(":")[0]) == chapter:
                 same_chapter.append(line)
             else:
                 cross_chapter.append(line)

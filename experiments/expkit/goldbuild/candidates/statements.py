@@ -11,10 +11,11 @@ from collections.abc import Sequence
 
 from pydantic import ValidationError
 
-from experiments.expkit.synth.candidates.entities import PageEntities
-from experiments.expkit.synth.candidates.schemas import StatementsOutput, looks_like_entity_id, pydantic_problems
-from experiments.expkit.synth.candidates.sentences import split_sentences
-from experiments.expkit.synth.grounding import find_evidence_span
+from experiments.expkit.gold import looks_like_entity_id
+from experiments.expkit.goldbuild.candidates.entities import PageEntities
+from experiments.expkit.goldbuild.grounding import find_evidence_span
+from experiments.expkit.goldbuild.schemas import StatementsOutput, pydantic_problems
+from experiments.expkit.goldbuild.sentences import split_sentences
 
 _TOKEN_RE = re.compile(r"\S+")
 

@@ -60,7 +60,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ├── cli.py / __main__.py           # 统一总控入口（python -m experiments <subcmd>）
 ├── configs/                       # 唯一配置真源（matrix.yaml、ablations.yaml、models.json、predicates.json 等）
 │   └── prompts/                   # 提示词模板（onestep.md、singleshot_contract.md、twostage_*.md、qa_answer*.md 等）
-├── expkit/                        # 共享核心库（matrix / run_bundle / eval / match / qa / synth / audit / stability / gate / runtime）
+├── expkit/                        # 共享核心库（matrix / run_bundle / text_windows / gold / goldbuild / eval / match / qa / audit / stability / gate / runtime）
 ├── protocols/                     # 运行时代理闭卷规程（由 prepare_ours/prepare_e4 注入沙箱，属实验本体）
 ├── runners/                       # 分层运行器（baselines/、frameworks/、ours/、qa/、e4/ + common.py）
 ├── scoring/                       # 评分层与 ESWA 统计制表/错误诊断器（rule_layer / fact_retention / judge_layer / audit_score / stability / report_tables）
@@ -110,40 +110,40 @@ python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒�
 
 ```bash
 # 1) 直接从 02-sources/02-Markdown 切出第 7/15 章连续正文窗口（20+12=32 页块，零依赖 04-knowledge）
-python -m experiments.expkit.synth.cli_synth windows \
+python -m experiments.expkit.goldbuild windows \
     --markdown-dir 02-sources/02-Markdown --chapters 7,15 --n-segments 20,all \
     --out experiments/data/windows
 # 2) 候选生成：两个模型各抽一遍（调模型，原始输出可断点续跑），再只读原始输出生成候选（不调模型）
-python -m experiments.expkit.synth.cli_synth extract-entities \
+python -m experiments.expkit.goldbuild extract-entities \
     --windows experiments/data/windows --chapters 7,15 --out experiments/data/drafting/raw
-python -m experiments.expkit.synth.cli_synth extract-statements \
+python -m experiments.expkit.goldbuild extract-statements \
     --windows experiments/data/windows --chapters 7,15 --out experiments/data/drafting/raw
-python -m experiments.expkit.synth.cli_synth candidates \
+python -m experiments.expkit.goldbuild candidates \
     --windows experiments/data/windows --raw experiments/data/drafting/raw \
     --chapters 7,15 --out experiments/data/drafting/candidates
 
 # 3) 空跑草稿（不是金标）：只取两个模型都提出的候选，用来空跑评测装置
-python -m experiments.expkit.synth.cli_synth build-gold \
+python -m experiments.expkit.goldbuild build-gold \
     --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
     --mode synth-draft --out experiments/data/drafting/synth-draft
 
 # 4) [人工动作] 逐页把候选导进 INCEpTION 审定（每条候选断言都要有决定），在标注页导出，再转成审定记录；
 #    全部页面审完后建审定金标（缺决定时按页块报出待裁条数，不会悄悄放过）
-python -m experiments.expkit.synth.cli_synth export-cas \
+python -m experiments.expkit.goldbuild export-cas \
     --candidates experiments/data/drafting/candidates --page c7-10 --out experiments/data/drafting/cas
-python -m experiments.expkit.synth.cli_synth record-from-cas \
+python -m experiments.expkit.goldbuild record-from-cas \
     --candidates experiments/data/drafting/candidates --page c7-10 \
     --cas experiments/data/drafting/cas-reviewed/c7-10.cas.json --by <审定人>
-python -m experiments.expkit.synth.cli_synth build-gold \
+python -m experiments.expkit.goldbuild build-gold \
     --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
     --mode adjudicated --records experiments/data/gold --out experiments/data/gold/adjudicated
 
 # 5) [E1 初评后执行] 赛后单盲池化补漏：从未命中的系统实体对里抽样，写成匿名的盲审表（程序按主宾名称预填证据引文）
-python -m experiments.expkit.synth.blind_pool build \
+python -m experiments.expkit.goldbuild pool-build \
     --runs experiments/data/runs --gold experiments/data/gold/adjudicated \
     --windows experiments/data/windows --out experiments/data/drafting/blind-pool
 #    [人工动作] 在 blind_pool_sheet.csv 逐项填 human_verdict（accept / reject）；采纳的核对 evidence_page 与 evidence_quote
-python -m experiments.expkit.synth.blind_pool apply \
+python -m experiments.expkit.goldbuild pool-apply \
     --sheet experiments/data/drafting/blind-pool/blind_pool_sheet.csv \
     --secret experiments/data/drafting/blind-pool/pool_key_secret.json \
     --gold-in experiments/data/gold/adjudicated --gold-out experiments/data/gold/pooled \
@@ -197,10 +197,10 @@ python -m experiments lint-qa --qa experiments/data/gold/qa/qa.jsonl --gold expe
    收口门禁：`python -m experiments.expkit.gate.stage1 --stage Stage2-Run [--full]`；实体边界案例草表由 `python -m experiments.expkit.audit.boundary_cases extract` 抽取并经 `validate` 校验。
 
 #### 3.2 裁判校准与 E1 评分制表
-正式跑双裁判前，先在 `calibration-set.jsonl` 填妥人工 0/1 分并通过校准门禁（`agreement >= 0.85`）。裁判名单、指标阈值、校准门槛与分歧间隔只写在 [configs/judges.json](configs/judges.json)，各入口不传 `--judges` 时就用配置里的名单。校准题集由 `cli_synth calibration` 抽出：事实保留一档读一个金标目录的断言（`--gold`，缺省是空跑草稿），证据支持、限定保持、引证有效三档读阶段 ④ 里两份审计预裁决比对后的一致项，多跳一档读问答集。
+正式跑双裁判前，先在 `calibration-set.jsonl` 填妥人工 0/1 分并通过校准门禁（`agreement >= 0.85`）。裁判名单、指标阈值、校准门槛与分歧间隔只写在 [configs/judges.json](configs/judges.json)，各入口不传 `--judges` 时就用配置里的名单。校准题集由 `scoring.calibration_set` 抽出：事实保留一档读一个金标目录的断言（`--gold`，缺省是空跑草稿），证据支持、限定保持、引证有效三档读阶段 ④ 里两份审计预裁决比对后的一致项，多跳一档读问答集。
 ```bash
-python -m experiments.expkit.synth.cli_synth calibration \
-    --merged experiments/data/drafting/synth --qa experiments/data/gold/qa/qa.jsonl \
+python -m experiments.scoring.calibration_set \
+    --merged experiments/data/drafting/audit-diff --qa experiments/data/gold/qa/qa.jsonl \
     --gold experiments/data/gold/adjudicated --out experiments/data/drafting/calibration-set.jsonl
 python -m experiments.scoring.judge_calibration \
     --set experiments/data/drafting/calibration-set.jsonl \
@@ -214,20 +214,20 @@ python -m experiments eval --version pooled [--systems Twostage] [--tracks glm] 
 ---
 
 ### 阶段 ④：E2 建成知识库五层抽样审计
-> 前提：确认 `04-knowledge/tables` 已固定在目标快照（若重打了新快照，须先重跑 `expkit.audit.sheets` 刷新 `data/audit/*.csv` 与 `_meta.json` 母体计数）。
+> 前提：确认 `04-knowledge/tables` 已固定在目标快照（若重打了新快照，须先重跑 `python -m experiments.expkit.audit sheets` 刷新 `data/audit/*.csv` 与 `_meta.json` 母体计数）。
 
 ```bash
 # 1) 双模型独立预裁决 1,250 行审计表，再比对两份预裁决，生成一致项 merged-<层>.csv 与带上下文的分歧表 disputes-<层>.csv
-python -m experiments.expkit.synth.cli_synth preannotate \
+python -m experiments.expkit.audit preannotate \
     --audit experiments/data/audit --out experiments/data/drafting/drafts --concurrency 8
-python -m experiments.expkit.synth.cli_synth diff \
-    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/synth
+python -m experiments.expkit.audit diff \
+    --drafts experiments/data/drafting/drafts --out experiments/data/drafting/audit-diff
 
-# 2) [人工动作] 打开 data/drafting/synth/disputes-<layer>.csv，仅补填分歧字段对应的空白 human_<字段> 列
+# 2) [人工动作] 打开 data/drafting/audit-diff/disputes-<layer>.csv，仅补填分歧字段对应的空白 human_<字段> 列
 
 # 3) 合表回写并计算母体分层加权准确率、Wilson CI 与 book/external 跨源零污染率
-python -m experiments.expkit.synth.cli_synth apply-audit \
-    --audit experiments/data/audit --synth experiments/data/drafting/synth --out experiments/data/audit
+python -m experiments.expkit.audit apply-audit \
+    --audit experiments/data/audit --diff experiments/data/drafting/audit-diff --out experiments/data/audit
 python -m experiments e2-eval --version pooled
 ```
 

@@ -224,3 +224,43 @@ def build_calibration_set(
     (out.parent / "calibration-meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    from experiments.expkit import inputs
+    from experiments.expkit.analysis import spans
+    from experiments.expkit.gold import DEFAULT_GOLD_BY_VERSION
+
+    ap = argparse.ArgumentParser(
+        prog="python -m experiments.scoring.calibration_set",
+        description="生成裁判校准题集约 50 条（离线；人填 human_verdict.score 后交 scoring.judge_calibration）",
+    )
+    ap.add_argument("--merged", required=True,
+                    help="E2 审计两份预裁决表比对后的目录（含 merged-relations.csv、merged-statements.csv）")
+    ap.add_argument("--qa", required=True, help="qa.jsonl 路径")
+    ap.add_argument("--gold", default=DEFAULT_GOLD_BY_VERSION["synth-draft"],
+                    help="事实保留一档取题的金标目录（缺省：空跑草稿 experiments/data/drafting/synth-draft）")
+    ap.add_argument("--out", required=True, help="题集输出路径（calibration-set.jsonl）")
+    ap.add_argument("--sources", default=None, help="原书解析根目录（默认仓库根，用于填充证据跨度原文）")
+    ap.add_argument("--answers", default=None, help="可选：真实 QA answers.csv 路径（填充多跳题待评答案）")
+    args = ap.parse_args(argv)
+
+    src_root = Path(args.sources) if args.sources else inputs.REPO_ROOT
+    resolver = spans.make_resolver(src_root)
+    qa_ans_map: dict[str, str] = {}
+    if args.answers and Path(args.answers).is_file():
+        for r in inputs.read_csv_rows(Path(args.answers)):
+            if r.get("question_id") and r.get("answer"):
+                qa_ans_map[r["question_id"]] = r["answer"]
+    out = build_calibration_set(
+        args.merged, args.qa, args.out, resolver=resolver, qa_answers=qa_ans_map or None, gold_dir=args.gold
+    )
+    meta = json.loads((Path(out).parent / "calibration-meta.json").read_text(encoding="utf-8"))
+    print(f"OK {out}：{meta['actual']}（requested={meta['requested']}）")
+    print("自查：逐条填 human_verdict.score（0/1）后喂 scoring.judge_calibration --set")
+
+
+if __name__ == "__main__":
+    main()

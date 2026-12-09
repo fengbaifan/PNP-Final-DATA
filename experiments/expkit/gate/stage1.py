@@ -14,7 +14,7 @@ from pathlib import Path
 
 from experiments.expkit import matrix, run_bundle
 from experiments.expkit.gate import runpack
-from experiments.expkit.synth.text_windows import DEFAULT_WINDOWS_DIR
+from experiments.expkit.text_windows import DEFAULT_WINDOWS_DIR
 
 STAGES = ("Stage2-Run", "Stage1-Dryrun")
 

@@ -5,7 +5,7 @@
 
 每条记录带 `object`（对象编号）、`action`（动作）、`by`（审定人）、`at`（时间）和这个动作的附带内容。对象编号的写法说明它是什么：
 断言 `{页块}:{编号}`、实体 `{页块}:e{编号}`、提及 `{页块}:m{编号}`，人工补录的分别是 `n`、`ne`、`nm`，池化的是 `p`、`pe`。
-这里只管结构；引用了不存在的编号由建库时（`gold_build`）报错。
+这里只管结构；引用了不存在的编号由建库时（`build_tables`）报错。
 """
 from __future__ import annotations
 
@@ -17,13 +17,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator, model_validator
 
 from experiments.expkit.entity_types import MENTION_TYPE_ALLOWED
-from experiments.expkit.gold import page_order
-from experiments.expkit.synth.candidates.schemas import (
-    QualifiersOut,
-    StatementOut,
-    looks_like_entity_id,
-    pydantic_problems,
-)
+from experiments.expkit.gold import kind_of, looks_like_entity_id
+from experiments.expkit.goldbuild.schemas import QualifiersOut, StatementOut, pydantic_problems
+from experiments.expkit.text_windows import page_order
 
 PAGES_SUBDIR = "adjudication-pages"
 MAIN_FILE = "adjudication-record.jsonl"
@@ -37,18 +33,7 @@ ACTIONS_BY_KIND = {
 }
 KIND_NAME = {"statement": "断言", "entity": "实体", "mention": "提及"}
 
-_ID_RE = re.compile(r"^c\d+-\d+:(ne|pe|nm|n|p|e|m)?(\d+)$")
 _PAGE_FILE_RE = re.compile(r"^c\d+-\d+\.jsonl$")
-_KIND_BY_PREFIX = {"": "statement", "n": "statement", "p": "statement",
-                   "e": "entity", "ne": "entity", "pe": "entity", "m": "mention", "nm": "mention"}
-
-
-def kind_of(object_id: str) -> str:
-    """对象编号说明它是什么：statement、entity 或 mention。"""
-    match = _ID_RE.fullmatch(object_id) if isinstance(object_id, str) else None
-    if not match:
-        raise ValueError(f"对象编号 {object_id!r} 须形如「页块:编号」（如 c7-10:e7、c7-10:010）")
-    return _KIND_BY_PREFIX[match.group(1) or ""]
 
 
 class _Model(BaseModel):
