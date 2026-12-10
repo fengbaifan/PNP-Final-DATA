@@ -6,7 +6,7 @@ import pytest
 from candidate_fixture import (
     BAD_MENTIONS, BAD_STATEMENTS, MENTIONS_2, MENTIONS_A, MENTIONS_B, STATEMENTS_A, FakeCandidateClient, _mentions,
     write_raw_outputs, write_windows)
-from experiments.expkit.goldbuild.candidates.extract import extract_entities, extract_statements
+from experiments.expkit.goldbuild.candidates.extract import BatchOptions, extract_entities, extract_statements
 
 PROMPTS = "experiments/configs/prompts/preannotate"
 
@@ -20,7 +20,8 @@ def _entities_for_both_roles(tmp_path):
     windows, raw = write_windows(tmp_path), tmp_path / "raw"
     for role, rows in (("annot_a", MENTIONS_A), ("annot_b", MENTIONS_B)):
         client = FakeCandidateClient(good={("entities", "c7-01"): _mentions(rows)})
-        extract_entities(windows / "windows-ch7.csv", client, raw / role / "entities/ch7", role=role, pages=["c7-01"])
+        extract_entities(windows / "windows-ch7.csv", client, raw / role / "entities/ch7",
+                         options=BatchOptions(pages=("c7-01",)))
     return windows, raw
 
 
@@ -52,7 +53,8 @@ def test_extract_entities_writes_raw_output_and_cost(tmp_path):
     windows = write_windows(tmp_path)
     fake = FakeCandidateClient()
     out = tmp_path / "raw/annot_a/entities/ch7"
-    assert extract_entities(windows / "windows-ch7.csv", fake, out, role="annot_a", pages=["c7-01"]) == {
+    assert extract_entities(windows / "windows-ch7.csv", fake, out,
+                            options=BatchOptions(pages=("c7-01",))) == {
         "done": 1, "failed": 0, "calls": 1, "rejected": 0}
     rec = _read(out / "01.json")
     assert list(rec) == ["page", "segment_id", "accepted", "problems", "usage", "seconds", "rejected"]
@@ -69,11 +71,13 @@ def test_extract_entities_retries_with_problems_and_resumes(tmp_path):
     windows = write_windows(tmp_path)
     fake = FakeCandidateClient(replies={("entities", "c7-01"): [BAD_MENTIONS]})
     out = tmp_path / "raw/annot_a/entities/ch7"
-    assert extract_entities(windows / "windows-ch7.csv", fake, out, role="annot_a", pages=["c7-01"]) == {
+    assert extract_entities(windows / "windows-ch7.csv", fake, out,
+                            options=BatchOptions(pages=("c7-01",))) == {
         "done": 1, "failed": 0, "calls": 2, "rejected": 0}
     feedback = fake.seen[1][-1]["content"]
     assert "以下问题需修正" in feedback and "mentions.0" in feedback and "未逐字出现" in feedback
-    assert extract_entities(windows / "windows-ch7.csv", fake, out, role="annot_a", pages=["c7-01"])["calls"] == 0
+    assert extract_entities(windows / "windows-ch7.csv", fake, out,
+                            options=BatchOptions(pages=("c7-01",)))["calls"] == 0
     assert fake.n == 2
 
 
@@ -81,7 +85,8 @@ def test_extract_entities_records_failure_when_retries_are_exhausted(tmp_path):
     windows = write_windows(tmp_path)
     fake = FakeCandidateClient(replies={("entities", "c7-01"): [BAD_MENTIONS] * 3})
     out = tmp_path / "raw/annot_a/entities/ch7"
-    assert extract_entities(windows / "windows-ch7.csv", fake, out, role="annot_a", retries=2, pages=["c7-01"]) == {
+    assert extract_entities(windows / "windows-ch7.csv", fake, out,
+                            options=BatchOptions(validation_retries=2, pages=("c7-01",))) == {
         "done": 0, "failed": 1, "calls": 3, "rejected": 0}
     rec = _read(out / "01.json")
     assert rec["accepted"] is None and rec["problems"]
@@ -92,21 +97,22 @@ def test_extract_statements_skips_pages_whose_entity_outputs_are_not_ready(tmp_p
     windows, raw = write_windows(tmp_path), tmp_path / "raw"
     for role, rows in (("annot_a", MENTIONS_A), ("annot_b", MENTIONS_B)):       # 夹具页：两个角色都通过
         extract_entities(windows / "windows-ch7.csv", FakeCandidateClient(good={("entities", "c7-01"): _mentions(rows)}),
-                         raw / role / "entities/ch7", role=role, pages=["c7-01"])
+                         raw / role / "entities/ch7", options=BatchOptions(pages=("c7-01",)))
     # 第二页：annot_b 没有输出；annot_a 重试用尽仍没通过
     bad = FakeCandidateClient(replies={("entities", "c7-02"): [BAD_MENTIONS] * 3})
-    extract_entities(windows / "windows-ch7.csv", bad, raw / "annot_a/entities/ch7", role="annot_a", pages=["c7-02"])
+    extract_entities(windows / "windows-ch7.csv", bad, raw / "annot_a/entities/ch7",
+                     options=BatchOptions(pages=("c7-02",)))
     client, out = FakeCandidateClient(), raw / "annot_a/statements/ch7"
-    summary = extract_statements(windows / "windows-ch7.csv", raw, client, out, role="annot_a")
+    summary = extract_statements(windows / "windows-ch7.csv", raw, client, out)
     assert summary == {"done": 1, "failed": 1, "calls": 1, "rejected": 0, "blocked": ["c7-02（annot_a、annot_b）"]}
     assert len(client.seen) == 1 and "Rome with Antonio Ruffo" not in client.seen[0][0]["content"]
     assert not (out / "02.json").exists()
     # 第 1 步补齐之后重跑：只做第二页
     for role in ("annot_a", "annot_b"):
         extract_entities(windows / "windows-ch7.csv", FakeCandidateClient(good={("entities", "c7-02"): _mentions(MENTIONS_2)}),
-                         raw / role / "entities/ch7", role=role, pages=["c7-02"])
+                         raw / role / "entities/ch7", options=BatchOptions(pages=("c7-02",)))
     again = FakeCandidateClient()
-    summary = extract_statements(windows / "windows-ch7.csv", raw, again, out, role="annot_a")
+    summary = extract_statements(windows / "windows-ch7.csv", raw, again, out)
     assert summary == {"done": 2, "failed": 0, "calls": 1, "rejected": 0, "blocked": []}
     assert "Rome with Antonio Ruffo" in again.seen[0][0]["content"]
 
@@ -117,7 +123,8 @@ def test_an_item_with_a_structural_error_is_rejected_on_its_own(tmp_path):
     broken = _mentions([*MENTIONS_A[:3], ("Rome", "place", "g9", "he went to Paris"), *MENTIONS_A[3:]])
     client = FakeCandidateClient(good={("entities", "c7-01"): broken})
     out = tmp_path / "raw/annot_a/entities/ch7"
-    summary = extract_entities(windows / "windows-ch7.csv", client, out, role="annot_a", retries=1, pages=["c7-01"])
+    summary = extract_entities(windows / "windows-ch7.csv", client, out,
+                               options=BatchOptions(validation_retries=1, pages=("c7-01",)))
     assert summary == {"done": 1, "failed": 0, "calls": 2, "rejected": 1}
     record = _read(out / "01.json")
     assert [m["text"] for m in record["accepted"]["mentions"]] == [m[0] for m in MENTIONS_A]
@@ -130,7 +137,8 @@ def test_extract_statements_renders_entity_list_and_writes_raw(tmp_path):
     windows, raw = _entities_for_both_roles(tmp_path)
     client = FakeCandidateClient()
     out = raw / "annot_a/statements/ch7"
-    assert extract_statements(windows / "windows-ch7.csv", raw, client, out, role="annot_a", pages=["c7-01"]) == {
+    assert extract_statements(windows / "windows-ch7.csv", raw, client, out,
+                              options=BatchOptions(pages=("c7-01",))) == {
         "done": 1, "failed": 0, "calls": 1, "rejected": 0, "blocked": []}
     prompt = client.seen[0][0]["content"]
     assert "e5 | Pietro Tacca | person | Pietro Tacca" in prompt
@@ -144,7 +152,7 @@ def test_extract_statements_rejects_id_like_attribute_object_then_succeeds(tmp_p
     windows, raw = _entities_for_both_roles(tmp_path)
     client = FakeCandidateClient(replies={("statements", "c7-01"): [BAD_STATEMENTS]})
     assert extract_statements(windows / "windows-ch7.csv", raw, client, raw / "annot_a/statements/ch7",
-                              role="annot_a", pages=["c7-01"]) == {"done": 1, "failed": 0, "calls": 2, "rejected": 0, "blocked": []}
+                              options=BatchOptions(pages=("c7-01",))) == {"done": 1, "failed": 0, "calls": 2, "rejected": 0, "blocked": []}
     assert "e18" in client.seen[1][-1]["content"]
 
 
@@ -153,17 +161,18 @@ def test_statements_are_redone_when_the_entity_list_they_were_built_on_changes(t
     windows, raw = _entities_for_both_roles(tmp_path)
     out = raw / "annot_a/statements/ch7"
     first = extract_statements(windows / "windows-ch7.csv", raw, FakeCandidateClient(), out,
-                               role="annot_a", pages=["c7-01"])
+                               options=BatchOptions(pages=("c7-01",)))
     assert first == {"done": 1, "failed": 0, "calls": 1, "rejected": 0, "blocked": []}
     without_picture = [m for i, m in enumerate(MENTIONS_B) if i != 3]          # 少一处提法，后面的实体编号整体前移
     redo = FakeCandidateClient(good={("entities", "c7-01"): _mentions(without_picture)})
     (raw / "annot_b/entities/ch7/01.json").unlink()                  # 重做第 1 步：先去掉旧的实体输出
     extract_entities(windows / "windows-ch7.csv", redo, raw / "annot_b/entities/ch7",
-                     role="annot_b", pages=["c7-01"])
+                     options=BatchOptions(pages=("c7-01",)))
     again = FakeCandidateClient(good={("statements", "c7-01"): {"statements": [
         {"subject": "e4", "predicate": "travelled_to", "object": "e5", "kind": "relation",
          "qualifiers": {}, "evidence": "wished to come to London"}]}})
-    summary = extract_statements(windows / "windows-ch7.csv", raw, again, out, role="annot_a", pages=["c7-01"])
+    summary = extract_statements(windows / "windows-ch7.csv", raw, again, out,
+                                 options=BatchOptions(pages=("c7-01",)))
     assert summary == {"done": 1, "failed": 0, "calls": 1, "rejected": 0, "blocked": []}
     assert "e4 | Pietro Tacca | person | Pietro Tacca" in again.seen[0][0]["content"]
     record = json.loads((out / "01.json").read_text(encoding="utf-8"))
@@ -178,8 +187,8 @@ def test_truncated_model_output_is_retried_then_recorded_as_failed(tmp_path):
     truncated = ('{"mentions": [{"text": "Guercino", "type": "person", "group": "g1", "context": "wrote to Guercino in"}, '
                  '{"text": "London", "type": "place", "group": "g2", "context": "come to London, but"}')
     client = TruncatingClient(truncated)
-    summary = extract_entities(windows / "windows-ch7.csv", client, out, role="annot_a",
-                               retries=1, pages=["c7-01"])
+    summary = extract_entities(windows / "windows-ch7.csv", client, out,
+                               options=BatchOptions(validation_retries=1, pages=("c7-01",)))
     assert summary == {"done": 0, "failed": 1, "calls": 2, "rejected": 0}
     record = json.loads((out / "01.json").read_text(encoding="utf-8"))
     assert record["accepted"] is None and any("截断" in p for p in record["problems"])
@@ -205,7 +214,7 @@ def test_statements_that_fail_grounding_are_recorded_not_discarded_with_the_page
         {"subject": "e1", "predicate": "saw", "object": "e2", "kind": "relation", "qualifiers": {}, "evidence": "they met in Rome"}]}
     client = FakeCandidateClient(good={("statements", "c7-01"): good})
     summary = extract_statements(windows / "windows-ch7.csv", raw, client, raw / "annot_a/statements/ch7",
-                                role="annot_a", pages=["c7-01"])
+                                options=BatchOptions(pages=("c7-01",)))
     assert summary == {"done": 1, "failed": 0, "calls": 3, "rejected": 1, "blocked": []}
     record = json.loads((raw / "annot_a/statements/ch7/01.json").read_text(encoding="utf-8"))
     assert [s["predicate"] for s in record["accepted"]["statements"]] == ["travelled_to", "was a"]
@@ -214,7 +223,7 @@ def test_statements_that_fail_grounding_are_recorded_not_discarded_with_the_page
     assert record["problems"] is None
     # 再跑一次不再调用模型；生成候选时这一页照常生成，汇总里记着被拒的条目
     assert extract_statements(windows / "windows-ch7.csv", raw, FakeCandidateClient(), raw / "annot_a/statements/ch7",
-                             role="annot_a", pages=["c7-01"])["calls"] == 0
+                             options=BatchOptions(pages=("c7-01",)))["calls"] == 0
     write_raw_outputs(raw, {("statements", "annot_a"): "keep"})
     build_candidates(windows, raw, tmp_path / "out", (7,), pages=["c7-01"])
     manifest = json.loads((tmp_path / "out/manifest.json").read_text(encoding="utf-8"))
@@ -226,7 +235,8 @@ def test_extract_statements_needs_both_roles_for_the_entity_list(tmp_path):
     windows, raw = _entities_for_both_roles(tmp_path)
     with pytest.raises(ValueError, match="恰好两个角色"):
         extract_statements(windows / "windows-ch7.csv", raw, FakeCandidateClient(),
-                           raw / "annot_a/statements/ch7", role="annot_a", roles=("annot_a",), pages=["c7-01"])
+                           raw / "annot_a/statements/ch7", roles=("annot_a",),
+                           options=BatchOptions(pages=("c7-01",)))
 
 
 def test_citation_authors_in_source_notes_are_not_entities(tmp_path):
@@ -244,8 +254,8 @@ def test_citation_authors_in_source_notes_are_not_entities(tmp_path):
         {"text": "Pietro Tacca", "type": "person", "group": "g1", "context": "Pietro Tacca wished to"},
         {"text": "Passeri", "type": "person", "group": "g2", "context": "1 Passeri, p. 28"}]}})
     out = tmp_path / "raw/annot_a/entities/ch7"
-    assert extract_entities(windows / "windows-ch7.csv", client, out, role="annot_a", retries=1,
-                            pages=["c7-01"]) == {"done": 1, "failed": 0, "calls": 2, "rejected": 1}
+    assert extract_entities(windows / "windows-ch7.csv", client, out,
+                            options=BatchOptions(validation_retries=1, pages=("c7-01",))) == {"done": 1, "failed": 0, "calls": 2, "rejected": 1}
     assert "mentions.1: 「Passeri」是出处注" in client.seen[1][-1]["content"]          # 重试时已经告诉模型
     record = _read(out / "01.json")
     assert [m["text"] for m in record["accepted"]["mentions"]] == ["Pietro Tacca"]
@@ -261,8 +271,8 @@ def test_items_hidden_behind_a_structural_error_are_checked_once_it_is_dropped(t
         {"text": "Paris", "type": "place", "group": "g3", "context": "he went to France"},
         {"text": "Passeri", "type": "person", "group": "g4", "context": "1 Passeri, p. 28"}]}})
     out = tmp_path / "raw/annot_a/entities/ch7"
-    assert extract_entities(windows / "windows-ch7.csv", client, out, role="annot_a", retries=1,
-                            pages=["c7-01"]) == {"done": 1, "failed": 0, "calls": 2, "rejected": 2}
+    assert extract_entities(windows / "windows-ch7.csv", client, out,
+                            options=BatchOptions(validation_retries=1, pages=("c7-01",))) == {"done": 1, "failed": 0, "calls": 2, "rejected": 2}
     record = _read(out / "01.json")
     assert [m["text"] for m in record["accepted"]["mentions"]] == ["Pietro Tacca", "London"]
     assert sorted(x["mention"]["text"] for x in record["rejected"]) == ["Paris", "Passeri"]
@@ -272,5 +282,5 @@ def test_negative_retries_is_rejected(tmp_path):
     windows = write_windows(tmp_path)
     with pytest.raises(ValueError, match="retries"):
         extract_entities(windows / "windows-ch7.csv", FakeCandidateClient(), tmp_path / "raw",
-                         role="annot_a", retries=-1, pages=["c7-01"])
+                         options=BatchOptions(validation_retries=-1, pages=("c7-01",)))
     assert not (tmp_path / "raw/01.json").exists()

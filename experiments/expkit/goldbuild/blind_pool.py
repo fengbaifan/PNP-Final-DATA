@@ -26,7 +26,9 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from experiments.expkit import inputs, matrix, run_bundle
 from experiments.expkit.entity_types import MENTION_TYPE_ALLOWED
@@ -54,7 +56,7 @@ SHEET_HEADER = [
 VERDICTS = ("accept", "reject")
 
 
-def _norm(s) -> str:
+def _norm(s: Any) -> str:
     return " ".join(unicodedata.normalize("NFKC", str(s or "")).casefold().split())
 
 
@@ -273,102 +275,137 @@ def _run_id_of(contrib: dict) -> str:
     return contrib.get("run_id") or Path(contrib.get("run_dir", "")).name
 
 
-def apply_blind_pool(
-    sheet_csv: Path | str,
-    secret_json: Path | str,
-    gold_v1_dir: Path | str,
-    out_gold_v1_1_dir: Path | str,
-    *,
-    runs_root: Path | str | None = None,
-    windows_dir: Path | str | None = None,
-) -> dict:
-    """把审定通过的遗漏正例写回金标，输出完整的 `gold/pooled`，并把新增的配对同步传播到各参评轮次。
+def _mentioned_in_quote(entity: dict[str, Any], key: str, page_id: str, start: int, end: int) -> bool:
+    return any(
+        m["id"].startswith(f"{page_id}:") and _norm(m["text"]) == key
+        and start <= m["start"] and m["end"] <= end
+        for m in entity["mentions"]
+    )
 
-    输出目录是一份完整的金标：`entities.jsonl`、`statements.jsonl` 是审定金标加上采纳的记录，`entity_matches.csv`
-    是审定金标的匹配表加上新补的配对；另写 `blind_pool_audit.json`。全部采纳项都核对过了才写盘。
-    """
-    gold_v1_dir, out_dir = Path(gold_v1_dir), Path(out_gold_v1_1_dir)
-    if windows_dir is None or not Path(windows_dir).is_dir():
-        raise FileNotFoundError(f"apply 须给 --windows（窗口表目录）：采纳的池化项要靠页块正文定位证据，收到 {windows_dir!r}")
-    gold = load_gold(gold_v1_dir)
-    matches = [dict(m) for m in load_matches(gold_v1_dir)]
-    pages = load_pages(windows_dir)
-    sheet_rows = inputs.read_csv_rows(Path(sheet_csv))
-    secret = json.loads(Path(secret_json).read_text(encoding="utf-8"))["items"]
-    sibling_runs = _discover_sibling_runs(secret, runs_root)
 
-    entities: list[dict] = [dict(entity, pages=list(entity["pages"]), mentions=[dict(m) for m in entity["mentions"]])
-                            for entity in gold.entities]
-    statements: list[dict] = [dict(statement) for statement in gold.statements]
+def _match_scope(match: dict[str, Any]) -> tuple[str, str, str, int]:
+    return (match["track"], match["system"], match["run_id"], match["chapter"])
 
-    # 一对一：同一轮、同一章里，一个金标实体、一个系统实体各只能占一次
-    scope_of = lambda m: (m["track"], m["system"], m["run_id"], m["chapter"])  # noqa: E731
-    existing = {(*scope_of(m), m["gold_id"], m["sys_id"]) for m in matches}
-    used_gold: dict[tuple, set[str]] = {}
-    used_sys: dict[tuple, set[str]] = {}
-    paired_to: dict[tuple, dict[str, set[str]]] = {}     #（轨, 系统, 轮次, 章）→ {系统实体编号: {配到的金标实体编号}}
-    for m in matches:
-        if m["confirmed"]:
-            scope = scope_of(m)
-            used_gold.setdefault(scope, set()).add(m["gold_id"])
-            used_sys.setdefault(scope, set()).add(m["sys_id"])
-            paired_to.setdefault(scope, {}).setdefault(m["sys_id"], set()).add(m["gold_id"])
 
-    def _add_match_if_free(track: str, system: str, run_id: str, chapter: int, gid: str, sid: str, reason: str) -> bool:
+@dataclass
+class _PoolApplyState:
+    """应用单盲裁决过程中的可变状态（金标实体、断言、配对及自增编号计数器）。"""
+
+    pages: dict[str, dict[str, Any]]
+    entities: list[dict[str, Any]]
+    statements: list[dict[str, Any]]
+    matches: list[dict[str, Any]]
+    existing_matches: set[tuple[str, str, str, int, str, str]] = field(default_factory=set)
+    used_gold: dict[tuple[str, str, str, int], set[str]] = field(default_factory=dict)
+    used_sys: dict[tuple[str, str, str, int], set[str]] = field(default_factory=dict)
+    paired_to: dict[tuple[str, str, str, int], dict[str, set[str]]] = field(default_factory=dict)
+    statement_numbers: Counter[str] = field(default_factory=Counter)
+    entity_numbers: Counter[str] = field(default_factory=Counter)
+    mention_numbers: Counter[str] = field(default_factory=Counter)
+
+    @classmethod
+    def from_gold(cls, gold_dir: Path, pages: dict[str, dict[str, Any]]) -> _PoolApplyState:
+        gold = load_gold(gold_dir)
+        matches = [dict(m) for m in load_matches(gold_dir)]
+        entities = [
+            dict(entity, pages=list(entity["pages"]), mentions=[dict(m) for m in entity["mentions"]])
+            for entity in gold.entities
+        ]
+        statements = [dict(statement) for statement in gold.statements]
+        state = cls(pages=pages, entities=entities, statements=statements, matches=matches)
+
+        # 一对一：同一轮、同一章里，一个金标实体、一个系统实体各只能占一次
+        state.existing_matches = {(*_match_scope(m), m["gold_id"], m["sys_id"]) for m in matches}
+        for m in matches:
+            if m["confirmed"]:
+                scope = _match_scope(m)
+                state.used_gold.setdefault(scope, set()).add(m["gold_id"])
+                state.used_sys.setdefault(scope, set()).add(m["sys_id"])
+                state.paired_to.setdefault(scope, {}).setdefault(m["sys_id"], set()).add(m["gold_id"])
+
+        for entity in entities:
+            page_id = entity["id"].split(":")[0]
+            state.entity_numbers[page_id] = max(_numbers_in_use([entity["id"]], f"{page_id}:pe"), default=0)
+            for mention in entity["mentions"]:
+                mention_page = mention["id"].split(":")[0]
+                state.mention_numbers[mention_page] = max(
+                    _numbers_in_use([mention["id"]], f"{mention_page}:m"), default=0
+                )
+        for statement in statements:
+            page_id = statement["id"].split(":")[0]
+            state.statement_numbers[page_id] = max(_numbers_in_use([statement["id"]], f"{page_id}:p"), default=0)
+        return state
+
+    def add_match_if_free(
+        self,
+        track: str,
+        system: str,
+        run_id: str,
+        chapter: int,
+        gid: str,
+        sid: str,
+        reason: str,
+    ) -> bool:
         scope = (track, system, run_id, chapter)
         mkey = (*scope, gid, sid)
-        if mkey in existing:
+        if mkey in self.existing_matches:
             return True
-        if gid in used_gold.get(scope, set()) or sid in used_sys.get(scope, set()):
+        if gid in self.used_gold.get(scope, set()) or sid in self.used_sys.get(scope, set()):
             return False
-        existing.add(mkey)
-        used_gold.setdefault(scope, set()).add(gid)
-        used_sys.setdefault(scope, set()).add(sid)
-        matches.append({"track": track, "system": system, "run_id": run_id, "chapter": chapter, "gold_id": gid,
-                        "sys_id": sid, "match_type": "exact", "tier": "blind_pool", "confirmed": True, "reason": reason})
+        self.existing_matches.add(mkey)
+        self.used_gold.setdefault(scope, set()).add(gid)
+        self.used_sys.setdefault(scope, set()).add(sid)
+        self.matches.append({
+            "track": track, "system": system, "run_id": run_id, "chapter": chapter,
+            "gold_id": gid, "sys_id": sid, "match_type": "exact", "tier": "blind_pool",
+            "confirmed": True, "reason": reason,
+        })
         return True
 
-    def _same_named(chapter: int | None, key: str) -> list[dict]:
+    def same_named_entities(self, chapter: int | None, key: str) -> list[dict[str, Any]]:
         """名称或某处提及的写法归一化之后等于 `key` 的金标实体；`chapter` 给了就只要在这一章有页块的。"""
-        return [e for e in entities
-                if key in {_norm(e["name"]), *(_norm(m["text"]) for m in e["mentions"])}
-                and (chapter is None or any(chapter_of(p) == chapter for p in e["pages"]))]
+        return [
+            e for e in self.entities
+            if key in {_norm(e["name"]), *(_norm(m["text"]) for m in e["mentions"])}
+            and (chapter is None or any(chapter_of(p) == chapter for p in e["pages"]))
+        ]
 
-    def _mentioned_in_quote(entity: dict, key: str, page_id: str, start: int, end: int) -> bool:
-        return any(m["id"].startswith(f"{page_id}:") and _norm(m["text"]) == key
-                   and start <= m["start"] and m["end"] <= end for m in entity["mentions"])
+    def next_statement_id(self, page_id: str) -> str:
+        self.statement_numbers[page_id] += 1
+        return f"{page_id}:p{self.statement_numbers[page_id]}"
 
-    statement_numbers: Counter = Counter()      # 各页块已用到的池化断言编号、池化实体编号、提及编号
-    entity_numbers: Counter = Counter()
-    mention_numbers: Counter = Counter()
-    for entity in entities:
-        page_id = entity["id"].split(":")[0]
-        entity_numbers[page_id] = max(_numbers_in_use([entity["id"]], f"{page_id}:pe"), default=0)
-        for mention in entity["mentions"]:
-            mention_page = mention["id"].split(":")[0]
-            mention_numbers[mention_page] = max(_numbers_in_use([mention["id"]], f"{mention_page}:m"), default=0)
-    for statement in statements:
-        page_id = statement["id"].split(":")[0]
-        statement_numbers[page_id] = max(_numbers_in_use([statement["id"]], f"{page_id}:p"), default=0)
-
-    def _endpoint(name: str, sid_key: str, type_: str, *, pid: str, chapter: int, page_id: str, start: int, end: int,
-                  contributors: list[dict]) -> str:
+    def resolve_endpoint(
+        self,
+        name: str,
+        sid_key: str,
+        type_: str,
+        *,
+        pid: str,
+        chapter: int,
+        page_id: str,
+        start: int,
+        end: int,
+        contributors: list[dict[str, Any]],
+    ) -> str:
         """采纳项的一个端点：贡献方的配对，其次同名的金标实体，都没有就新建。"""
-        # 贡献方那一轮里这个系统实体在这一章配到了哪个金标实体
+        # ① 贡献方那一轮里这个系统实体在这一章配到了哪个金标实体
         paired: dict[str, list[str]] = {}
         for contrib in contributors:
             scope = (contrib.get("track", ""), contrib["system"], _run_id_of(contrib), chapter)
-            for gid in paired_to.get(scope, {}).get(contrib[sid_key], ()):
+            for gid in self.paired_to.get(scope, {}).get(contrib[sid_key], ()):
                 paired.setdefault(gid, []).append(contrib["system"])
         if paired:
             if len(paired) > 1:
                 detail = "、".join(f"{gid}（{'、'.join(systems)}）" for gid, systems in paired.items())
-                raise ValueError(f"{pid}：「{name}」在几个系统的匹配表里配到了不同的金标实体：{detail}；"
-                                 "这条池化项的端点没法定，请先核对这些配对")
+                raise ValueError(
+                    f"{pid}：「{name}」在几个系统的匹配表里配到了不同的金标实体：{detail}；"
+                    "这条池化项的端点没法定，请先核对这些配对"
+                )
             return next(iter(paired))
-        # 同名的金标实体：先在这一章里找；同名的有多个时，取证据引文里有它提及的那个
+
+        # ② 本章同名的金标实体：有多个时取证据引文里有它提及的那个
         key = _norm(name)
-        candidates = _same_named(chapter, key)
+        candidates = self.same_named_entities(chapter, key)
         if candidates:
             if len(candidates) == 1:
                 return candidates[0]["id"]
@@ -378,49 +415,151 @@ def apply_blind_pool(
             how = "证据引文里同时出现了其中几个的提及" if in_quote else "证据引文里没有出现它的提及"
             raise ValueError(
                 f"{pid}：「{name}」在这一章里有 {len(candidates)} 个同名的金标实体"
-                f"（{'、'.join(e['id'] for e in candidates)}），{how}，分不清是哪一个；请把引文改成含有它的那一句")
-        # 别的章的同名实体：恰好一个、而且名称出现在证据引文里才沿用，并把名称在引文里的出现加成它在证据页块上的一处提及
+                f"（{'、'.join(e['id'] for e in candidates)}），{how}，分不清是哪一个；请把引文改成含有它的那一句"
+            )
+
+        # ③ 跨章同名实体：恰好一个且名称出现在证据引文里才沿用，并把名称在引文里的出现加成它在证据页块上的一处提及
         # （评分按章取配对，它在这一章没有页块就永远配不上）；多于一个或名称不在引文里就报错，不替人挑
-        elsewhere = [e for e in _same_named(None, key) if chapter not in {chapter_of(p) for p in e["pages"]}]
+        elsewhere = [e for e in self.same_named_entities(None, key) if chapter not in {chapter_of(p) for p in e["pages"]}]
         if elsewhere:
             if len(elsewhere) > 1:
                 raise ValueError(
                     f"{pid}：「{name}」在别的章里有 {len(elsewhere)} 个同名的金标实体"
-                    f"（{'、'.join(e['id'] for e in elsewhere)}），分不清是哪一个；请核对主宾名称与证据引文")
+                    f"（{'、'.join(e['id'] for e in elsewhere)}），分不清是哪一个；请核对主宾名称与证据引文"
+                )
             entity = elsewhere[0]
-            hit = _form_pattern(name).search(pages[page_id]["text"][start:end])
+            hit = _form_pattern(name).search(self.pages[page_id]["text"][start:end])
             if not hit:
                 raise ValueError(
                     f"{pid}：「{name}」只在别的章有金标实体（{entity['id']}），而证据引文里没有出现这个名称，"
-                    "没法把它挂到这一页块上；请核对主宾名称与证据引文")
+                    "没法把它挂到这一页块上；请核对主宾名称与证据引文"
+                )
             mention_start, mention_end = start + hit.start(), start + hit.end()
             if not any(m["id"].startswith(f"{page_id}:") and m["start"] == mention_start and m["end"] == mention_end
                        for m in entity["mentions"]):
-                mention_numbers[page_id] += 1
+                self.mention_numbers[page_id] += 1
                 entity["mentions"].append({
-                    "id": f"{page_id}:m{mention_numbers[page_id]}", "segment_id": pages[page_id]["segment_id"],
-                    "start": mention_start, "end": mention_end,
-                    "text": pages[page_id]["text"][mention_start:mention_end], "type": entity["type"],
+                    "id": f"{page_id}:m{self.mention_numbers[page_id]}",
+                    "segment_id": self.pages[page_id]["segment_id"],
+                    "start": mention_start,
+                    "end": mention_end,
+                    "text": self.pages[page_id]["text"][mention_start:mention_end],
+                    "type": entity["type"],
                 })
                 entity["pages"].append(page_id)
                 entity["pages"].sort(key=page_order)
             return entity["id"]
-        # 都没有：新建，用它的名称在证据引文里的出现作为第一处提及
-        hit = _form_pattern(name).search(pages[page_id]["text"][start:end])
+
+        # ④ 都没有：新建实体，用它的名称在证据引文里的出现作为第一处提及
+        hit = _form_pattern(name).search(self.pages[page_id]["text"][start:end])
         if not hit:
             raise ValueError(f"{pid}：「{name}」在证据引文里找不到，没法给它建第一处提及；请核对主宾名称与证据引文")
         mention_start, mention_end = start + hit.start(), start + hit.end()
-        entity_numbers[page_id] += 1
+        self.entity_numbers[page_id] += 1
         kind = type_ if type_ in MENTION_TYPE_ALLOWED else "other"
-        gid = f"{page_id}:pe{entity_numbers[page_id]}"
-        mention_numbers[page_id] += 1
-        entities.append({
-            "id": gid, "name": name, "type": kind, "pages": [page_id],
-            "mentions": [{"id": f"{page_id}:m{mention_numbers[page_id]}", "segment_id": pages[page_id]["segment_id"],
-                          "start": mention_start, "end": mention_end,
-                          "text": pages[page_id]["text"][mention_start:mention_end], "type": kind}],
+        gid = f"{page_id}:pe{self.entity_numbers[page_id]}"
+        self.mention_numbers[page_id] += 1
+        self.entities.append({
+            "id": gid,
+            "name": name,
+            "type": kind,
+            "pages": [page_id],
+            "mentions": [{
+                "id": f"{page_id}:m{self.mention_numbers[page_id]}",
+                "segment_id": self.pages[page_id]["segment_id"],
+                "start": mention_start,
+                "end": mention_end,
+                "text": self.pages[page_id]["text"][mention_start:mention_end],
+                "type": kind,
+            }],
         })
         return gid
+
+
+def _validate_evidence_quote(
+    row: dict[str, Any],
+    pid: str,
+    pages: dict[str, dict[str, Any]],
+) -> tuple[str, int, int]:
+    """校验采纳项的页块号与唯一证据引文，返回 `(page_id, start, end)`。"""
+    page_id = str(row.get("evidence_page") or "").strip()
+    if page_id not in pages:
+        raise ValueError(f"{pid}：evidence_page 须是窗口表里的页块编号，现在是 {page_id!r}")
+    text = pages[page_id]["text"]
+    hits = find_all_offsets(text, str(row.get("evidence_quote") or "").strip())
+    if not hits:
+        raise ValueError(
+            f"{pid}：evidence_quote 在 {page_id} 的正文里找不到，采纳的池化项必须带能定位的证据引文（原文逐字子串）"
+        )
+    if len(hits) > 1:
+        raise ValueError(
+            f"{pid}：evidence_quote 在 {page_id} 里出现 {len(hits)} 处，分不清指哪一处；"
+            "请把引文写长一些（带上前后文），让它只对应一处"
+        )
+    start, end = hits[0]
+    return page_id, start, end
+
+
+def _propagate_to_siblings(
+    state: _PoolApplyState,
+    sibling_runs: list[tuple[str, str, str, Path]],
+    contrib_scopes: set[tuple[str, str, str]],
+    windows_dir: Path | str,
+    chapter: int,
+    row: dict[str, Any],
+    s_gid: str,
+    o_gid: str,
+    pid: str,
+    propagated_rescues_by_system: dict[str, int],
+) -> None:
+    """没被抽中这一项、但同样抽出了相应实体的轮次：按名称恰好找到一个未占用的系统实体时补上配对。"""
+    for track, system, run_id, sib_dir in sibling_runs:
+        if (track, system, run_id) in contrib_scopes:
+            continue
+        projection = window_scope.project_run_to_window(sib_dir, windows_dir, chapters=(chapter,))
+        sib_ents, sib_meta = projection["entities"], projection["entity_meta"]
+        scope = (track, system, run_id, chapter)
+        for gid, target in ((s_gid, _norm(row["subj_name"])), (o_gid, _norm(row["obj_name"]))):
+            if not target or gid in state.used_gold.get(scope, set()):
+                continue
+            cands = [
+                eid for eid in sib_ents
+                if eid not in state.used_sys.get(scope, set())
+                and target in {_norm(x) for x in window_scope.entity_name_forms(eid, sib_ents, sib_meta)}
+            ]
+            if len(cands) == 1:
+                state.add_match_if_free(track, system, run_id, chapter, gid, cands[0], f"blind_pool_propagated:{pid}")
+        g2s_sib = {
+            m["gold_id"]: m["sys_id"] for m in state.matches
+            if _match_scope(m) == scope and m["confirmed"]
+        }
+        ms, mo = g2s_sib.get(s_gid), g2s_sib.get(o_gid)
+        if ms and mo and any({r["subject_id"], r["object_id"]} == {ms, mo} for r in projection["relations"]):
+            propagated_rescues_by_system[system] = propagated_rescues_by_system.get(system, 0) + 1
+
+
+def apply_blind_pool(
+    sheet_csv: Path | str,
+    secret_json: Path | str,
+    gold_v1_dir: Path | str,
+    out_gold_v1_1_dir: Path | str,
+    *,
+    runs_root: Path | str | None = None,
+    windows_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """把审定通过的遗漏正例写回金标，输出完整的 `gold/pooled`，并把新增的配对同步传播到各参评轮次。
+
+    输出目录是一份完整的金标：`entities.jsonl`、`statements.jsonl` 是审定金标加上采纳的记录，`entity_matches.csv`
+    是审定金标的匹配表加上新补的配对；另写 `blind_pool_audit.json`。全部采纳项都核对过了才写盘。
+    """
+    gold_v1_dir, out_dir = Path(gold_v1_dir), Path(out_gold_v1_1_dir)
+    if windows_dir is None or not Path(windows_dir).is_dir():
+        raise FileNotFoundError(f"apply 须给 --windows（窗口表目录）：采纳的池化项要靠页块正文定位证据，收到 {windows_dir!r}")
+    pages = load_pages(windows_dir)
+    state = _PoolApplyState.from_gold(gold_v1_dir, pages)
+    sheet_rows = inputs.read_csv_rows(Path(sheet_csv))
+    secret = json.loads(Path(secret_json).read_text(encoding="utf-8"))["items"]
+    sibling_runs = _discover_sibling_runs(secret, runs_root)
 
     accepted = rejected = 0
     rescued_by_system: dict[str, int] = {}
@@ -439,38 +578,37 @@ def apply_blind_pool(
         pred = str(row.get("canonical_pred") or "").strip()
         if not pred:
             raise ValueError(f"{pid}：采纳的池化项须填 canonical_pred")
-        page_id = str(row.get("evidence_page") or "").strip()
-        if page_id not in pages:
-            raise ValueError(f"{pid}：evidence_page 须是窗口表里的页块编号，现在是 {page_id!r}")
-        text = pages[page_id]["text"]
-        hits = find_all_offsets(text, str(row.get("evidence_quote") or "").strip())
-        if not hits:
-            raise ValueError(f"{pid}：evidence_quote 在 {page_id} 的正文里找不到，采纳的池化项必须带能定位的证据引文"
-                             "（原文逐字子串）")
-        if len(hits) > 1:
-            raise ValueError(f"{pid}：evidence_quote 在 {page_id} 里出现 {len(hits)} 处，分不清指哪一处；"
-                             "请把引文写长一些（带上前后文），让它只对应一处")
-        start, end = hits[0]
+        page_id, start, end = _validate_evidence_quote(row, pid, pages)
         chapter = chapter_of(page_id)
         contributors = list(sec.get("contributors", ()))
-        endpoint_of = lambda name, sid_key, type_: _endpoint(  # noqa: E731
-            name, sid_key, type_, pid=pid, chapter=chapter, page_id=page_id, start=start, end=end,
-            contributors=contributors)
-        s_gid = endpoint_of(row["subj_name"], "subject_id", str(row.get("subj_type") or sec.get("subj_type") or ""))
-        o_gid = endpoint_of(row["obj_name"], "object_id", str(row.get("obj_type") or sec.get("obj_type") or ""))
+
+        s_gid = state.resolve_endpoint(
+            row["subj_name"], "subject_id", str(row.get("subj_type") or sec.get("subj_type") or ""),
+            pid=pid, chapter=chapter, page_id=page_id, start=start, end=end, contributors=contributors,
+        )
+        o_gid = state.resolve_endpoint(
+            row["obj_name"], "object_id", str(row.get("obj_type") or sec.get("obj_type") or ""),
+            pid=pid, chapter=chapter, page_id=page_id, start=start, end=end, contributors=contributors,
+        )
         if s_gid == o_gid:
-            raise ValueError(f"{pid}：主语和宾语解析到了同一个金标实体（{s_gid}），这条池化项不是两个实体之间的关系；"
-                             "请改成 reject，或核对主宾名称")
+            raise ValueError(
+                f"{pid}：主语和宾语解析到了同一个金标实体（{s_gid}），这条池化项不是两个实体之间的关系；"
+                "请改成 reject，或核对主宾名称"
+            )
 
         if any(s["subject"] == s_gid and s["predicate"] == pred and s["object"] == o_gid
-               and s["id"].split(":")[0] == page_id for s in statements):
+               and s["id"].split(":")[0] == page_id for s in state.statements):
             already_in_gold.append(pid)          # 审定金标在这一页已经写了这条：只补配对，不重复加断言
         else:
-            statement_numbers[page_id] += 1
-            statements.append({
-                "id": f"{page_id}:p{statement_numbers[page_id]}", "segment_id": pages[page_id]["segment_id"],
-                "subject": s_gid, "predicate": pred, "object": o_gid, "kind": "relation", "qualifiers": {},
-                "evidence": {"start": start, "end": end, "quote": text[start:end]},
+            state.statements.append({
+                "id": state.next_statement_id(page_id),
+                "segment_id": pages[page_id]["segment_id"],
+                "subject": s_gid,
+                "predicate": pred,
+                "object": o_gid,
+                "kind": "relation",
+                "qualifiers": {},
+                "evidence": {"start": start, "end": end, "quote": pages[page_id]["text"][start:end]},
                 "origin": ["pooled"],
             })
 
@@ -480,39 +618,17 @@ def apply_blind_pool(
             contrib_scopes.add((track, system, run_id))
             rescued_by_system[system] = rescued_by_system.get(system, 0) + 1
             for gid, sid in ((s_gid, contrib["subject_id"]), (o_gid, contrib["object_id"])):
-                _add_match_if_free(track, system, run_id, chapter, gid, sid, f"blind_pool:{pid}")
+                state.add_match_if_free(track, system, run_id, chapter, gid, sid, f"blind_pool:{pid}")
 
-        # 没被抽中这一项、但同样抽出了相应实体的轮次：按名称恰好找到一个未占用的系统实体时补上配对
-        for track, system, run_id, sib_dir in sibling_runs:
-            if (track, system, run_id) in contrib_scopes:
-                continue
-            projection = window_scope.project_run_to_window(sib_dir, windows_dir, chapters=(chapter,))
-            sib_ents, sib_meta = projection["entities"], projection["entity_meta"]
-            scope = (track, system, run_id, chapter)
-            for gid, target in ((s_gid, _norm(row["subj_name"])), (o_gid, _norm(row["obj_name"]))):
-                if not target or gid in used_gold.get(scope, set()):
-                    continue
-                cands = [
-                    eid for eid in sib_ents
-                    if eid not in used_sys.get(scope, set())
-                    and target in {_norm(x) for x in window_scope.entity_name_forms(eid, sib_ents, sib_meta)}
-                ]
-                if len(cands) == 1:
-                    _add_match_if_free(track, system, run_id, chapter, gid, cands[0], f"blind_pool_propagated:{pid}")
-            g2s_sib = {
-                m["gold_id"]: m["sys_id"] for m in matches
-                if (m["track"], m["system"], m["run_id"], m["chapter"]) == scope and m["confirmed"]
-            }
-            ms, mo = g2s_sib.get(s_gid), g2s_sib.get(o_gid)
-            if ms and mo and any(
-                {r["subject_id"], r["object_id"]} == {ms, mo} for r in projection["relations"]
-            ):
-                propagated_rescues_by_system[system] = propagated_rescues_by_system.get(system, 0) + 1
+        _propagate_to_siblings(
+            state, sibling_runs, contrib_scopes, windows_dir, chapter, row, s_gid, o_gid, pid,
+            propagated_rescues_by_system,
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write_jsonl(out_dir / "entities.jsonl", entities)
-    _write_jsonl(out_dir / "statements.jsonl", statements)
-    write_matches(out_dir, matches)
+    _write_jsonl(out_dir / "entities.jsonl", state.entities)
+    _write_jsonl(out_dir / "statements.jsonl", state.statements)
+    write_matches(out_dir, state.matches)
     load_gold(out_dir)                       # 写出来的金标目录要读得回来：编号不重复、断言的端点都在
 
     audit = {
@@ -528,6 +644,7 @@ def apply_blind_pool(
     )
     return audit
 
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
 
@@ -535,24 +652,24 @@ def main(argv: list[str] | None = None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_b = sub.add_parser("build", help="从各参评系统首轮窗口子图抽样构建匿名盲审表")
-    p_b.add_argument("--runs", required=True, help="runs 根目录（如 experiments/data/runs）")
-    p_b.add_argument("--gold", required=True, help="审定金标目录（如 experiments/data/gold/adjudicated）")
-    p_b.add_argument("--windows", default=None, help="窗口目录（如 experiments/data/windows）")
-    p_b.add_argument("--out", required=True, help="盲审表与密钥输出目录")
+    p_b.add_argument("--runs", required=True, type=Path, help="runs 根目录（如 experiments/data/runs）")
+    p_b.add_argument("--gold", required=True, type=Path, help="审定金标目录（如 experiments/data/gold/adjudicated）")
+    p_b.add_argument("--windows", default=None, type=Path, help="窗口目录（如 experiments/data/windows）")
+    p_b.add_argument("--out", required=True, type=Path, help="盲审表与密钥输出目录")
     p_b.add_argument("--max-per-system", type=int, default=25)
     p_b.add_argument("--seed", type=int, default=20261124)
 
     p_a = sub.add_parser("apply", help="应用人工单盲裁决生成完整的 gold/pooled")
-    p_a.add_argument("--sheet", required=True, help="填妥 human_verdict 的 blind_pool_sheet.csv")
-    p_a.add_argument("--secret", required=True, help="pool_key_secret.json")
-    p_a.add_argument("--gold-in", required=True, help="输入 gold/adjudicated 目录")
-    p_a.add_argument("--gold-out", required=True, help="输出 gold/pooled 目录")
-    p_a.add_argument("--runs", default=None, help="可选：runs 根目录（用于向未抽中系统同步传播新增金标实体配对）")
-    p_a.add_argument("--windows", default=None, help="窗口目录：采纳的池化项要靠页块正文定位证据")
+    p_a.add_argument("--sheet", required=True, type=Path, help="填妥 human_verdict 的 blind_pool_sheet.csv")
+    p_a.add_argument("--secret", required=True, type=Path, help="pool_key_secret.json")
+    p_a.add_argument("--gold-in", required=True, type=Path, help="输入 gold/adjudicated 目录")
+    p_a.add_argument("--gold-out", required=True, type=Path, help="输出 gold/pooled 目录")
+    p_a.add_argument("--runs", default=None, type=Path, help="可选：runs 根目录（用于向未抽中系统同步传播新增金标实体配对）")
+    p_a.add_argument("--windows", default=None, type=Path, help="窗口目录：采纳的池化项要靠页块正文定位证据")
 
     args = ap.parse_args(argv)
     if args.cmd == "build":
-        refs, multi_track = run_bundle.iter_e1_runs(Path(args.runs), strict_rounds=False)
+        refs, multi_track = run_bundle.iter_e1_runs(args.runs, strict_rounds=False)
         runs_dirs: dict[str, Path] = {}
         for ref in refs:
             runs_dirs.setdefault(ref.system_key(multi_track), ref.run_dir)

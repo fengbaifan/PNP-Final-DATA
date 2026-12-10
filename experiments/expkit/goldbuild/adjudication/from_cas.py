@@ -15,8 +15,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from cassis import load_cas_from_json
 
@@ -35,8 +37,23 @@ class CasRecordError(ValueError):
     """导出的文件转不成审定记录：正文被改过、编号对不上、必填的栏空着、自相矛盾。"""
 
 
-def _text(value) -> str:
+@dataclass(frozen=True)
+class RecordStamp:
+    """审定记录的署名与时间戳。"""
+
+    by: str
+    at: str
+
+    def make(self, action: str, object_id: str, **payload: Any) -> dict[str, Any]:
+        return {"object": object_id, "action": action, "by": self.by, "at": self.at, **payload}
+
+
+def _text(value: Any) -> str:
     return (value or "").strip()
+
+
+def _annotation_order(annotation: Any) -> tuple[int, int, str]:
+    return (annotation.begin, annotation.end, _text(annotation.id))
 
 
 def _hits(text: str, quote: str) -> list[tuple[int, int]]:
@@ -62,13 +79,13 @@ def _context_for(text: str, start: int, end: int, annotation_begin: int, annotat
     return None
 
 
-def _expected_mentions(candidate: dict) -> dict[str, tuple[str, int, int]]:
+def _expected_mentions(candidate: dict[str, Any]) -> dict[str, tuple[str, int, int]]:
     """候选里的提及：{提及编号: (所属实体编号, 起点, 终点)}。"""
     return {m["id"]: (entity["id"], m["start"], m["end"])
             for entity in candidate["entities"] for m in entity["mentions"]}
 
 
-def _disturbed_mentions(candidate: dict, mentions) -> list[tuple[int, int, str]]:
+def _disturbed_mentions(candidate: dict[str, Any], mentions: Sequence[Any]) -> list[tuple[int, int, str]]:
     """这一页里被迁走或删掉的提及：它们原来的位置与原来所属的实体，[(起点, 终点, 实体编号)]。"""
     expected = _expected_mentions(candidate)
     kept = set()
@@ -85,7 +102,14 @@ def _disturbed_mentions(candidate: dict, mentions) -> list[tuple[int, int, str]]
     return disturbed
 
 
-def _pinned_span(text: str, quote: str, hits: list, annotation, page: str, what: str) -> tuple[int, int, str | None]:
+def _pinned_span(
+    text: str,
+    quote: str,
+    hits: list[tuple[int, int]],
+    annotation: Any,
+    page: str,
+    what: str,
+) -> tuple[int, int, str | None]:
     """引文在页内的位置；出现多处时用标注所盖的那一句（或向两边扩展出的上下文）指明是哪一处，返回 (起点, 终点, 上下文)。
     只有一处时上下文为 None；筛不出唯一的一处就报错点名，不带着一处不明的证据去建库。"""
     if len(hits) == 1:
@@ -102,8 +126,14 @@ def _pinned_span(text: str, quote: str, hits: list, annotation, page: str, what:
     return inside[0][0], inside[0][1], context
 
 
-def _statement_records(candidate: dict, statements, text: str, page: str, record: Callable,
-                       disturbed: list[tuple[int, int, str]]) -> list[dict]:
+def _statement_records(
+    candidate: dict[str, Any],
+    statements: Sequence[Any],
+    text: str,
+    page: str,
+    stamp: RecordStamp,
+    disturbed: list[tuple[int, int, str]],
+) -> list[dict[str, Any]]:
     expected = {s["id"]: s for s in candidate["statements"]}
     exported: dict[str, object] = {}
     fresh = []
@@ -122,7 +152,7 @@ def _statement_records(candidate: dict, statements, text: str, page: str, record
     for cand in candidate["statements"]:
         annotation = exported.get(cand["id"])
         if annotation is None:
-            records.append(record("drop", cand["id"]))
+            records.append(stamp.make("drop", cand["id"]))
             continue
         change: dict = {}
         for feature in ("kind", "subject", "predicate", "object"):
@@ -158,7 +188,7 @@ def _statement_records(candidate: dict, statements, text: str, page: str, record
             endpoints.add(_text(annotation.object))
         if any(start < span[1] and span[0] < end and owner in endpoints for start, end, owner in disturbed):
             continue
-        records.append(record("edit" if change else "keep", cand["id"], **({"set": change} if change else {})))
+        records.append(stamp.make("edit" if change else "keep", cand["id"], **({"set": change} if change else {})))
 
     for number, annotation in enumerate(fresh, start=1):
         object_id = f"{page}:n{number}"
@@ -177,11 +207,17 @@ def _statement_records(candidate: dict, statements, text: str, page: str, record
         context = _pinned_span(text, values["evidence"], hit, annotation, page, f"新建的断言（记作 {object_id}）的")[2]
         if context is not None:
             statement["context"] = context
-        records.append(record("add", object_id, statement=statement))
+        records.append(stamp.make("add", object_id, statement=statement))
     return records
 
 
-def _mention_records(candidate: dict, mentions, text: str, page: str, record: Callable) -> list[dict]:
+def _mention_records(
+    candidate: dict[str, Any],
+    mentions: Sequence[Any],
+    text: str,
+    page: str,
+    stamp: RecordStamp,
+) -> list[dict[str, Any]]:
     expected = {mention_id: owner for mention_id, (owner, _, _) in _expected_mentions(candidate).items()}
     exported: dict[str, object] = {}
     fresh = []
@@ -200,13 +236,13 @@ def _mention_records(candidate: dict, mentions, text: str, page: str, record: Ca
     for mention_id, owner in expected.items():
         annotation = exported.get(mention_id)
         if annotation is None:
-            records.append(record("drop", mention_id))
+            records.append(stamp.make("drop", mention_id))
             continue
         target = _text(annotation.entity)
         if not target:
             raise CasRecordError(f"{page}：提及 {mention_id} 的 entity 栏是空的")
         if target != owner:
-            records.append(record("move", mention_id, to=target))
+            records.append(stamp.make("move", mention_id, to=target))
 
     known = {entity["id"] for entity in candidate["entities"]}
     used = set(expected) | set(known) | {s["id"] for s in candidate["statements"]}
@@ -221,8 +257,8 @@ def _mention_records(candidate: dict, mentions, text: str, page: str, record: Ca
                 raise CasRecordError(f"{page}：新实体的编号请写成还没用过的「{page}:ne数字」，现在是 {target}")
             used.add(target)
             known.add(target)
-            records.append(record("add", target, entity={"name": text[annotation.begin:annotation.end].replace("\n", " "),
-                                                          "type": type_, "mentions": []}))
+            records.append(stamp.make("add", target, entity={"name": text[annotation.begin:annotation.end].replace("\n", " "),
+                                                               "type": type_, "mentions": []}))
     number = 0
     for annotation in fresh:
         number += 1
@@ -233,11 +269,16 @@ def _mention_records(candidate: dict, mentions, text: str, page: str, record: Ca
         context = _context_for(text, annotation.begin, annotation.end, annotation.begin, annotation.end)
         if context is not None:
             mention["context"] = context
-        records.append(record("add", f"{page}:nm{number}", mention=mention))
+        records.append(stamp.make("add", f"{page}:nm{number}", mention=mention))
     return records
 
 
-def _type_records(candidate: dict, mentions, page: str, record: Callable) -> list[dict]:
+def _type_records(
+    candidate: dict[str, Any],
+    mentions: Sequence[Any],
+    page: str,
+    stamp: RecordStamp,
+) -> list[dict[str, Any]]:
     """实体类型的改动。候选里类型留空的实体（各处提及的类型本来就不一致）各处提及仍不一致时，这里不报错也不记录，
     留给建库按「类型还空着」点名——并入一个有类型的实体也能解决，转换不该抢在前面拦住。"""
     records = []
@@ -257,11 +298,15 @@ def _type_records(candidate: dict, mentions, page: str, record: Callable) -> lis
             type_ = next(iter(given))
             if type_ not in MENTION_TYPE_ALLOWED:
                 raise CasRecordError(f"{page}：实体 {entity['id']} 的类型须为九类之一或 other，现在是 {type_}")
-            records.append(record("set_type", entity["id"], type=type_))
+            records.append(stamp.make("set_type", entity["id"], type=type_))
     return records
 
 
-def _suggestion_records(suggestions, page: str, record: Callable) -> list[dict]:
+def _suggestion_records(
+    suggestions: Sequence[Any],
+    page: str,
+    stamp: RecordStamp,
+) -> list[dict[str, Any]]:
     records = []
     for annotation in suggestions:
         first, second = _text(annotation.first), _text(annotation.second)
@@ -271,13 +316,13 @@ def _suggestion_records(suggestions, page: str, record: Callable) -> list[dict]:
         if merge and apart:
             raise CasRecordError(f"{page}：{first} 与 {second} 的合并建议既勾了 merge 又勾了 keep_apart，只能勾一个")
         if merge:
-            records.append(record("merge", second, into=first))
+            records.append(stamp.make("merge", second, into=first))
         elif apart:
-            records.append(record("keep_apart", second, **{"from": first}))
+            records.append(stamp.make("keep_apart", second, **{"from": first}))
     return records
 
 
-def records_from_cas(candidate: dict, cas_json: Path, *, by: str, at: str) -> list[dict]:
+def records_from_cas(candidate: dict[str, Any], cas_json: Path, *, by: str, at: str) -> list[dict[str, Any]]:
     """把一个页块在 INCEpTION 里导出的 UIMA CAS JSON 转成审定记录（字典的列表，每条带 `by` 与 `at`）。"""
     with open(cas_json, "rb") as fh:
         cas = load_cas_from_json(fh)
@@ -286,18 +331,13 @@ def records_from_cas(candidate: dict, cas_json: Path, *, by: str, at: str) -> li
     if text != candidate["text"]:
         raise CasRecordError(f"{page}：导出的正文与候选的正文不一样（在工具里改动了正文），不能转换")
 
-    def by_order(annotation) -> tuple:
-        return (annotation.begin, annotation.end, _text(annotation.id))
-
-    statements = sorted(cas.select(STATEMENT_TYPE), key=by_order)
-    mentions = sorted(cas.select(MENTION_TYPE), key=by_order)
+    statements = sorted(cas.select(STATEMENT_TYPE), key=_annotation_order)
+    mentions = sorted(cas.select(MENTION_TYPE), key=_annotation_order)
     suggestions = sorted(cas.select(SUGGESTION_TYPE), key=lambda a: (a.begin, a.end, _text(a.first)))
-
-    def record(action: str, object_id: str, **payload) -> dict:
-        return {"object": object_id, "action": action, "by": by, "at": at, **payload}
+    stamp = RecordStamp(by=by, at=at)
 
     # 迁走或删掉提及的记录排在断言决定的前面；证据盖到这些提及的断言见 _statement_records
-    return (_mention_records(candidate, mentions, text, page, record)
-            + _statement_records(candidate, statements, text, page, record, _disturbed_mentions(candidate, mentions))
-            + _type_records(candidate, mentions, page, record)
-            + _suggestion_records(suggestions, page, record))
+    return (_mention_records(candidate, mentions, text, page, stamp)
+            + _statement_records(candidate, statements, text, page, stamp, _disturbed_mentions(candidate, mentions))
+            + _type_records(candidate, mentions, page, stamp)
+            + _suggestion_records(suggestions, page, stamp))
