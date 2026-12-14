@@ -1,5 +1,7 @@
 # 实验装置（experiments）
 
+**学生校验入口**　下载 [实体与断言校验.html](review/实体与断言校验.html) 后双击打开。内置第 7、15 章原文选段与手工练习，离线可用。教师导入候选目录后可按页分发任务，比较作业并逐句审定。操作与建库交接见 [第二阶段手册第 1 节](../docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md)。
+
 主投期刊目标：**Expert Systems with Applications (ESWA)**。
 设计规格依据：`docs/superpowers/specs/2026-10-30-kb-evaluation-design.md` 与 `docs/superpowers/specs/2026-11-24-schema-v3-and-eval-redesign.md`；抽取金标怎样从原文构建出来、评分与出题怎样读它，以后出的 [2026-12-05 设计说明](../docs/superpowers/specs/2026-12-05-gold-candidates-and-passage-adjudication-design.md) 为准（它替代前一份规格第 2 章的三节）。
 
@@ -16,7 +18,7 @@ flowchart TD
     F["配置核验：validate-matrix"] --> S1["① 抽取金标链：windows -> extract-entities / extract-statements（annot_a/b）-> candidates"]
     F --> E1R["③ E1 系统运行（10 条件 × deepseek/glm 双轨冻结至 data/runs/）"]
     S1 --> DRAFT["空跑草稿 synth-draft（build-gold --mode synth-draft，只取两个模型都提出的候选；仅用于 Stage1-Dryrun 空跑验装置）"]
-    S1 --> ADJ["候选导进 INCEpTION 人工审定 -> record-from-cas -> build-gold --mode adjudicated -> gold/adjudicated"]
+    S1 --> ADJ["离线工作台或 INCEpTION 人工审定 -> 审定记录 -> build-gold --mode adjudicated -> gold/adjudicated"]
     ADJ --> QAG["② 问答金标：qa_gen 确定性派生 120 题 + 20 道无据题全书人工核验"]
     ADJ --> E1A["E1 初次正式评分（cli_match + eval --version adjudicated）"]
     E1R --> E1A
@@ -32,7 +34,7 @@ flowchart TD
 
 | 阶段 / 实验 | 核心评测目标与设计口径 | 人工介入点 | 关键产物路径 |
 |---|---|---|---|
-| **① 抽取金标** | 第 7、15 章标准整章原文连续正文页块（20+12=32 页块，纯读 `02-sources/02-Markdown`）上两个模型各抽一遍（先抽实体提及，再在统一的实体清单上抽断言），程序归并成候选；人工审定后落成实体与断言两张表；赛后单盲池化补漏 | 在 INCEpTION 里逐页审定候选：每条候选断言都有决定（保留、改写或删除），漏掉的补录，同章的合并建议逐条回答；赛后盲审 `blind_pool_sheet.csv`（采纳的项要有能定位的证据引文） | `data/gold/adjudicated/`、`data/gold/pooled/` |
+| **① 抽取金标** | 第 7、15 章标准整章原文连续正文页块（20+12=32 页块，纯读 `02-sources/02-Markdown`）上两个模型各抽一遍（先抽实体提及，再在统一的实体清单上抽断言），程序归并成候选；人工审定后落成实体与断言两张表；赛后单盲池化补漏 | 用离线工作台或 INCEpTION 逐页审定候选：每条候选断言都有决定（保留、改写或删除），漏掉的补录，同章的合并建议逐条回答；赛后盲审 `blind_pool_sheet.csv`（采纳的项要有能定位的证据引文） | `data/gold/adjudicated/`、`data/gold/pooled/` |
 | **② 问答金标** | 从审定金标确定性生成 120 题（单跳 50 / 跨段多跳 35 / 限定 15 / 无据 20，无 LLM 预标注偏差） | 核验 `unsupported_review.csv` 确认 20 道无据题在全书其余章节亦无据 | `data/gold/qa/qa.jsonl` |
 | **③ E1 构建对照与消融** | **双模型轨（`deepseek` / `glm`）× 5 主系统**（`Onestep` / `Twostage` / `GraphRAG` / `LightRAG` / `Ours-Full`）分层比较；`glm` 轨另含同契约单发 `SingleShot-Contract`、`Ours-2Stage`（×3）及三模块消融（`Ours-NoAlign` / `Ours-NoEvidence` / `Ours-NoContext`，各 ×1） | 裁判校准集 50 题打分（门槛 ≥ 0.85）；确认 `entity_matches_ambiguity.csv` | `data/runs/<track>/`、`output/reports/<ver>/e1_*.md` |
 | **④ E2 全书五层审计** | 建成知识库五层（`entities` 200 / `statements` 300 / `relations` 300 / `decisions` 200 / `fields` 250 = 1,250 行）母体加权 CI 与 `book`/`external` 跨源零污染率 | 仅裁决双模型分歧表 `disputes-<layer>.csv` 的空白 `human_<字段>` | `data/audit/`、`output/scores/<ver>/e2/` |
@@ -64,6 +66,7 @@ experiments/                       # 可执行实验装置、配置、运行时�
 ├── protocols/                     # 运行时代理闭卷规程（由 prepare_ours/prepare_e4 注入沙箱，属实验本体）
 ├── runners/                       # 分层运行器（baselines/、frameworks/、ours/、qa/、e4/ + common.py）
 ├── scoring/                       # 评分层与 ESWA 统计制表/错误诊断器（rule_layer / fact_retention / judge_layer / audit_score / stability / report_tables）
+├── review/                        # 教师和学生使用的离线实体、断言校验界面
 ├── data/                          # 实验数据产物（gold/ 金标与审定记录、windows/ 冻结的原文窗口、drafting/ 候选与空跑草稿、audit/ E2 抽样表、runs/ 冻结运行、output/ 分数与论文表）
 ├── .work/                         # 本机 SQLite 调用缓存、向量索引、框架工作目录与沙箱（gitignored）
 └── log.md                         # 历史变更、新旧代号对照与往期裁决归档
@@ -106,7 +109,7 @@ python -m experiments diagnose --system Twostage --track glm --run-id r1  # 秒�
 ---
 
 ### 阶段 ①：候选生成 → 人工审定 → 单盲池化
-详细做法见 [RUNBOOK-Stage1-Run.md](../docs/experiments/runbooks/RUNBOOK-Stage1-Run.md)（候选生成）、[RUNBOOK-Stage2-Gold-and-Eval.md §1](../docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md)（在 INCEpTION 里审定）与 [RUNBOOK-Stage1-Dryrun.md](../docs/experiments/runbooks/RUNBOOK-Stage1-Dryrun.md)（空跑）。
+详细做法见 [RUNBOOK-Stage1-Run.md](../docs/experiments/runbooks/RUNBOOK-Stage1-Run.md)（候选生成）、[RUNBOOK-Stage2-Gold-and-Eval.md §1](../docs/experiments/runbooks/RUNBOOK-Stage2-Gold-and-Eval.md)（离线工作台或 INCEpTION 审定）与 [RUNBOOK-Stage1-Dryrun.md](../docs/experiments/runbooks/RUNBOOK-Stage1-Dryrun.md)（空跑）。
 
 ```bash
 # 1) 直接从 02-sources/02-Markdown 切出第 7/15 章连续正文窗口（20+12=32 页块，零依赖 04-knowledge）
@@ -127,7 +130,8 @@ python -m experiments.expkit.goldbuild build-gold \
     --candidates experiments/data/drafting/candidates --windows experiments/data/windows \
     --mode synth-draft --out experiments/data/drafting/synth-draft
 
-# 4) [人工动作] 逐页把候选导进 INCEpTION 审定（每条候选断言都要有决定），在标注页导出，再转成审定记录；
+# 4) [人工动作] 可用 review/实体与断言校验.html 完成审定并直接导出记录，跳过下面两条 CAS 命令。
+#    如使用 INCEpTION，逐页导入候选、审定并在标注页导出，再转成审定记录。
 #    全部页面审完后建审定金标（缺决定时按页块报出待裁条数，不会悄悄放过）
 python -m experiments.expkit.goldbuild export-cas \
     --candidates experiments/data/drafting/candidates --page c7-10 --out experiments/data/drafting/cas

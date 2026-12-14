@@ -119,7 +119,9 @@ def build_statement_candidates(
             object_ = full(st["object"]) if st["kind"] == "relation" else st["object"]
             endpoints = (frozenset((subject, object_))
                          if st["kind"] == "relation" and st["predicate"] in symmetric else (subject, object_))
-            key = (endpoints, st["predicate"], st["kind"], tuple(st["qualifiers"].items()))
+            # 每句都要保留自己的证据。限定的书写顺序不影响语义。
+            sentence = _sentence_of(sentence_spans, span[0])
+            key = (sentence, endpoints, st["predicate"], st["kind"], tuple(sorted(st["qualifiers"].items())))
             prepared.append({
                 "key": key, "role": role, "subject": subject, "object": object_, "kind": st["kind"],
                 "predicate": st["predicate"], "qualifiers": dict(st["qualifiers"]),

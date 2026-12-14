@@ -337,8 +337,21 @@ def test_detach_makes_an_entity_its_own_cluster_and_refuses_on_representative(tm
 
 def test_set_type_and_rename_apply_to_the_entity(tmp_path):
     windows, cands, records_dir = _setup(tmp_path)
-    _, gold = _adjudicated(windows, cands, records_dir, keep_all_records(cands) + [record("rename", "c7-01:e4", name="King Charles I")])
-    assert gold.entity("c7-01:e4")["name"] == "King Charles I"
+    _, gold = _adjudicated(windows, cands, records_dir, keep_all_records(cands) + [
+        record("rename", "c7-01:e4", name="King Charles I"),
+        record("set_type", "c7-01:e4", type="other"),
+        record("rename", "c7-01:e4", name="Charles I")])
+    assert gold.entity("c7-01:e4")["name"] == "Charles I"
+    assert gold.entity("c7-01:e4")["type"] == "other"
+
+
+def test_new_entity_decision_supersedes_an_earlier_export(tmp_path):
+    windows, cands, records_dir = _setup(tmp_path)
+    older = record("rename", "c7-01:e4", name="earlier")
+    later = {**record("set_type", "c7-01:e4", type="other"), "at": "2026-12-12T08:00:00"}
+    _, gold = _adjudicated(windows, cands, records_dir, keep_all_records(cands) + [older, later])
+    assert gold.entity("c7-01:e4")["name"] == "the King"
+    assert gold.entity("c7-01:e4")["type"] == "other"
 
 
 def test_move_mention_requires_redeciding_statements_whose_evidence_covers_it(tmp_path):

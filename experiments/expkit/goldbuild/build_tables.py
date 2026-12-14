@@ -366,7 +366,7 @@ def _adjudicated(state: _State, records: Sequence[Record], roles: Sequence[str])
     merges = 0
     decided: set[frozenset[str]] = set()
 
-    # 1 实体：先补录；「不是同一对象」逐对记下（同一个实体可以回答好几对）；其余动作每个实体以最后一条为准，按先后应用
+    # 1 实体：先补录；「不是同一对象」逐对记下；名称、类型、归簇分别取最后一条。
     reserved = {r.object for r in records if r.action == "add"}           # 补录记录里写明的编号，别的补录不要占用
     for record in records:
         if record.action == "add" and record.entity is not None:
@@ -378,9 +378,23 @@ def _adjudicated(state: _State, records: Sequence[Record], roles: Sequence[str])
             _entity(state, record, record.object)
             _entity(state, record, record.from_entity)
             decided.add(frozenset((record.object, record.from_entity)))
-    final = {r.object: r for r in records
-             if r.object_kind == "entity" and r.action in ("merge", "detach", "set_type", "rename", "drop")}
-    for record in sorted(final.values(), key=lambda r: r.index):
+    # 同一人同一时刻导出的实体决定可同时改名、定型、拆分再归簇。
+    # 跨次校订仍以最后一次为准；删除覆盖此前动作，后续重新裁决仍可撤销删除。
+    changes: dict[str, dict[str, Record]] = defaultdict(dict)
+    for r in records:
+        if r.object_kind != "entity" or r.action not in ("merge", "detach", "set_type", "rename", "drop"):
+            continue
+        fields = changes[r.object]
+        previous = next(iter(fields.values()), None)
+        if r.action == "drop" or "drop" in fields or (
+            previous is not None and (previous.by, previous.at) != (r.by, r.at)
+        ):
+            fields.clear()
+        if r.action == "detach":
+            fields.pop("merge", None)
+        fields[r.action] = r
+    decisions = (r for fields in changes.values() for r in fields.values())
+    for record in sorted(decisions, key=lambda r: r.index):
         entity = _entity(state, record, record.object)
         if record.action == "merge":
             state.union(entity.id, _entity(state, record, record.into).id)

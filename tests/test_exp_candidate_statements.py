@@ -66,6 +66,31 @@ def test_build_statement_candidates_merges_identical_and_symmetric():
     assert got[0]["evidence"] == {"start": 0, "end": 43, "quote": "Don Antonio Ruffo wrote to Guercino in 1660"}
 
 
+def test_merge_requires_the_same_evidence_sentence():
+    text = "Ruffo wrote to Guercino. Guercino received a letter from Ruffo."
+    first = dict(subject="e1", predicate="corresponded_with", object="e2", kind="relation",
+                 qualifiers={}, evidence="Ruffo wrote to Guercino")
+    second = dict(first, subject="e2", object="e1", evidence="Guercino received a letter from Ruffo")
+    candidates = build_statement_candidates(
+        "c7-01", text, split_sentences(text), fixture_page_entities(),
+        [first], [dict(first, evidence="wrote to Guercino"), second], symmetric=SYMMETRIC)
+    assert [(c["id"], c["evidence"]["quote"], c["proposed_by"]) for c in candidates] == [
+        ("c7-01:001", first["evidence"], ["annot_a", "annot_b"]),
+        ("c7-01:002", second["evidence"], ["annot_b"]),
+    ]
+
+
+def test_qualifier_order_is_irrelevant_but_the_values_must_match():
+    text = "Ruffo wrote to Guercino in 1660."
+    first = dict(subject="e1", predicate="corresponded_with", object="e2", kind="relation",
+                 qualifiers={"time": "1660", "modality": "uncertain"}, evidence=text)
+    same = dict(first, qualifiers={"modality": "uncertain", "time": "1660"})
+    different = dict(first, qualifiers={"time": "1660"})
+    got = build_statement_candidates("c7-01", text, split_sentences(text), fixture_page_entities(),
+                                     [first], [same, different])
+    assert [c["proposed_by"] for c in got] == [["annot_a", "annot_b"], ["annot_b"]]
+
+
 def test_unknown_entity_reference_raises():
     spans = split_sentences(PAGE_TEXT)
     bad = [{"subject": "e99", "predicate": "x", "object": "e1", "kind": "relation", "qualifiers": {}, "evidence": "Guercino"}]

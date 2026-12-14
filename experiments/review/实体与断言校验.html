@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>实体与断言校验 · 赞助人与画家</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#f5f6f3;--ink:#213632;--muted:#62716c;--line:#dfe4de;--green:#136759;--mint:#e5f2ec;--ochre:#995918;--cream:#fff2d9;--red:#ac413b;--serif:Georgia,"Times New Roman","Songti SC","SimSun",serif}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+h1,h2,h3,p{margin:0}
+h1{font-size:19px;letter-spacing:.04em;line-height:1.35}
+h2{font-size:16px;line-height:1.6}
+h3{font-size:14px}
+small,.sub{font-size:12px;color:var(--muted)}
+strong{font-weight:650}
+button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #d4ddd7;border-radius:8px;padding:8px 11px;min-width:0}
+button{line-height:1.35;cursor:pointer;font-weight:550;transition:background .15s,border-color .15s;white-space:nowrap}
+button:hover{background:#f1f7f4;border-color:#88b0a4;color:var(--green)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:3px solid #93bfae;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--green);border-color:var(--green);color:#fff}
+button.primary:hover{background:#0c5349}
+button.plain{background:none;border-color:transparent;color:var(--muted);padding:6px}
+button.soft,button.selected{background:var(--mint);border-color:transparent;color:var(--green)}
+button.plain:hover{background:#e4eee9;color:var(--green)}
+button.tiny{padding:5px 9px;font-size:13px;border-radius:7px}
+button.danger,.danger{color:var(--red)}
+button.danger:hover{background:#ffefec;color:var(--red)}
+select,input,textarea{width:100%;line-height:1.5}
+select{cursor:pointer}
+textarea{resize:vertical}
+label{display:block;font-size:13px;color:#475e57;font-weight:600;margin-top:13px}
+label input,label select,label textarea{display:block;margin-top:5px;font-weight:400;color:var(--ink);font-size:14px}
+[hidden]{display:none!important}
+.row,header,.brand,nav,#bar,footer,#actions,.chips,.inline,.meta,.tools{display:flex;align-items:center;gap:8px}
+.row,header,#bar,footer{justify-content:space-between}
+header{background:white;padding:15px 2.2%;gap:15px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{gap:12px}
+.brand small{display:block;letter-spacing:.16em;font-size:11px}
+#mode,.tag,.hint,.chip{font-size:12px;line-height:1.5;display:inline-flex;align-items:center;gap:5px;border-radius:5px;font-weight:550;padding:3px 8px;color:var(--green);background:var(--mint)}
+#mode{border-radius:20px;padding:4px 10px}
+#mode.demo,.warning{color:var(--ochre);background:var(--cream)}
+nav,.inline,.chips,.tools,.meta{flex-wrap:wrap}
+nav{font-size:13px}
+#bar{background:#eaf1ed;padding:8px 2.2%;font-size:13px;color:#435e55;border-bottom:1px solid #dbe7df;gap:16px}
+#bar strong{color:var(--green)}
+#bar.demo{background:#fff8e9;border-color:#ede4cf;color:#79552c}
+#bar.demo strong{color:#815013}
+#saved{white-space:nowrap;font-size:12px}
+main{display:grid;grid-template-columns:clamp(216px,19%,294px) minmax(0,1fr) clamp(315px,30%,520px);min-height:0;flex:1}
+aside{background:#fff;min-width:0}
+.left,.work{display:flex;flex-direction:column;min-height:0;min-width:0}
+.left{border-right:1px solid var(--line)}
+.right{border-left:1px solid var(--line);padding:22px clamp(16px,1.8vw,32px)}
+.catalog{padding:21px 16px 12px}
+#count{font-size:13px;font-weight:650;color:var(--green);font-variant-numeric:tabular-nums}
+.track{background:#e7ede8;border-radius:15px;height:6px;margin:12px 0 18px;overflow:hidden}
+#meter{background:#278571;height:100%;transition:width .2s}
+#pages{font-weight:600;font-size:13px}
+#search{background:#f6f8f6;margin-top:9px;border-color:#edf0ec;font-size:13px}
+#filters{margin-top:14px;gap:0}
+#filters button{font-size:12px;padding:5px 6px;border-color:transparent}
+#filters button:not(.selected){color:var(--muted)}
+.scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#ced8d2 transparent}
+#sentences{flex:1;padding:0 10px 12px}
+.sentence{width:100%;text-align:left;display:block;white-space:normal;line-height:1.5;border:1px solid transparent;font-weight:400;border-radius:9px;padding:11px;margin-bottom:4px}
+.sentence.active{border-color:#abcec0;background:#eaf4ef}
+.sentence .row{margin-bottom:4px;font-size:12px;color:var(--muted)}
+.sentence strong{color:#364f47;font-weight:600}
+.sentence.active strong,.teal{color:var(--green)}
+.serif,.excerpt,.triple b,.entity .name{font-family:var(--serif);overflow-wrap:anywhere}
+.excerpt{font-size:15px;line-height:1.43;display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#40524e}
+.tinyDot{height:8px;width:8px;display:inline-block;margin-right:7px;border-radius:50%;border:1px solid #a3b5af;vertical-align:1px}
+.tinyDot.done{border-color:var(--green);background:var(--green)}
+.tinyDot.flag{border-color:#d5953e;background:#d5953e}
+#identities{border-top:1px solid var(--line);padding:12px 14px}
+#identities button{width:100%;line-height:1.7}
+#paper{flex:1;padding:20px clamp(15px,2vw,35px) 36px}
+.location{color:var(--muted);font-size:13px;letter-spacing:.02em}
+.location b{color:var(--ink)}
+.section-title{margin:20px 0 11px}
+.section-title h2 span{font-size:13px;font-weight:500;color:var(--muted);margin-left:7px}
+.entity{display:inline-flex;align-items:stretch;border:1px solid var(--line);background:#fff;border-radius:9px;max-width:100%;overflow:hidden}
+.entity button{border:0;white-space:normal;padding:9px 10px;display:flex;align-items:center;gap:8px;text-align:left}
+.entity .name{font-size:16px;font-weight:bold}
+.entity .type{color:#526b66;white-space:nowrap;font-size:12px;font-weight:400}
+.entity .pen{font-size:12px;color:var(--muted);padding:6px 9px 6px 1px}
+.entity.focus{border-color:#599f8b}
+.card{background:#fff;border:1px solid #dce3de;border-radius:12px;box-shadow:0 2px 4px #22393104;padding:13px 16px;margin-bottom:12px;cursor:pointer;overflow-wrap:anywhere}
+.card:hover{border-color:#aac4ba}
+.card.focus{border-color:#67a895;box-shadow:0 0 0 2px #146d5812}
+.card .meta{font-size:12px;color:var(--muted)}
+.card .num{letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.card .meta .tag{padding:2px 7px}
+.status{font-size:12px;color:#788480}
+.status.yes{color:var(--green)}
+.status.drop{color:var(--red)}
+.card.drop{background:#fafaf8}
+.card.drop .triple{text-decoration:line-through;color:#78827e}
+.triple{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap;margin:10px 0}
+.triple b{font-size:19px;line-height:1.35}
+.predicate{display:inline-flex;align-items:center;color:var(--green);font-size:14px;gap:8px;flex-wrap:wrap}
+.predicate:before,.predicate:after{content:"";width:13px;border-bottom:1px solid #9fbab1}
+.predicate i{font-style:normal;font-size:18px}
+.predicate:after{display:none}
+.chip{background:#f1f4f1;color:#465951;font-weight:400;white-space:normal;overflow-wrap:anywhere;padding:3px 7px}
+.chip.special{background:#fcf1df;color:#895821}
+.chip em{font-style:normal;color:var(--muted)}
+.card .tools{justify-content:flex-end;gap:6px;margin-top:10px}
+.card .tools button:first-child{margin-right:auto}
+footer{background:#fff;border-top:1px solid var(--line);padding:14px clamp(12px,1.7vw,25px);flex-wrap:wrap}
+footer button{font-size:13px}
+footer .primary{padding:10px 16px}
+.empty,.note,.guide,.panel{background:#fff;border:1px dashed #c8d6cf;border-radius:10px;padding:14px;font-size:13px;color:var(--muted);line-height:1.75;overflow-wrap:anywhere}
+.guide,.note{background:#fcf7ed;border:1px solid #efe2c9;color:#79592d;margin:14px 0}
+.note.red{background:#fff1ee;color:var(--red);border-color:#eed7d2}
+.panel{border:1px solid var(--line);margin:10px 0;color:var(--ink)}
+#evidence .where{margin-top:7px;font-size:13px;color:var(--muted)}
+#evidence .rule{height:1px;background:var(--line);margin:17px 0}
+#source,.pickText{font-family:var(--serif);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+#source{font-size:18px;line-height:1.85;color:#283e38;margin:13px 0 15px;scroll-margin:22px}
+#source.full{font-size:17px;line-height:1.72}
+mark{background:#ffe5a9;border-radius:2px;color:#43300d;box-shadow:0 2px 0 #dfa756}
+::selection{background:#bbe2d6;color:#1b4138}
+#selection{position:sticky;bottom:0;padding:10px 12px;background:#eaf5ef;border-radius:9px;z-index:1}
+#selection .excerpt{margin-bottom:8px}
+.guide h3{margin-bottom:4px}
+.guide{background:#f2f7f4;color:#426057;border-color:#e1ece6;margin-top:20px}
+dialog{width:min(620px,95vw);max-width:none;max-height:93dvh;padding:0;border:none;border-radius:16px;box-shadow:0 20px 100px #192b2540;color:var(--ink)}
+dialog.wide{width:min(820px,95vw)}
+dialog::backdrop{background:rgba(20,39,34,.42)}
+#form{display:flex;flex-direction:column;max-height:92dvh}
+#head,#actions{padding:14px 22px}
+#head{border-bottom:1px solid var(--line)}
+#head h2{font-size:18px}
+button.close{font:26px/1 system-ui;padding:4px 7px}
+#body{overflow:auto;padding:18px 22px;min-height:40px;overflow-wrap:anywhere}
+#body p+p{margin-top:10px}
+#actions{border-top:1px solid var(--line);justify-content:flex-end;flex-wrap:wrap}
+#error{color:var(--red);padding:0 22px 10px}
+#error:empty{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.pickText{border-radius:8px;background:#f6f6f1;font-size:17px;line-height:1.7;padding:12px;margin:8px 0;max-height:210px;overflow:auto}
+.check{display:flex;gap:9px;align-items:center;cursor:pointer}
+.check input{width:auto;margin:0;accent-color:var(--green)}
+#toast{position:fixed;z-index:10;left:50%;transform:translateX(-50%);bottom:85px;background:#1d433b;color:#fff;border-radius:10px;padding:12px 20px;box-shadow:0 8px 25px #162a2433;max-width:min(85%,610px)}
+#toast.bad{background:#943f36}
+@media(min-width:1650px){#paper{padding:28px 4%} .card{padding:17px 22px} #source{font-size:20px} .excerpt{font-size:16px}}
+@media(max-width:1180px){main{grid-template-columns:202px minmax(0,1fr) 285px} .card{padding:11px} .catalog{padding:15px 10px 10px} #filters button{padding:5px 4px} .triple{gap:7px} .triple b{font-size:17px} .entity button{padding:7px} footer .primary{padding:9px} footer{gap:4px} .inline{gap:4px} header{padding:10px 16px} nav{gap:4px} nav button{padding:7px} }
+@media(max-width:960px){body{height:auto}main{grid-template-columns:minmax(0,1fr) 320px} .left{display:grid;grid-column:1/-1;grid-template-columns:1fr 1.5fr 150px;align-items:center;border-bottom:1px solid var(--line)} #sentences{max-height:155px} .catalog{padding:10px 14px} .track{margin:5px 0} #filters{margin-top:3px} #identities{border:0;padding:6px} footer{position:sticky;bottom:0} .work{overflow:visible} #paper{overflow:visible} .right{position:sticky;top:0;max-height:100dvh} header{gap:8px} #bar{flex-wrap:wrap;gap:3px}}
+@media(max-width:720px){main{display:flex;flex-direction:column} .left{grid-template-columns:48% 52%;order:0} #identities{grid-column:1/-1;padding:4px 12px} #identities button{padding:4px} #sentences{padding:5px;max-height:170px} #filters{flex-wrap:wrap} .right{position:static;order:1;max-height:none;padding:14px 16px} #source{max-height:230px;overflow:auto;font-size:17px} .work{order:2} #evidence .guide{display:none} #paper{padding:14px 12px} header{padding:10px} .brand{gap:7px} .brand h1{font-size:17px} #bar{padding:8px 12px} .grid{grid-template-columns:1fr} .triple b{font-size:17px} .triple{gap:6px} .card .tools{gap:3px} footer{padding:9px;box-shadow:0 -5px 12px #2938320c} footer button,footer .primary{padding:7px;font-size:12px} #head,#body,#actions{padding:12px} nav button{font-size:12px} #saved{display:none}}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 42 42" width="40" height="40" fill="none" aria-hidden="true">
+      <rect width="42" height="42" rx="12" fill="#165e53"/>
+      <path d="M21 32c-3-3-8-4-14-4V11q8 0 14 5 6-5 14-5v17q-9 0-14 4V16" stroke="#fff9ed" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="m25 21 2 2 5-6" stroke="#f5ca7d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div><small>赞助人与画家</small><h1>实体与断言校验</h1></div>
+    <span id="mode"></span>
+  </div>
+  <nav id="tools"></nav>
+</header>
+<div id="bar"></div>
+<main>
+  <aside class="left">
+    <div class="catalog">
+      <div class="row"><h2>校验进度</h2><span id="count"></span></div>
+      <div class="track"><div id="meter"></div></div>
+      <select id="pages" aria-label="切换页块"></select>
+      <input type="search" id="search" placeholder="搜索人名、地点、原句…" aria-label="在所有页中搜索">
+      <div id="filters" class="row"></div>
+    </div>
+    <div id="sentences" class="scroll"></div>
+    <div id="identities"></div>
+  </aside>
+  <section class="work">
+    <div id="paper" class="scroll"></div>
+    <footer id="controls"></footer>
+  </section>
+  <aside class="right scroll"><div id="evidence"></div></aside>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"><form id="form">
+  <div id="head" class="row"><h2 id="dialogTitle"></h2><button type="button" data-act="close" aria-label="关闭窗口" class="plain close">×</button></div>
+  <div id="body"></div><div id="error" role="alert"></div><div id="actions"></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="folder" webkitdirectory multiple hidden>
+<input type="file" id="upload" accept=".json" hidden>
+<noscript>请用启用了 JavaScript 的浏览器打开此文件。</noscript>
+<script id="payload" type="application/json">{"windows":{"c7-01":"7f049718454050855d0974e810619dca64c8e5eb14372e11b2580f98263e4083","c7-02":"9b94838427e1cf374e4f01889ad6b9bcf91d92efbc878acf1cff40d95e9b8319","c7-03":"049f1d6a16228b09a9b7a259317d5ffa5b1a2325c47c3087091d5c1419c7b4e2","c7-04":"12055389ac4eb06dac2c7547a7dd7f08031a9cc9bd6fcd7abcb18ee78e61cf7e","c7-05":"5adf966a6209f4f46f80aa5cd285e1eeebe5c897715bfa315a2f0c82726eba82","c7-06":"0e61306f3d72083e8991b907954efae8c55d27dc6e9dcc493c18a5fab7fa5e7a","c7-07":"af73e2a01489353978364508fc735131cb3932fcbc3a0b42ae9e1475a955c097","c7-08":"a16f38f3f441a0cc08fa0fb57a73a45264bd00dbefe562a9bec30292d0a694de","c7-09":"da3f7fe4c4cc4d665ea61da1b8c2c86d9886da52eec577379f45defc9df9c4fc","c7-10":"612c1dca018f27783ee731c003e76c0b4efd021d8407e4877e2e6902a399994d","c7-11":"5b9ecf4887ca579fdb7172ab3c64696cc23e34cbb9cc0a3ec422bb14f1d77813","c7-12":"8b3cee6124cc8bf46d7b921498dca5b7ce0ff436d16a21f7dd040938488fc7e7","c7-13":"6d52023010907bbda25c480dab790874d7dce46b84eec4262d74ece06ce894b2","c7-14":"b71e017d6f8e2168478321a0b169ab1eec0a1f20647f8dad7e270139815e4e48","c7-15":"cf8e606d54c10b28f08207aded4dd1c17a3ba10b9bb39be98ad1cb819c059819","c7-16":"2cbd2a9a0a3201c03e4b6f029e6d5c4db6fb390a619198131f3b2515ccfe6a7e","c7-17":"a9ffc291f4aa95302ae84665c9a9128f22c3c98ab72f1e4e2fafe1793e18169e","c7-18":"073cdb8630c3c5966f289573cfeff8ec99d2ae8bf38267df1cd0654acc0f99bc","c7-19":"5ab8637e9c7b2f464fc2031b5d537703d0a9338d95f2e8d02de10ee007069d22","c7-20":"d9625f3a00e8169a4bb8501d852ec8bd04c4385ac918526b0b90c8724576ff60","c15-01":"10b759304277f5c7325fe28244a8800743851f804f84048124a3d1c01844aecb","c15-02":"0b612234569519a7c0654b08d7aaa73f99ef7c162051c60482daf18e915b7784","c15-03":"ccec6fe960064fc038942001c822ec086f4c5f8752aed10fd3e1b12862730fb3","c15-04":"c5dce175cb28ef74785020e61bf6081b6aea248e9b029c96e99aa092755b9f64","c15-05":"71dc8319aa25e75a1bf5343c6d51466946096b156c809b9559cc7595f216f4da","c15-06":"be75b473ed276dbe66e58e3a4d324d9ba6153da3e2e87ef6878f15903c0bcbae","c15-07":"ddbae94a69908a5c6e0f585583a0c3b6564d51eda3703ae810a1be13df360738","c15-08":"08162c58dae9643563668c77cc67ae45fa899a5c43f18d062b22a481025d412b","c15-09":"e887bcfe430b759618ffa21a56430bec9483840ba277c8569fb4dc652397fdac","c15-10":"dfb9ea33ced8254fe6383fb7c4eb3e3cb6a3606102ee1e54a68bf70c5b0d7038","c15-11":"37221e1aecdf8205d6e3afeab6f29b61ceddccbfcddda794fff2dce38b675783","c15-12":"f63e2b2356729816f8153a224093299b3f65bf4976ce5d5fab17c0af2e4ce360"},"predicates":{"acquired_by":"作品通过购买、受赠或征集由某家族、机构或个人取得","active_at":"人物在某城市、场所或机构长期驻留、执业或开展活动","addressed_to":"书信或文书致送的收信人","advised":"主语人物在艺术、收藏或事务上向宾语人物提供建议或充当顾问","appealed_to":"来源明确记载作品在审美上吸引某人物（不推定购买或拥有）","appointed_by":"主语人物由宾语人物任命职务或差遣","authored_by":"文献、书信、手稿或学术著作由某人撰写","borrowed_by":"文献或作品由某机构或个人借入或借阅","child_of":"主语人物是宾语人物的子女（含合法收养）","cites":"主语文献引用、征引或参考宾语文献","collaborated_with":"两位人物在创作、出版或项目上合作","commentary_by":"主语对象由宾语人物评述、记载评论或作批评说明","commissioned_by":"艺术作品或建筑空间由某家族、机构或个人正式委托创作/建造","compared_with":"来源明确将两件作品或两处场所加以对比","compiled_by":"图录、名册、档案汇编或文集由某人编纂整理","contributed_by":"多人作品或出版物中包含某机构或个人的局部贡献（如插图、铭文、章节）","corresponded_with":"两位人物保持书信往来","created_by":"绘画、雕塑、版画等视觉艺术作品由某艺术家创作","dedicated_by":"作品的题献行为由某人（如出版商、弟子或作者）署名发出","dedicated_to":"文献或作品题献给某受献人物","derived_from":"主语作品或文献在图像、构件或文本上取材、摹写或拆取自宾语对象","designed_by":"作品、建筑构件或图样由某人提供设计方案","designed_for_audience":"来源明确指出出版物或作品面向某类预期受众群体","directed_by":"装饰工程或综合艺术项目由某人主持督造","disputed_with":"人物或机构之间发生法律诉讼、契约纠纷或公开论战","educated_at":"人物曾就读或受教于某学院、学校或教育机构","employed_by":"人物受雇于某机构或个人并领薪任职","entrusted_to_build":"建筑场所委托某建筑师或工匠负责建造（不推定完工）","erected_by":"建筑、纪念碑或构件由某人出资立起或实际兴建","exemplified_by":"制度程序或惯例以某具体历史事件为实例","fosters":"机构培育、扶持或推动某种艺术风格、观念或实践","friend_of":"来源明确称两人为朋友或私交密切","granted_privilege_to":"统治者或权威人物向某机构或个人授予特权、豁免或专营权","handled_by":"作品在艺术市场流转中由某拍卖行或画商机构经手交易","has_participant":"历史事件包含某参与人物或机构","has_performance":"戏剧、音乐或庆典设计作品在某事件中上演或实施","has_subject":"作品、文献或庆典事件以某人物、概念、地点、事件或另一作品为描绘/论述主题","held_by":"作品在特定时点由某机构或个人实际持有或临时保管","held_office":"人物在某机构担任正式官职或领导席位","honourer_of":"主语人物向宾语人物授予爵位、骑士勋章或荣衔","hosted_by":"展览、集会或机构活动由某机构、个人或场所承办接待","housed_at":"文献档案或可移动艺术品收藏、庋藏于某档案馆、博物馆、图书馆或宅邸藏室","influenced_by":"艺术家或作品在风格、构图或观念上受到另一人物、流派概念或作品影响","inspired_by":"作品受某一具体历史事件触动或启发而创作","installed_at":"祭坛画、壁画、雕塑或构件实际安置于某教堂、宫殿或具体室内空间","intended_for":"作品原定为某机构或建筑空间创作（不论最终是否实际安置）","intended_gift_to":"作品原拟作为礼物赠予某人物（不论是否送达）","introduced_by":"主语人物经由宾语人物引荐进入赞助圈或结识委托方","issued_by":"诏令、契约、收据或官方文书由某机构或个人签发颁布","kin_of":"两人具有来源确认但未细化至父母/配偶/手足的亲属关系（如叔侄、表亲）","lent_by":"作品或文献由某机构或个人出借参展或供人使用","located_at":"作品位于某地点或建筑（仅用于来源未区分建筑原位安置 installed_at 与藏品庋藏 housed_at 的情形）","located_in":"建筑空间、街区、城市或机构所在地位于更大地理/行政空间之内","manifested_at":"来源明确指出某种艺术倾向、趣味或概念集中呈现于某场所或城市","member_of":"人物属于某家族成员，或具有某学院、修会、行会等机构的成员身份","model_for":"主语草图、油画小样（bozzetto/modello）作为宾语成品的预备样稿","near":"来源明确描述两处地点位置相近或毗邻","occurred_at":"历史事件、庆典或展览发生于某地点或建筑空间","owned_by":"作品、文献或宅邸地产在特定时期归某家族、机构或个人所有","part_of":"构件/组画属整体作品、房间属建筑、卷宗属全宗、支系属大家族或下属部门属上级机构","patronized_by":"艺术家、学者或艺术项目受到某保护人、家族或机构的庇护与赞助支持","pendant_of":"两件作品在构思或陈设上构成成对配画（pendant）","published_by":"书籍、版画集或期刊由某出版商、书商或机构出版印行","quoted_in":"主语原件或早期文献的文字被宾语文献转引摘录","religiously_dedicated_to":"教堂、礼拜堂或祭坛在宗教上奉献给某圣人、神学称谓或宗教事件","replaces":"主语作品、祭坛或职位继替、取代原有的宾语对象","same_as":"两个知识元确认指向同一现实对象（两端须同类型）","sent_by":"作品或文献由某人寄送或遣送外地","sibling_of":"两人为兄弟姐妹关系","sold_by":"作品由某原藏家、经纪人或机构售出","spouse_of":"两人为夫妻配偶关系","successor_of":"主语项目、职位或作品为宾语前序委托/前任的后续承接项","supplied_by":"作品或材料由某艺术经纪人、中间商或机构供货交付","supported_by":"出版物、机构或个人获得某方的经费资助或制度支持","testified_about":"主语人物就宾语人物、事件或作品提供证词或历史见证","trained_by":"主语人物师从宾语人物学艺或在其画坊受训","travelled_from":"人物某次有据行程的出发地","travelled_to":"人物某次有据行程前往的目的地","uses_procedure":"事件、机构或人物采用某种特定制度程序或行业惯例","variant_of":"主语作品是宾语作品的异本、复制品、摹本或衍生版画版本","visualizes":"图画、版画或测绘图将某规划方案、事件或空间直观图像化呈现"},"dataset":{"practice":true,"docs":[{"page":"c7-10","segment_id":"chp-7:07_CHP-7:l209-231","chapter":7,"source_file":"02-sources/02-Markdown/07_CHP-7.md","line_start":209,"line_end":231,"text":"i78 PATRONS AND PAINTERS\nsettle at his court. But, we are told, Guercino ‘refused to accept, as he did not want to have dealings with heretics and thus contaminate his angelic character; nor did he want to undertake such a dreadful journey in a climate so different from that of Iris own country’.1 It may have been immediately after this that Charles ‘invited Albano into\nEngland in a letter written with his own hand’.2 Whether it was the climate or the heretics that worried Albani is not known, but he too declined the offer. Nor was\nCharles any more successful with the sculptor Pietro Tacca whom he wished to come to London ‘to make two horses for him’; the Grand Duke of Tuscany refused to author­\nise the visit.3 However, after some perseverance, the King managed to get both his painter and his sculptor, though neither was of the stature he had originally hoped for.\nOrazio Gentileschi had already been working for some time in Paris when he was induced to come to England, probably at the end of 1625/ He had there begun to shed the strong Caravaggist influence of earlier years and had developed a lighter, less idiosyncratic, more decorative style. In England, where he was enthusiastically wel­\ncomed by Charles and the Duke of Buckingham, this process was carried still further,\nthough his easel pictures retained a rather intimate, informal narrative approach to\nBiblical subjects which need not have offended any but the most rabid Protestant. His large-scale commissions were equally harmless politically—Stuart propaganda for the\nDivine Right of Kings was entrusted to the far abler brush of Rubens—and less up to date artistically. On a ceiling of the Queen’s house, built by Inigo Jones, he painted canvases of the Muses and Virtues which looked back to Veronese and the Libreria in\nVenice. They are now badly worn and were probably never very distinguished. Genti­\nleschi was old, tired and homesick, and, as in Paris, he found himself surpassed by the ubiquitous Rubens.5\nCharles I was just as keen to employ an Italian sculptor and in about 1635 his efforts were rewarded.' Francesco Fanelli, the ‘one-eyed Italian’, was a Florentine brought up in the traditions of Giambologna, Pietro Tacca and Francavilla.® His work in England was almost entirely confined to small-scale bronzes whose restricted subject-matter—\nhorses and portraits—seems like a parody of the perennial national taste but in fact reflected the special interests of one of his principal patrons, the Duke of Newcastle.\nThe Duke was governor of Charles, Prince of Wales, and an enthusiastic rider. For him and his circle Fanelli ransacked sacred and profane literature to dignify his portrayals of the horse. He also made an attractive little bust of the young Prince and another of the King, whose features he caught in a work of great distinction though the expres­\nsion is somewhat strained and the eyes lifeless (Plate 27a).\n1 Malvasia, II, p. 261, and Mahon, 1949, p. 222, who suggests that there was no link between the\nSemiramis and Charles I’s invitation.\n2 Walpole, 1762, II, p. 51. Though this cannot be accepted as reliable evidence there is no reason to doubt its substantial truth.\n3 Baldinucci, V, 1702, p. 361.\n4 Crinò, p. 203; Hess, 1952, pp. 159-87.\n6 Orazio’s daughter, the painter Artemisia Gentileschi, also came to England for a year or two in about 1638.\n8 Pope-Hennessy, 1953, pp. 157-62; Whinney and Millar, pp. 121-2.","sentences":[{"id":"c7-10:s2","start":46,"end":298},{"id":"c7-10:s5","start":530,"end":720},{"id":"c7-10:s7","start":877,"end":1161},{"id":"c7-10:s17","start":3084,"end":3434}],"entities":[{"id":"c7-10:e1","name":"Artemisia Gentileschi","type":"person","mentions":[{"id":"c7-10:m1","text":"Artemisia Gentileschi","type":"person","start":3292,"end":3313}]},{"id":"c7-10:e2","name":"Orazio Gentileschi","type":"person","mentions":[{"id":"c7-10:m2","text":"Orazio Gentileschi","type":"person","start":877,"end":895},{"id":"c7-10:m3","text":"Orazio","type":"person","start":3261,"end":3267}]},{"id":"c7-10:e3","name":"England","type":"place","mentions":[{"id":"c7-10:m4","text":"England","type":"place","start":975,"end":982},{"id":"c7-10:m5","text":"England","type":"place","start":3328,"end":3335}]},{"id":"c7-10:e4","name":"Guercino","type":"person","mentions":[{"id":"c7-10:m6","text":"Guercino","type":"person","start":64,"end":72}]},{"id":"c7-10:e5","name":"Pietro Tacca","type":"person","mentions":[{"id":"c7-10:m7","text":"Pietro Tacca","type":"person","start":584,"end":596}]},{"id":"c7-10:e6","name":"London","type":"place","mentions":[{"id":"c7-10:m8","text":"London","type":"place","start":623,"end":629}]},{"id":"c7-10:e7","name":"Paris","type":"place","mentions":[{"id":"c7-10:m9","text":"Paris","type":"place","start":938,"end":943}]},{"id":"c7-10:e8","name":"Charles","type":"person","mentions":[{"id":"c7-10:m10","text":"Charles","type":"person","start":538,"end":545}]},{"id":"c7-10:e9","name":"Grand Duke of Tuscany","type":"person","mentions":[{"id":"c7-10:m11","text":"Grand Duke of Tuscany","type":"person","start":664,"end":685}]}],"statements":[{"id":"c7-10:001","subject":"c7-10:e4","predicate":"refused","object":"to accept","kind":"attribute","qualifiers":{"modality":"attributed_claim","attribution":"Malvasia"},"evidence":{"quote":"we are told, Guercino ‘refused to accept","start":51,"end":91}},{"id":"c7-10:002","subject":"c7-10:e5","predicate":"travelled_to","object":"c7-10:e6","kind":"relation","qualifiers":{"modality":"hypothetical"},"evidence":{"quote":"Pietro Tacca whom he wished to come to London ‘to make two horses for him’; the Grand Duke of Tuscany refused to author­\nise the visit.","start":584,"end":719}},{"id":"c7-10:003","subject":"c7-10:e5","predicate":"was a","object":"sculptor","kind":"attribute","qualifiers":{},"evidence":{"quote":"the sculptor Pietro Tacca","start":571,"end":596}},{"id":"c7-10:004","subject":"c7-10:e2","predicate":"travelled_to","object":"c7-10:e3","kind":"relation","qualifiers":{"time":"at the end of 1625","modality":"uncertain"},"evidence":{"quote":"Orazio Gentileschi had already been working for some time in Paris when he was induced to come to England, probably at the end of 1625","start":877,"end":1011}},{"id":"c7-10:005","subject":"c7-10:e1","predicate":"child_of","object":"c7-10:e2","kind":"relation","qualifiers":{},"evidence":{"quote":"Orazio’s daughter, the painter Artemisia Gentileschi","start":3261,"end":3313}},{"id":"c7-10:006","subject":"c7-10:e1","predicate":"was a","object":"painter","kind":"attribute","qualifiers":{},"evidence":{"quote":"the painter Artemisia Gentileschi","start":3280,"end":3313}},{"id":"c7-10:007","subject":"c7-10:e1","predicate":"travelled_to","object":"c7-10:e3","kind":"relation","qualifiers":{"time":"about 1638","scope":"for a year or two"},"evidence":{"quote":"Artemisia Gentileschi, also came to England for a year or two in about 1638.","start":3292,"end":3368}}]},{"page":"c15-03","segment_id":"chp-15:15_CHP-15:l47-65","chapter":15,"source_file":"02-sources/02-Markdown/15_CHP-15.md","line_start":47,"line_end":65,"text":"A NEW DIRECTION 363\nhim by the Pope.1 An excessive rigidity breaks up the natural rhythm demanded by the plan, and even at the height of its glory it must have been impressive rather than beautiful. It is now a battered shell used as a store by local peasants. Farsetti was said to have spent a million ducats on its adornment, thus nearly ruining Iris family, but striking the imagination of his contemporaries beyond measure. ‘The marvellous splendour of the villa’, wrote one of them breathlessly,2 ‘the richness, the grandeur, the fine taste,\nthe collection of rarities, the arrangement of the different parts, everything that is there,\neverything that decorates it and goes to make up the whole, everything proclaims the genius, the nobility, the fine taste, the magnificence of this man who was so highly thought of in Paris’. As much attention was paid to the gardens as to the house itself:\nits great botanical rarities were among the most celebrated sights of the Veneto, and it was decorated with columns, temples and towers.\nFarsetti’s ostentatious wealth and devotion to classical sculpture would in them­\nselves have made him a most important figure in the society of his time. But his real influence derived from his keen interest in the contemporary arts. There seems no doubt whatsoever that he was making a deliberate attempt to change the nature of\nVenetian painting and sculpture, and that he was at least partly successful. His collections were open to students who were encouraged to come and copy them. And as the\nAcademy had nothing that could even remotely compare with his casts from the antique, his palace became the main centre for all those who were absorbing the theories of Algarotti and others about the need to follow classical models—it is particularly fitting, therefore, that Farsetti should have given Algarotti a regular allowance during the last year of the latter’s Use.3\nAmong all those who studied in the Palazzo Farsetti the most famous was Antonio\nCanova, who came to' Venice in 1768, and whose first works, two baskets of fruit and flowers, were placed on the staircase of the palace.4 Thus well before the sculptor went to Rome he was already steeped in the works of antiquity, and when he was actually on the spot he often commented in his diary that he had already seen Farsetti’s copies of the originals that he was now viewing; he even found that Raphael’s loggie had been much easier to study in the version that he had known in Venice.5\nBut Farsetti did not live to see the success of the one artist who appeared to justify his faith in a classic revival. Some five or six years before his death in 1774 he was struck down by illness and thereafter he was largely incapacitated. He was, however, by no means the only member of his family to encourage the arts. His cousin Daniele (1725­\n1787), himself an amateur painter who once showed some of his pastels at the exhibitionof S. Rocco,® inherited the collection and even increased it, and also continued the\n1 De Tipaldo, 1833, and Mazzotti, 1954, p. 133.\n- 2 Letter from P. Boscovich to Vallisnieri of 1772 published 1811, p. 33.\n3 Archivio di Stato, Venice—Sezione Notarise: Lodovico Gabrieli—Atti, 7567, p. 788V, shows that on ri April 1764 N. H. Filippo Farsetti made a yearly allowance of 550 zecchini to Algarotti.\n4 Malamani: Canova, p. 6.\n6 Canova: Quaderni, pp. 18 and 31. -\n8 Haskell and Levey, 1958, p. 185.","sentences":[{"id":"c15-03:s4","start":261,"end":427},{"id":"c15-03:s11","start":1525,"end":1911},{"id":"c15-03:s12","start":1912,"end":2130},{"id":"c15-03:s14","start":2489,"end":2607},{"id":"c15-03:s18","start":3059,"end":3384}],"entities":[{"id":"c15-03:e1","name":"Farsetti","type":"person","mentions":[{"id":"c15-03:m1","text":"Farsetti","type":"person","start":261,"end":269},{"id":"c15-03:m2","text":"Farsetti","type":"person","start":1812,"end":1820},{"id":"c15-03:m3","text":"Farsetti","type":"person","start":2493,"end":2501}]},{"id":"c15-03:e2","name":"Algarotti","type":"person","mentions":[{"id":"c15-03:m4","text":"Algarotti","type":"person","start":1705,"end":1714},{"id":"c15-03:m5","text":"Algarotti","type":"person","start":1839,"end":1848},{"id":"c15-03:m6","text":"Algarotti","type":"person","start":3313,"end":3322}]},{"id":"c15-03:e3","name":"Palazzo Farsetti","type":"place","mentions":[{"id":"c15-03:m7","text":"Palazzo Farsetti","type":"place","start":1947,"end":1963}]},{"id":"c15-03:e4","name":"Antonio Canova","type":"person","mentions":[{"id":"c15-03:m8","text":"Antonio\nCanova","type":"person","start":1984,"end":1998}]},{"id":"c15-03:e5","name":"Venice","type":"place","mentions":[{"id":"c15-03:m9","text":"Venice","type":"place","start":2013,"end":2019}]},{"id":"c15-03:e6","name":"Filippo Farsetti","type":"person","mentions":[{"id":"c15-03:m10","text":"Filippo Farsetti","type":"person","start":3253,"end":3269}]}],"statements":[{"id":"c15-03:001","subject":"c15-03:e1","predicate":"spent","object":"a million ducats","kind":"attribute","qualifiers":{"scope":"on its adornment","modality":"attributed_claim"},"evidence":{"quote":"Farsetti was said to have spent a million ducats on its adornment","start":261,"end":326}},{"id":"c15-03:002","subject":"c15-03:e1","predicate":"should have given","object":"c15-03:e2","kind":"relation","qualifiers":{"scope":"a regular allowance","time":"during the last year of the latter’s Use"},"evidence":{"quote":"Farsetti should have given Algarotti a regular allowance during the last year of the latter’s Use.","start":1812,"end":1910}},{"id":"c15-03:003","subject":"c15-03:e4","predicate":"travelled_to","object":"c15-03:e5","kind":"relation","qualifiers":{"time":"1768"},"evidence":{"quote":"Antonio\nCanova, who came to' Venice in 1768","start":1984,"end":2027}},{"id":"c15-03:004","subject":"c15-03:e1","predicate":"live to see","object":"the success of the one artist who appeared to justify his faith in a classic revival","kind":"attribute","qualifiers":{"polarity":"negated"},"evidence":{"quote":"Farsetti did not live to see the success of the one artist who appeared to justify his faith in a classic revival.","start":2493,"end":2607}}]}],"rows":[{"id":"c7-10:e1","cluster":"c7-10:e1","merge_suggestions":[]},{"id":"c7-10:e2","cluster":"c7-10:e2","merge_suggestions":[]},{"id":"c7-10:e3","cluster":"c7-10:e3","merge_suggestions":[]},{"id":"c7-10:e4","cluster":"c7-10:e4","merge_suggestions":[]},{"id":"c7-10:e5","cluster":"c7-10:e5","merge_suggestions":[]},{"id":"c7-10:e6","cluster":"c7-10:e6","merge_suggestions":[]},{"id":"c7-10:e7","cluster":"c7-10:e7","merge_suggestions":[]},{"id":"c7-10:e8","cluster":"c7-10:e8","merge_suggestions":[]},{"id":"c7-10:e9","cluster":"c7-10:e9","merge_suggestions":[]},{"id":"c15-03:e1","cluster":"c15-03:e1","merge_suggestions":["c15-03:e6"]},{"id":"c15-03:e2","cluster":"c15-03:e2","merge_suggestions":[]},{"id":"c15-03:e3","cluster":"c15-03:e3","merge_suggestions":[]},{"id":"c15-03:e4","cluster":"c15-03:e4","merge_suggestions":[]},{"id":"c15-03:e5","cluster":"c15-03:e5","merge_suggestions":[]},{"id":"c15-03:e6","cluster":"c15-03:e6","merge_suggestions":["c15-03:e1"]}],"rejected":{},"id":"practice-v1"}}</script>
+<script id="core">
+'use strict';
+// 纯数据层。使用页内偏移，导出时还原逐字引文；不修改候选或原文。
+const types={person:'人物',family:'家族',institution:'机构',place:'地点',work:'作品',archive:'文献',term:'术语',procedure:'程序与惯例',event:'事件',other:'其他 · 待定'};
+const modes={stated:'作者直陈',uncertain:'存疑 / 推测',attributed_claim:'转述他人',hypothetical:'未实现的设想'};
+const polar={affirmed:'肯定',negated:'否定'};
+const copy=v=>structuredClone(v), own=(o,k)=>Object.hasOwn(o,k);
+const live=x=>!x.drop, byId=(list,id)=>list.find(x=>x.id===id), pageOf=id=>id.split(':')[0];
+const src=(d,r)=>d.text.slice(r.start,r.end), inSpan=(r,x)=>r.start<=x && x<r.end;
+const lineOf=(d,r)=>d.sentences.find(s=>inSpan(s,r.start))?.id;
+const keyOf=(a,b)=>[a,b].sort().join('|');
+const ends=s=>s.kind==='relation'?[s.subject,s.object]:[s.subject];
+const refs=(p,id)=>p.mentions.filter(m=>m.owner===id && live(m));
+const entry=(w,id)=>byId(w.pages[pageOf(id)]?.entities||[],id);
+const documentOf=(w,pid)=>w.data.docs.find(d=>d.page===pid);
+const active=(w,id)=>entry(w,id)&&live(entry(w,id));
+const sidNo=id=>Number(id.split(':s')[1]), bookPage=pid=>Number(pid.split('-')[1])+(pid.startsWith('c7-')?168:360);
+const docTitle=d=>'第 '+d.chapter+' 章 · 第 '+bookPage(d.page)+' 页';
+const word=x=>typeof x==='string' && !!x.trim();
+function check(ok,msg){ if(!ok)throw Error(msg) }
+async function hash(v){
+  const bytes=new TextEncoder().encode(JSON.stringify(v));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function cleanDoc(d){
+  const {page,segment_id,chapter,source_file,line_start,line_end,text,sentences}=d;
+  return {page,segment_id,chapter,source_file,line_start,line_end,text,sentences,
+    entities:d.entities.map(({id,name,type,mentions})=>({id,name,type,mentions:mentions.map(({id,text,type,start,end})=>({id,text,type,start,end}))})),
+    statements:d.statements.map(({id,subject,predicate,object,kind,qualifiers,evidence})=>({id,subject,predicate,object,kind,qualifiers,evidence}))};
+}
+function assertSpan(d,r){
+  check(Number.isInteger(r.start)&&Number.isInteger(r.end)&&r.start>=0&&r.end<=d.text.length&&r.end>r.start&&
+    lineOf(d,r)&&word(src(d,r)),d.page+' 有文字位置超出原句范围，请核对候选版本。');
+}
+function assertClaim(d,p,s){
+  check(['attribute','relation'].includes(s.kind)&&word(s.predicate)&&word(s.object)&&
+    ends(s).every(id=>byId(p.entities,id)), '断言的主语、谓语或宾语有误。');
+  check(s.kind==='relation'?s.subject!==s.object:! /^(?:c\d+-\d+:)?(?:ne|e)\d+$/i.test(s.object),'请检查关系方向或属性值。');
+  for(const [k,v] of Object.entries(s.qualifiers)){
+    check(word(v)&&(['time','role','scope','attribution'].includes(k)||(k==='modality'&&own(modes,v))||
+      (k==='polarity'&&own(polar,v))),'断言限定不符合规则。');
+  }
+  assertSpan(d,s.evidence);
+  check(src(d,s.evidence)===s.evidence.quote,'断言证据与页块不一致。');
+}
+function uniqueId(seen,id,pid,re){
+  check(typeof id==='string'&&id.startsWith(pid+':')&&re.test(id.slice(pid.length+1))&&!seen.has(id),pid+' 的候选编号重复或无效。');
+  seen.add(id);
+}
+function verifyData(data){
+  const ids=new Set(), seen=new Set(), rows=new Set();
+  check(data.docs.length>0,'没有找到页块。');
+  for(const d of data.docs){
+    check(/^c(7|15)-\d{2}$/.test(d.page)&&!seen.has(d.page)&&d.sentences.length&&d.chapter===Number(d.page.split('-')[0].slice(1)),'页块重复或章节不符。');
+    seen.add(d.page);
+    for(const e of d.entities){
+      uniqueId(ids,e.id,d.page,/^e\d+$/);
+      check(word(e.name)&&(e.type===null||own(types,e.type))&&e.mentions.length,'实体名称、类型或提及有误。');
+      for(const m of e.mentions){
+        uniqueId(ids,m.id,d.page,/^m\d+$/);
+        assertSpan(d,m);
+        check(src(d,m)===m.text&&own(types,m.type),'提及与原文不符。');
+      }
+    }
+    for(const s of d.statements){uniqueId(ids,s.id,d.page,/^\d+$/);assertClaim(d,d,s)}
+  }
+  const has=id=>ids.has(id)&&/:e\d+$/.test(id);
+  const roots=new Set(data.rows.filter(r=>r.id===r.cluster).map(r=>r.id));
+  for(const r of data.rows){
+    check(has(r.id)&&!rows.has(r.id)&&roots.has(r.cluster)&&r.merge_suggestions.every(i=>has(i)&&i!==r.id),'跨页实体清单的引用有误。');
+    rows.add(r.id);
+  }
+  check(data.docs.every(d=>d.entities.every(e=>rows.has(e.id))),'实体清单与页块不一致。');
+}
+async function readCandidates(files,windows){
+  const parts=Array.from(files);
+  const path=f=>f.webkitRelativePath?f.webkitRelativePath.split('/').slice(1).join('/'):f.name;
+  async function read(name){
+    const hits=parts.filter(f=>path(f)===name);
+    check(hits.length===1,'请选择单个候选根目录，需包含 '+name+'。');
+    return (await hits[0].text()).replace(/^\uFEFF/,'');
+  }
+  const manifest=JSON.parse(await read('manifest.json'));
+  check(Array.isArray(manifest.pages)&&manifest.pages.length&&!manifest.failed?.length,'清单为空或仍有生成失败的页块，请补齐后再导入。');
+  const rows=(await read('entities.jsonl')).split(/\r?\n/).filter(x=>x.trim()).map(line=>{
+    const {id,cluster,merge_suggestions}=JSON.parse(line);
+    return {id,cluster,merge_suggestions};
+  });
+  const docs=[], rejected={};
+  for(const {page,segment_id,sentences,entities,mentions,statements} of manifest.pages){
+    check(own(windows,page),'不属于当前第 7、15 章的冻结页块。');
+    const [ch,no]=page.split('-');
+    const d=cleanDoc(JSON.parse(await read('ch'+ch.slice(1)+'/'+no+'.json')));
+    const digest=await hash([d.segment_id,d.chapter,d.source_file,d.line_start,d.line_end,d.text,d.sentences]);
+    check(windows[page]===digest&&page===d.page&&segment_id===d.segment_id,page+' 的来源或分句与冻结窗口不符。');
+    check(sentences===d.sentences.length&&entities===d.entities.length&&statements===d.statements.length&&
+      mentions===d.entities.reduce((n,e)=>n+e.mentions.length,0),page+' 的候选数量与清单不一致。');
+    docs.push(d);
+  }
+  check(parts.filter(f=>/^ch\d+\/\d+\.json$/.test(path(f))).length===docs.length,'目录里的页块数与清单不符。');
+  for(const x of manifest.rejected_items||[]){
+    if(docs.some(d=>d.page===x.page))rejected[x.page]=(rejected[x.page]||0)+1;
+  }
+  const data={practice:false,docs,rows,rejected};
+  verifyData(data);
+  return {...data,id:await hash(data)};
+}
+function newPage(d){
+  return {entities:d.entities.map(({id,name,type})=>({id,name,type})),
+    mentions:d.entities.flatMap(e=>e.mentions.map(({id,start,end})=>({id,start,end,owner:e.id}))),
+    statements:copy(d.statements),checked:[],flags:{}};
+}
+function workspace(data){
+  verifyData(data);
+  const start=data.practice?data.docs[0].sentences.at(-1):data.docs[0].sentences[0];
+  return {version:1,data,pages:Object.fromEntries(data.docs.map(d=>[d.page,newPage(d)])),
+    sid:start.id,person:'',pairs:{},detached:[],issued:[],receipts:[]};
+}
+function unique(p,pid,tag){
+  const prefix=pid+':'+tag;
+  const list=tag==='ne'?p.entities:tag==='nm'?p.mentions:p.statements;
+  let n=1;
+  while(byId(list,prefix+n)) n++;
+  return prefix+n;
+}
+function resetLines(p,ids){
+  p.checked=p.checked.filter(id=>!ids.has(id));
+}
+function entityChanged(w,ids){
+  // 改归属、合并或删除后，所有相关断言重新交给人核对。
+  for(const d of w.data.docs){
+    const p=w.pages[d.page], lines=new Set();
+    for(const m of p.mentions)if(ids.has(m.owner))lines.add(lineOf(d,m));
+    for(const s of p.statements){
+      if(s.decision!=='drop'&&ends(s).some(id=>ids.has(id))){
+        delete s.decision;
+        lines.add(lineOf(d,s.evidence));
+      }
+    }
+    resetLines(p,lines);
+  }
+}
+function groups(w){
+  // 与建库顺序一致，先拆分默认成员，再按决定顺序归并到代表。
+  const parent=new Map(w.data.rows.map(r=>[r.id,w.detached.includes(r.id)?r.id:r.cluster]));
+  function root(id){while(parent.has(id)&&parent.get(id)!==id)id=parent.get(id);return id}
+  // 代表被删时仍使用在场的实体发出合并决定，保留原删除记录。
+  const representative=id=>active(w,id)?id:w.data.rows.find(r=>active(w,r.id)&&root(r.id)===id)?.id;
+  const suggestions=new Set(), merges=[], apart=[], pending=[], conflict=[];
+  for(const r of w.data.rows)for(const id of r.merge_suggestions){
+    if(id.split('-')[0]===r.id.split('-')[0])suggestions.add(keyOf(id,r.id));
+  }
+  const valid=key=>key.split('|').every(id=>active(w,id));
+  for(const [k,choice] of Object.entries(w.pairs)){
+    if(!valid(k)||choice==='apart')continue;
+    const [a,b]=k.split('|'), to=root(choice), from=root(choice===a?b:a);
+    if(to!==from){
+      merges.push({object:representative(from),action:'merge',into:representative(to)});
+      parent.set(from,to);
+    }
+  }
+  for(const key of new Set([...suggestions,...Object.keys(w.pairs)])){
+    if(!valid(key))continue;
+    const [a,b]=key.split('|'), same=root(a)===root(b);
+    if(w.pairs[key]==='apart'){
+      if(same)conflict.push(key);
+      else apart.push({object:b,action:'keep_apart',from:a});
+    }else if(!same)pending.push(key);
+  }
+  return {root,merges,apart,pending,conflict,suggestions,representative};
+}
+function claimError(w,s,g){
+  if(s.decision==='drop')return '';
+  for(const id of ends(s)){
+    if(!active(w,id)||!refs(w.pages[pageOf(id)],id).length)return '所指实体已删除或没有提及，请改选或删除这条断言。';
+  }
+  if(s.kind==='relation'&&g.root(s.subject)===g.root(s.object))return '关系两端已指向同一个对象，请拆分、修改或删除。';
+  return '';
+}
+function checkPage(d,p){
+  const original=newPage(d), ids=new Set(), ok=id=>d.sentences.some(s=>s.id===id);
+  check(p.checked.every(ok)&&new Set(p.checked).size===p.checked.length&&Object.entries(p.flags).every(([k,v])=>ok(k)&&word(v)&&!p.checked.includes(k)),'句子进度不属于本页。');
+  for(const e of p.entities){
+    uniqueId(ids,e.id,d.page,/^n?e\d+$/);
+    check((byId(original.entities,e.id)||e.id.includes(':ne'))&&word(e.name)&&(e.type===null||own(types,e.type)),'实体变更无效。');
+  }
+  for(const m of p.mentions){
+    uniqueId(ids,m.id,d.page,/^n?m\d+$/);
+    const old=byId(original.mentions,m.id);
+    check((old?old.start===m.start&&old.end===m.end:m.id.includes(':nm'))&&byId(p.entities,m.owner),'提及变更无效。');
+    assertSpan(d,m);
+  }
+  for(const s of p.statements){
+    uniqueId(ids,s.id,d.page,/^n?\d+$/);
+    check((byId(original.statements,s.id)||s.id.includes(':n'))&&[undefined,'yes','drop'].includes(s.decision),'断言决定无效。');
+    assertClaim(d,p,s);
+    if(s.decision!=='drop')changedFields(d,s,byId(original.statements,s.id));
+  }
+  check([...original.entities,...original.mentions,...original.statements].every(x=>ids.has(x.id)),'回收文件缺少原始候选。');
+}
+function issues(w){
+  const g=groups(w), msgs=[];
+  for(const d of w.data.docs){
+    const p=w.pages[d.page], title=docTitle(d);
+    checkPage(d,p);
+    const n=d.sentences.length-p.checked.length;
+    if(n)msgs.push({sid:d.sentences.find(s=>!p.checked.includes(s.id)).id,text:title+' 还有 '+n+' 句未确认或有疑问'});
+    for(const e of p.entities.filter(live)){
+      const ms=refs(p,e.id);
+      if((!e.type&&g.representative(g.root(e.id))===e.id)||!ms.length)msgs.push({sid:lineOf(d,ms[0]||p.mentions.find(m=>m.owner===e.id)||d.sentences[0]),text:title+' 的 '+e.name+(!e.type?' 需要选择类型':' 没有提及，请补充或删除')});
+    }
+    for(const s of p.statements){
+      const err=claimError(w,s,g);
+      if(err||!s.decision)msgs.push({sid:lineOf(d,s.evidence),text:title+' '+(err||'还有断言待核对')});
+    }
+  }
+  if(g.pending.length||g.conflict.length)msgs.push({text:'同章身份有 '+g.pending.length+' 对未判断，'+g.conflict.length+' 对决定冲突'});
+  return msgs;
+}
+function quoteFields(d,r,field){
+  const q=src(d,r), data={[field]:q};
+  check(q.trim()===q,'请重新选择引文，去掉两端空格。');
+  if(d.text.indexOf(q)===d.text.lastIndexOf(q))return data;
+  // 优先带前后各 1–3 个词，反复出现时再缩小或扩展，确保恰好命中选定位置。
+  const before=[...d.text.slice(0,r.start).matchAll(/\S+/g)];
+  const after=[...d.text.slice(r.end).matchAll(/\S+/g)];
+  for(const n of [2,1,3]){
+    const a=before.at(-n)?.index??0,b=after[n-1];
+    const c=d.text.slice(a,b?r.end+b.index+b[0].length:d.text.length).trim();
+    if(c.indexOf(q)===c.lastIndexOf(q)&&d.text.indexOf(c)===d.text.lastIndexOf(c))return {...data,context:c};
+  }
+  for(let i=1;i<=d.text.length;i++){
+    for(const [l,h] of [[i,i],[i,0],[0,i]]){
+      const c=d.text.slice(Math.max(0,r.start-l),r.end+h).trim();
+      if(c.indexOf(q)===c.lastIndexOf(q)&&d.text.indexOf(c)===d.text.lastIndexOf(c))return {...data,context:c};
+    }
+  }
+  throw Error('引文有重复，请扩大选区以区分具体位置。');
+}
+function changedFields(d,s,old){
+  const out={};
+  for(const key of ['kind','subject','predicate','object','qualifiers']){
+    if(!old||JSON.stringify(old[key])!==JSON.stringify(s[key]))out[key]=s[key];
+  }
+  if(!old||s.evidence.start!==old.evidence.start||s.evidence.end!==old.evidence.end)Object.assign(out,quoteFields(d,s.evidence,'evidence'));
+  return out;
+}
+function adjudicate(w){
+  check(!w.data.practice&&!w.data.task,'练习与学生作业不能导出正式审定记录。');
+  check(word(w.person),'请填写审定人。');
+  const errors=issues(w);
+  check(!errors.length,errors[0]?.text);
+  const entities=[],mentions=[],statements=[],g=groups(w);
+  for(const d of w.data.docs){
+    const p=w.pages[d.page], base=newPage(d);
+    for(const e of p.entities){
+      const old=byId(base.entities,e.id), object=e.id;
+      if(!old){
+        if(live(e))entities.push({object,action:'add',entity:{name:e.name,type:e.type,mentions:[]}});
+      }else if(e.drop)entities.push({object,action:'drop'});
+      else{
+        if(e.name!==old.name)entities.push({object,action:'rename',name:e.name});
+        if(e.type!==old.type)entities.push({object,action:'set_type',type:e.type});
+      }
+    }
+    for(const m of p.mentions){
+      const old=byId(base.mentions,m.id),object=m.id;
+      if(m.drop||!active(w,m.owner)){
+        if(old&&active(w,old.owner))mentions.push({object,action:'drop'});
+      }else if(!old)mentions.push({object,action:'add',mention:{entity:m.owner,...quoteFields(d,m,'text')}});
+      else if(old.owner!==m.owner)mentions.push({object,action:'move',to:m.owner});
+    }
+    for(const s of p.statements){
+      const old=byId(base.statements,s.id),object=s.id;
+      if(s.decision==='drop'){if(old)statements.push({object,action:'drop'});continue}
+      const set=changedFields(d,s,old);
+      statements.push(!old?{object,action:'add',statement:set}:Object.keys(set).length?{object,action:'edit',set}:{object,action:'keep'});
+    }
+  }
+  const at=new Date().toISOString();
+  const detach=w.detached.filter(id=>active(w,id)).map(object=>({object,action:'detach'}));
+  return [...entities,...detach,...g.merges,...g.apart,...mentions,...statements].map(r=>({...r,by:w.person.trim(),at}));
+}
+
+// 每份任务只打包所选原始页块，教师结论、模型名、其他学生的作业均不随包分发。
+function taskData(w,ids,title,id){
+  check(!w.data.task&&ids.length&&ids.every(i=>documentOf(w,i)),'请先选择要分发的页。');
+  const docs=w.data.docs.filter(d=>ids.includes(d.page));
+  const rows=w.data.rows.filter(r=>ids.includes(pageOf(r.id))).map(r=>({
+    id:r.id,cluster:ids.includes(pageOf(r.cluster))?r.cluster:r.id,merge_suggestions:[]
+  }));
+  const rejected=Object.fromEntries(Object.entries(w.data.rejected).filter(([id])=>ids.includes(id)));
+  return {id,task:{id,title},practice:w.data.practice,docs,rows,rejected};
+}
+function response(w){
+  check(w.data.task&&word(w.person),'请先填写姓名或学号。');
+  for(const d of w.data.docs)checkPage(d,w.pages[d.page]);
+  return {format:'pnp-work-v1',task:w.data.task.id,practice:w.data.practice,person:w.person,at:new Date().toISOString(),pages:w.pages};
+}
+function receive(w,r){
+  const match=w.issued.find(i=>i.id===r.task);
+  check(!w.data.task&&r.format==='pnp-work-v1'&&match&&r.practice===w.data.practice&&word(r.person)&&word(r.at),'这份作业与当前发出的任务不一致。请先恢复发放时的教师备份。');
+  check(match.ids.length===Object.keys(r.pages).length&&match.ids.every(k=>own(r.pages,k)),'作业的页块范围与任务不一致。');
+  for(const pid of match.ids)checkPage(documentOf(w,pid),r.pages[pid]);
+  check(!w.receipts.some(x=>x.task===r.task&&x.at===r.at&&x.person===r.person),'这份作业已经收过了。');
+  w.receipts.push(r);
+}
+function adopt(w,r,pid){
+  const d=documentOf(w,pid);
+  checkPage(d,r.pages[pid]);
+  const prior=groups(w);
+  const roots=new Set(w.data.rows.filter(x=>pageOf(x.id)===pid).map(x=>prior.root(x.id)));
+  const affected=w.data.rows.filter(x=>pageOf(x.id)!==pid&&roots.has(prior.root(x.id))).map(x=>x.id);
+  entityChanged(w,new Set(affected));
+  w.pages[pid]=copy(r.pages[pid]);
+  w.pages[pid].checked=[]; // 保留学生的逐条建议，清除整页确认。教师须逐句重新确认。
+  for(const key of Object.keys(w.pairs))if(key.split('|').some(id=>pageOf(id)===pid))delete w.pairs[key];
+  w.detached=w.detached.filter(id=>pageOf(id)!==pid);
+  w.sid=d.sentences.find(s=>w.pages[pid].flags[s.id])?.id||d.sentences[0].id;
+}
+
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), seed=JSON.parse($('payload').textContent);
+const original=document.documentElement.cloneNode(true);
+const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const btn=(act,label,css='',id='',tip='')=>'<button type="button" class="'+css+'" data-act="'+act+'" data-id="'+esc(id)+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(label)+'</button>';
+const options=(items,current)=>Object.entries(items).map(([value,label])=>'<option value="'+esc(value)+'"'+(value===current?' selected':'')+'>'+esc(label)+'</option>').join('');
+const select=(id,label,items,value)=>'<label>'+label+'<select id="'+id+'">'+options(items,value)+'</select></label>';
+const input=(id,label,value='',placeholder='')=>'<label>'+label+'<input id="'+id+'" value="'+esc(value)+'" placeholder="'+esc(placeholder)+'" autocomplete="off"></label>';
+const panel=content=>'<div class="panel">'+content+'</div>';
+const note=(text,red=false)=>'<div class="note'+(red?' red':'')+'">'+esc(text)+'</div>';
+const help=(heading,description)=>'<div class="guide"><h3>'+esc(heading)+'</h3>'+esc(description)+'</div>';
+const grid=(...fields)=>'<div class="grid">'+fields.join('')+'</div>';
+const listHtml=(arr,fn)=>arr.map(fn).join('');
+const form=$('form'), modal=$('modal');
+let w, pid, d, p, line, focus='', full=false, filter='all', selected=null, submit=null, undo=null, lastSaved='', toastTimer;
+const student=()=>!!w.data.task;
+const names={child_of:'父母之一为',travelled_to:'前往',travelled_from:'出发地为',trained_by:'师从',created_by:'创作者为',commissioned_by:'委托人为',influenced_by:'受到影响，来源是',patronized_by:'受赞助于',employed_by:'受雇于',friend_of:'朋友是',spouse_of:'配偶是',corresponded_with:'通信对象为',kin_of:'亲属为',member_of:'隶属于',sibling_of:'兄弟姐妹为',collaborated_with:'合作对象为',located_in:'位于',housed_at:'收藏于',owned_by:'所有者为',designed_by:'设计者为',authored_by:'作者为',supported_by:'得到支持，来自','was a':'身份为',spent:'花费',refused:'拒绝'};
+const term=key=>own(names,key)?names[key]:own(seed.predicates,key)?seed.predicates[key]:key;
+const nameOf=(id,page=p)=>byId(page.entities,id)?.name||entry(w,id)?.name||'未找到对象';
+const dataKey=()=>student()?'task-'+w.data.id:'teacher-'+w.data.id;
+function toast(msg,bad=false){
+  if(modal.open){$('error').textContent=msg;return}
+  clearTimeout(toastTimer);
+  $('toast').textContent=msg;$('toast').className=bad?'bad':'';$('toast').hidden=false;
+  toastTimer=setTimeout(()=>$('toast').hidden=true,bad?7200:3300);
+}
+function dialog(title,body,action='',callback=null,extra='',wide=false){
+  $('toast').hidden=true;
+  $('dialogTitle').textContent=title;$('body').innerHTML=body;$('error').textContent='';
+  $('actions').innerHTML=extra+btn('close',action?'取消':'关闭')+(action?'<button class="primary" type="submit">'+esc(action)+'</button>':'');
+  modal.className=wide?'wide':'';submit=callback;
+  if(!modal.open)modal.showModal();
+  $('body').scrollTop=0;
+}
+form.onsubmit=e=>{e.preventDefault();try{if(submit)submit()}catch(err){toast(err.message,true)}};
+function download(file,body,type='application/json'){
+  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([body],{type}));
+  link.href=url;link.download=file.replace(/[\\/:*?"<>|]/g,'-');document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function taskHTML(data){
+  const html=original.cloneNode(true);
+  html.querySelector('#payload').textContent=JSON.stringify({dataset:data,predicates:seed.predicates}).replace(/</g,'\\u003c');
+  return '<!doctype html>\n'+html.outerHTML;
+}
+// 按候选指纹、任务号分开保存；备份文件可跨浏览器恢复。
+const db=new Promise((resolve,reject)=>{
+  const req=indexedDB.open('pnp-review-1',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('local');
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+}).catch(()=>null);
+async function readSaved(key){
+  const conn=await db;
+  if(!conn)return;
+  return new Promise(resolve=>{
+    const req=conn.transaction('local').objectStore('local').get(key);
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve();
+  });
+}
+function savedStatus(msg){
+  lastSaved=msg;if($('saved'))$('saved').textContent=msg;
+}
+async function save(){
+  const snapshot=copy(w), key=dataKey(), teacher=!student();
+  const fail=()=>savedStatus('未能自动保存，请下载备份');
+  try{
+    const conn=await db;
+    if(!conn)return fail();
+    const tx=conn.transaction('local','readwrite'),store=tx.objectStore('local');
+    store.put(snapshot,key);
+    if(teacher)store.put(key,'current');
+    tx.oncomplete=()=>savedStatus('✓ 已保存到本机');
+    tx.onabort=fail;
+  }catch{fail()}
+}
+function backup(){download((student()?'学生':'教师')+'备份-'+(w.data.practice?'练习':w.data.id.slice(0,8))+'-'+Date.now()+'.json',JSON.stringify({format:'pnp-backup-v1',state:w}))}
+async function validateBackup(state){
+  check(state?.version===1&&!!state.data.task===!!seed.dataset.task,'备份与此界面不匹配。');
+  if(seed.dataset.task||state.data.practice){
+    check(JSON.stringify(state.data)===JSON.stringify(seed.dataset),'请使用原任务文件恢复对应的备份。');
+  }else{
+    const {id,...data}=state.data;
+    check(id===await hash(data),'候选指纹不一致。');
+    for(const t of data.docs)check(seed.windows[t.page]===await hash([t.segment_id,t.chapter,t.source_file,t.line_start,t.line_end,t.text,t.sentences]),'备份不属于当前冻结窗口。');
+  }
+  verifyData(state.data);
+  check(documentOf(state,pageOf(state.sid))?.sentences.some(s=>s.id===state.sid),'备份进度无效。');
+  for(const doc of state.data.docs)checkPage(doc,state.pages[doc.page]);
+  check(Object.entries(state.pairs).every(([k,v])=>k.split('|').length===2&&k.split('|').every(i=>entry(state,i))&&(v==='apart'||k.split('|').includes(v))),'身份决定无效。');
+  return state;
+}
+function jump(sid,mark='',scroll=true){
+  w.sid=sid;pid=pageOf(sid);d=documentOf(w,pid);p=w.pages[pid];line=byId(d.sentences,sid);
+  full=false;selected=null;focus=mark||p.statements.find(s=>lineOf(d,s.evidence)===sid&&s.decision!=='drop')?.id||'';
+  render();if(scroll)$('paper').scrollTop=0;
+  $('sentences').querySelector('.active')?.scrollIntoView({block:'nearest'});
+  save();
+}
+function use(state){
+  w=state;filter='all';$('search').value='';undo=null;jump(w.sid);
+}
+function commit(action,after=''){
+  const before={pages:copy(w.pages),pairs:copy(w.pairs),detached:copy(w.detached),sid:w.sid};
+  try{action()}catch(e){Object.assign(w,before);throw e}
+  undo=before;modal.close();
+  if(before.sid!==w.sid)jump(w.sid);
+  else{render();save()}
+  if(after)toast(after);
+}
+function status(page,sid){return page.flags[sid]?'flag':page.checked.includes(sid)?'done':'todo'}
+function allLines(){return w.data.docs.flatMap(doc=>doc.sentences)}
+function excerpt(doc,s){
+  if(w.data.practice&&s.id==='c7-10:s17')return src(doc,s).split('\n').find(t=>t.startsWith('6 '))?.slice(2)||src(doc,s);
+  return src(doc,s).replace(/\s+/g,' ');
+}
+function renderList(){
+  const q=$('search').value.toLowerCase().trim(), all=allLines();
+  const n=all.filter(s=>status(w.pages[pageOf(s.id)],s.id)==='done').length;
+  $('count').textContent=n+' / '+all.length+' 句';$('meter').style.width=100*n/all.length+'%';
+  $('pages').innerHTML=options(Object.fromEntries(w.data.docs.map(doc=>[doc.page,docTitle(doc)+'  ('+w.pages[doc.page].checked.length+'/'+doc.sentences.length+')'])),pid);
+  $('filters').innerHTML=listHtml(Object.entries({all:'全部',todo:'待处理',flag:'有疑问',done:'已完成'}),([k,v])=>btn('filter',v,filter===k?'selected':'',k));
+  const list=q||filter!=='all'?all:d.sentences;
+  let html='';
+  for(const s of list){
+    const doc=documentOf(w,pageOf(s.id)),page=w.pages[doc.page],st=status(page,s.id);
+    if(filter!=='all'&&filter!==st)continue;
+    const claims=page.statements.filter(x=>lineOf(doc,x.evidence)===s.id);
+    const labels=page.mentions.filter(m=>inSpan(s,m.start)).map(m=>nameOf(m.owner,page));
+    if(q&&![src(doc,s),...labels,...claims.flatMap(c=>[term(c.predicate),c.object,...ends(c).map(id=>nameOf(id,page)),...Object.values(c.qualifiers)])].join(' ').toLowerCase().includes(q))continue;
+    html+='<button class="sentence '+(w.sid===s.id?'active':'')+'" data-act="line" data-id="'+s.id+'"><span class="row"><strong><i class="tinyDot '+st+'"></i>'+
+      (list===all?bookPage(doc.page)+' 页 · ':'')+'第 '+sidNo(s.id)+' 句</strong><span>'+(st==='flag'?'疑问':st==='done'?'✓ 已核':claims.length+' 条断言')+'</span></span><span class="excerpt">'+esc(excerpt(doc,s))+'</span></button>';
+  }
+  $('sentences').innerHTML=html||'<div class="empty">没有匹配的句子。切回“全部”或清空搜索即可查看。</div>';
+}
+function qualifiers(q){
+  const items=[['时间',q.time],['身份',q.role],['范围',q.scope],['',polar[q.polarity||'affirmed']],['',modes[q.modality||'stated']],['来源',q.attribution]];
+  return '<div class="chips">'+listHtml(items.filter(x=>x[1]),([k,v])=>'<span class="chip '+(!k&&![polar.affirmed,modes.stated].includes(v)?'special':'')+'">'+(k?'<em>'+k+'</em> ':'')+esc(v)+'</span>')+'</div>';
+}
+function triple(s,page=p){
+  const obj=s.kind==='relation'?nameOf(s.object,page):'“'+s.object+'”';
+  return '<div class="triple"><b>'+esc(nameOf(s.subject,page))+'</b><span class="predicate" title="'+esc(s.predicate)+'">'+esc(term(s.predicate))+' <i>→</i></span><b>'+esc(obj)+'</b></div>';
+}
+function localClaims(){return p.statements.filter(s=>lineOf(d,s.evidence)===line.id)}
+function actionText(s,doc=d){
+  const old=byId(doc.statements,s.id);
+  if(s.decision==='drop')return '已删除';
+  if(!s.decision)return '待判断';
+  if(!old)return '已补录';
+  return Object.keys(changedFields(doc,s,old)).length?'已修改':'已保留';
+}
+function card(s,i,g){
+  const err=claimError(w,s,g), id=s.id;
+  return '<article class="card '+(id===focus?'focus ':'')+(s.decision||'')+'" data-act="focus" data-id="'+id+'">'+
+    '<div class="row"><div class="meta"><span class="num">'+String(i+1).padStart(2,'0')+'</span><span class="tag">'+(s.kind==='relation'?'关系':'属性')+'</span></div><span class="status '+(s.decision||'')+'">'+esc(actionText(s))+'</span></div>'+
+    triple(s)+qualifiers(s.qualifiers)+(err?note(err,true):'')+
+    '<div class="tools">'+btn('focus','查看证据','plain tiny',id)+(s.decision==='drop'?btn('restoreClaim','恢复','tiny',id):
+      btn('keep',s.decision==='yes'?'✓ 已确认':'保留',s.decision==='yes'?'soft tiny':'tiny',id)+btn('edit','修改','tiny',id)+btn('drop','删除','plain danger tiny',id))+'</div></article>';
+}
+function entityPills(){
+  const local=p.mentions.filter(m=>inSpan(line,m.start)&&live(m)).sort((a,b)=>a.start-b.start);
+  const ids=[...new Set(local.map(m=>m.owner))].filter(id=>active(w,id));
+  return '<div class="row section-title"><h2>人物与其他实体<span>'+ids.length+'</span></h2><div class="inline">'+btn('entities','全页实体','tiny plain')+btn('addEntity','＋ 补录','tiny')+'</div></div>'+
+    (ids.length?'<div class="chips">'+listHtml(ids,id=>{
+      const e=byId(p.entities,id), m=local.find(m=>m.owner===id);
+      return '<span class="entity '+(local.some(m=>m.id===focus&&m.owner===id)?'focus':'')+'"><button data-act="focus" data-id="'+m.id+'" title="'+esc(src(d,m))+'"><span class="name">'+esc(e.name)+'</span><span class="type">'+esc(types[e.type]||'待定')+'</span></button>'+btn('entity','修改','pen',id,'核对名称、类型和提及')+'</span>';
+    })+'</div>':'<div class="empty">本句暂无实体。请在原文中选中遗漏的名称并补录。</div>');
+}
+function render(){
+  const demo=w.data.practice,teacher=!student(),g=groups(w),local=localClaims();
+  $('mode').textContent=(demo?'课堂练习':'')+(student()?(demo?' · ':'')+'学生任务':demo?'':'教师审定');
+  $('mode').className=demo?'demo':'';
+  $('tools').innerHTML=btn('guide','操作指南','plain')+btn('backup','备份与恢复','plain')+
+    (teacher?btn('import','导入候选')+btn('issue','分发任务')+btn('collect','收取作业'+(w.receipts.length?' · '+w.receipts.length:''))+btn('finish',demo?'检查进度':'导出审定记录','primary'):btn('answer','导出作业','primary'));
+  const info=demo?'原文取自书中，候选为手工示例，仅供练习。':w.data.docs.length+' 个页块，共 '+allLines().length+' 句。';
+  $('bar').className=demo?'demo':'';
+  $('bar').innerHTML='<span><strong>'+esc(student()?w.data.task.title:demo?'练习模式':'当前批次')+'</strong>　'+esc(info)+(w.person?'　'+esc(w.person):'')+'</span><span id="saved">'+esc(lastSaved)+'</span>';
+  renderList();
+  $('identities').innerHTML=student()?btn('entities','查看全页实体','soft'):btn('groups','同章身份核对'+(g.pending.length+g.conflict.length?' · '+(g.pending.length+g.conflict.length):''),'soft');
+  $('paper').innerHTML='<div class="row"><span class="location">'+docTitle(d)+'　/　<b>第 '+sidNo(line.id)+' 句</b></span>'+btn('undo','↶ 撤销上一步','plain tiny'+(undo?'':' muted'))+'</div>'+
+    (p.flags[line.id]?note('待复核　'+p.flags[line.id]):'')+
+    (p.checked.includes(line.id)?'<span class="tag">✓ 本句已确认</span>':'')+
+    (p.adopted?'<div class="note">已载入 '+esc(p.adopted)+' 的建议，教师需逐句确认。</div>':'')+
+    entityPills()+'<div class="row section-title"><h2>逐条核对断言<span>'+local.length+'</span></h2>'+btn('addClaim','＋ 补录断言','tiny')+'</div>'+
+    (local.length?listHtml(local,(s,i)=>card(s,i,g)):'<div class="empty">没有候选断言。请核对有无遗漏，有明确事实就补录，没有就确认本句。</div>');
+  $('paper').querySelector('[data-act=undo]').disabled=!undo;
+  const all=allLines(), index=all.findIndex(s=>s.id===w.sid);
+  $('controls').innerHTML='<div class="inline">'+btn('prev','‹ 上一句','tiny')+btn('next','下一句 ›','tiny')+'</div><div class="inline">'+
+    btn('flag',p.flags[line.id]?'处理疑问':student()?'请老师复核':'标记疑问','plain')+btn('confirm',p.checked.includes(line.id)?'转到待处理':'确认本句并继续','primary')+'</div>';
+  $('controls').querySelector('[data-act=prev]').disabled=index===0;
+  $('controls').querySelector('[data-act=next]').disabled=index===all.length-1;
+  renderEvidence();
+}
+
+function marked(doc,area,hit){
+  if(!hit||hit.end<=area.start||hit.start>=area.end)return esc(src(doc,area));
+  const left=Math.max(area.start,hit.start),right=Math.min(area.end,hit.end);
+  return esc(doc.text.slice(area.start,left))+'<mark>'+esc(doc.text.slice(left,right))+'</mark>'+esc(doc.text.slice(right,area.end));
+}
+function readRange(el,base){
+  const sel=window.getSelection();
+  if(!sel.rangeCount||sel.isCollapsed)return null;
+  const range=sel.getRangeAt(0);
+  if(!el.contains(range.commonAncestorContainer))return null;
+  const before=range.cloneRange();before.selectNodeContents(el);before.setEnd(range.startContainer,range.startOffset);
+  const raw=range.toString(),start=base+before.toString().length+(raw.length-raw.trimStart().length),end=start+raw.trim().length;
+  if(end===start||d.text.slice(start,end)!==raw.trim())return null;
+  return {start,end};
+}
+function enablePicker(el,base,fn){
+  const update=()=>{const r=readRange(el,base);if(r)fn(r)};
+  el.onpointerup=()=>setTimeout(update,0);el.onkeyup=update;
+}
+function renderEvidence(){
+  const claim=byId(p.statements,focus), mention=byId(p.mentions,focus),hit=claim?.evidence||mention;
+  const area=full?{start:0,end:d.text.length}:{start:line.start,end:Math.max(line.end,hit?.end||line.end)};
+  const hints={hypothetical:'“wished” 等词可能只表示设想。核对计划是否真的实现。',uncertain:'注意 probably、may 等词，辨清作者存疑的是哪一部分。',attributed_claim:'查看 said、we are told 等提示和对应脚注。转述来源有据才填。'};
+  const tip=mention?'确认原文提法指向哪个对象。全名、简称和头衔可能是同一个人，代词和年份不单独建实体。':hints[claim?.qualifiers.modality]||
+    (claim?.qualifiers.polarity==='negated'?'核对否定词的作用范围，不要将被否定的事件写成已发生。':line.id==='c7-10:s17'?'脚注里也有事实。留意 daughter、painter 和 came to 各自表达的内容，以及约略时间。':'先看谁和谁有关，再核对关系方向、时间和语气。只引出处的注释不产生断言。');
+  const practiceTip=w.data.practice&&line.id==='c15-03:s18'?'这段脚注藏着一条有金额的事实，练习里故意留给你补录。注意哪些是来源信息，哪些是史实。':tip;
+  $('evidence').innerHTML='<div class="row"><h2>原文证据</h2>'+btn('full',full?'返回本句':'查看整页','tiny')+'</div>'+
+    '<div class="where">'+docTitle(d)+' · '+(full?'含注释':'第 '+sidNo(line.id)+' 句')+'</div><div class="rule"></div>'+
+    '<div class="inline"><span class="tag warning">'+(mention?'名称提及':hit?'当前引文':'本句原文')+'</span><span class="sub">选中文字可补录或改引文</span></div>'+
+    '<div id="source" class="'+(full?'full':'')+'" lang="en">'+marked(d,area,hit||line)+'</div><div id="selection" hidden></div>'+
+    '<div class="sub">'+esc(d.source_file.split('/').pop())+' · 原文第 '+d.line_start+'–'+d.line_end+' 行</div>'+
+    help('校验提示',practiceTip)+(w.data.rejected[pid]?note('本页提取时另有 '+w.data.rejected[pid]+' 项未进入候选，请特别检查遗漏。'):'');
+  selected=null;
+  enablePicker($('source'),area.start,r=>{
+    if(!lineOf(d,r)){toast('该位置不在练习选段内。',true);return}
+    selected=r;$('selection').hidden=false;
+    $('selection').innerHTML='<span class="excerpt">'+esc(src(d,r))+'</span><div class="inline">'+btn('addEntity','补录实体','tiny')+btn('addClaim','补录断言','tiny')+(claim?btn('useQuote','改作引文','tiny',claim.id):'')+'</div>';
+  });
+  const hitEl=$('source').querySelector('mark');
+  if(hitEl){
+    const area=$('evidence').parentElement;
+    if(innerWidth>720)area.scrollTop=0;
+    if(full||hitEl.offsetTop>area.clientHeight)hitEl.scrollIntoView({block:'nearest'});
+  }
+}
+function entityOptions(page,excluded=''){
+  return Object.fromEntries(page.entities.filter(e=>live(e)&&e.id!==excluded).map(e=>{
+    const m=refs(page,e.id)[0], doc=documentOf(w,pageOf(e.id));
+    return [e.id,e.name+' · '+(types[e.type]||'待定')+(m?' · 第 '+sidNo(lineOf(doc,m))+' 句':' · 无提及')];
+  }));
+}
+function picker(hit){
+  const scope=full||!inSpan(line,hit.start)||hit.end>line.end?{start:0,end:d.text.length}:line;
+  return '<div class="row section-title"><h3>在原文中拖选连续文字</h3>'+btn('expandText','展开整页','tiny')+'</div>'+
+    '<div class="pickText" id="pick" lang="en" data-base="'+scope.start+'">'+marked(d,scope,hit)+'</div><div class="sub" id="picked"></div>';
+}
+let pickRange,afterPick;
+function bindPicker(r,fn){
+  pickRange=r;afterPick=fn;
+  function refresh(hit){
+    if(!lineOf(d,hit)){toast('请选择当前任务中的句子。',true);return}
+    pickRange=hit;$('picked').textContent='已选　'+src(d,hit);$('error').textContent='';
+  }
+  refresh(r);
+  enablePicker($('pick'),Number($('pick').dataset.base),hit=>{refresh(hit);fn?.(pickRange)});
+}
+function expandText(){
+  $('pick').dataset.base='0';
+  $('pick').innerHTML=marked(d,{start:0,end:d.text.length},pickRange);
+  bindPicker(pickRange,afterPick);
+  $('pick').querySelector('mark')?.scrollIntoView({block:'nearest'});
+}
+function addEntity(){
+  const r=selected||line;
+  let chosen=!!selected;
+  dialog('补录实体或提及',picker(r)+select('owner','这处提法指谁',{'':'新建实体',...entityOptions(p)},'')+
+    '<div id="newFields">'+grid(input('name','名称',selected?src(d,r).replace(/\s+/g,' '):'','先在上方选择原文名称'),select('type','实体类型',types,'person'))+'</div>'+
+    help('怎么选','已有对象可直接选名字。不同写法可以指向同一人。年份、代词和只交代出处的作者名无需补录。'),'保存补录',()=>{
+      const id=$('owner').value||unique(p,pid,'ne'),name=$('name').value.trim();
+      check(chosen,'请先在上面的原文中拖选名称。');
+      check($('owner').value||name,'请填写名称。');
+      check(!p.mentions.some(m=>live(m)&&m.start===pickRange.start&&m.end===pickRange.end&&active(w,m.owner)),'这处提及已存在，请在原实体上修改归属。');
+      quoteFields(d,pickRange,'text');
+      commit(()=>{
+        if(!$('owner').value)p.entities.push({id,name,type:$('type').value});
+        const m={id:unique(p,pid,'nm'),start:pickRange.start,end:pickRange.end,owner:id};
+        p.mentions.push(m);resetLines(p,new Set([lineOf(d,m)]));focus=m.id;w.sid=lineOf(d,m);
+      },'已补录，原文保持不变。');
+    });
+  $('owner').onchange=()=>$('newFields').hidden=!!$('owner').value;
+  bindPicker(r,hit=>{chosen=true;$('name').value=src(d,hit).replace(/\s+/g,' ')});
+  if(!chosen){$('pick').textContent=src(d,r);$('picked').textContent='请拖选人物或对象的名称。'}
+}
+function allEntities(){
+  dialog('本页全部实体','<p class="sub">点击名称逐处核对提及、修改类型、拆分对象或恢复删除。</p>'+
+    listHtml(p.entities,e=>panel('<div class="row"><div><strong>'+esc(e.name)+'</strong>　'+esc(types[e.type]||'未定')+' · '+refs(p,e.id).length+' 处'+(e.drop?' · 已删除':'')+'</div>'+btn('entity','查看','tiny',e.id)+'</div>')),'',null,btn('addEntity','补录实体','primary'));
+}
+function editEntity(id){
+  const e=byId(p.entities,id), ms=p.mentions.filter(m=>m.owner===id);
+  const related=p.statements.filter(s=>s.decision!=='drop'&&ends(s).includes(id)).length;
+  dialog('核对实体',grid(input('name','名称',e.name),select('type','实体类型',{'':'请选择',...types},e.type||''))+
+    '<div class="section-title"><h3>逐处核对提法</h3><div class="sub">改归属可选另一对象。选“拆成新实体”可把同名的两人分开。</div></div>'+
+    (ms.length?listHtml(ms,(m,i)=>{
+      const sentence=byId(d.sentences,lineOf(d,m));
+      const area={start:Math.max(sentence.start,m.start-48),end:Math.min(d.text.length,m.end+48)};
+      const original=d.entities.flatMap(x=>x.mentions).find(x=>x.id===m.id);
+      return panel('<div class="row"><b>第 '+sidNo(sentence.id)+' 句'+(original?' · '+esc(types[original.type]):' · 补录')+'</b>'+btn('locate','定位原文','tiny',m.id)+'</div>'+
+        '<div class="serif">'+marked(d,area,m)+'</div>'+select('own'+i,'这处提法的归属',{[id]:'保留在当前对象',split:'拆成新实体',drop:'删除这处提及',...entityOptions(p,id)},m.drop?'drop':id));
+    }):note('已没有提及。请删除这个实体，或关闭窗口后从原文补录提及。'))+
+    '<p class="sub">涉及 '+related+' 条断言。调整身份后，相关断言需重新判断。</p>','保存修改',()=>{
+    const name=$('name').value.trim(),type=$('type').value;
+    check(name&&type,'请补全名称和类型。');
+    const altered=new Set([id]);
+    commit(()=>{
+      const previous=[e.name,e.type].join('|');e.name=name;e.type=type;
+      let changed=previous!==[name,type].join('|');
+      ms.forEach((m,i)=>{
+        const target=$('own'+i).value;
+        if(target===(m.drop?'drop':id))return;
+        changed=true;
+        if(target==='drop'){m.drop=true;return}
+        delete m.drop;
+        if(target==='split'){
+          m.owner=unique(p,pid,'ne');
+          p.entities.push({id:m.owner,name:src(d,m).replace(/\s+/g,' '),type});
+        }else m.owner=target;
+        altered.add(m.owner);
+      });
+      if(changed)entityChanged(w,altered);
+    },'实体修改已保存。');
+  },btn('dropEntity',e.drop?'恢复实体':'删除整个实体',e.drop?'soft':'danger',id));
+}
+function editClaim(id,withSelection=false){
+  const old=byId(p.statements,id),s=old||{kind:'relation',qualifiers:{}},q=s.qualifiers;
+  const entities=entityOptions(p);
+  const r=(withSelection&&selected)||old?.evidence||line;
+  check(Object.keys(entities).length,'请先补录主语实体。');
+  const keys=Object.fromEntries(Object.keys(seed.predicates).map(k=>[k,term(k)+'  ·  '+k]));
+  const isCode=own(keys,s.predicate);
+  dialog(old?'修改断言':'补录一条断言',
+    grid(select('kind','断言类型',{relation:'关系 · 两个实体',attribute:'属性 · 一个实体和原文值'},s.kind),
+      select('subject','主语',{'':'选择主语',...entities},s.subject||''))+
+    grid('<div id="predCode">'+select('predicate','关系 · 从主语指向宾语',{'':'原文表达（自行填写）',...keys},isCode?s.predicate:'')+'</div>'+
+      '<div id="freePred">'+input('verb','谓语原文',!isCode?s.predicate:'','如 was a')+'</div>',
+      '<div id="target">'+select('object','宾语',{'':'选择另一个实体',...entities},s.object||'')+'</div>'+
+      '<div id="literal">'+input('value','属性值 · 照抄原文',s.kind==='attribute'?s.object:'','如 painter')+'</div>')+
+    '<div class="section-title"><h3>时间、身份与原文语气</h3><div class="sub">只填写原文明示的限定。转述史源见相应脚注。自己的疑问可在本句另行标记。</div></div>'+
+    grid(input('time','时间',q.time,'如 about 1638'),input('role','主语身份',q.role,'如 painter'),input('scope','适用范围',q.scope,'如 small bronzes only'),select('polarity','肯定或否定',polar,q.polarity||'affirmed'),select('modality','确定程度与说法来源',modes,q.modality||'stated'),input('attribution','转述者或史源',q.attribution,'未说明可留空'))+
+    picker(r),'保存断言',()=>{
+      const kind=$('kind').value,subject=$('subject').value,rel=kind==='relation',object=rel?$('object').value:$('value').value.trim(),
+        predicate=(rel&&$('predicate').value)||$('verb').value.trim(),qualifiers={};
+      for(const k of ['time','role','scope','polarity','modality','attribution']){
+        const value=$(k).value.trim();
+        if(value&&!((k==='polarity'&&value==='affirmed')||(k==='modality'&&value==='stated')))qualifiers[k]=value;
+      }
+      const evidence={start:pickRange.start,end:pickRange.end,quote:src(d,pickRange)};
+      const claim={id:id||unique(p,pid,'n'),subject,predicate,object,kind,qualifiers,evidence,decision:'yes'};
+      check(subject&&predicate&&object,'请补全主语、谓语和宾语或属性值。');
+      assertClaim(d,p,claim);
+      const problem=claimError(w,claim,groups(w));check(!problem,problem);
+      changedFields(d,claim,byId(d.statements,id));
+      commit(()=>{
+        resetLines(p,new Set([w.sid,lineOf(d,evidence),old?lineOf(d,old.evidence):null]));
+        if(old)Object.assign(old,claim);else p.statements.push(claim);
+        focus=claim.id;w.sid=lineOf(d,evidence);
+      },'已保存这条断言。');
+    },'',true);
+  function switchKind(){
+    const rel=$('kind').value==='relation';
+    $('predCode').hidden=!rel;$('freePred').hidden=rel&&!!$('predicate').value;
+    $('target').hidden=!rel;$('literal').hidden=rel;
+  }
+  $('kind').onchange=$('predicate').onchange=switchKind;
+  switchKind();bindPicker(r);
+}
+function flagLine(){
+  dialog(student()?'请老师复核':'记录疑问','<p>写明具体哪一处拿不准。疑问只保存在作业和备份中。</p>'+
+    '<label>疑问说明<textarea rows="4" id="question" placeholder="例如，文中的头衔是否指同一个人？">'+esc(p.flags[line.id])+'</textarea></label>',
+    '标记并继续',()=>{
+      const value=$('question').value.trim();check(value,'请写下你的疑问。');
+      commit(()=>{p.flags[line.id]=value;resetLines(p,new Set([w.sid]));w.sid=following()});
+    },p.flags[line.id]?btn('clearFlag','已解决','soft'):'');
+}
+function following(){
+  const list=allLines(),n=list.findIndex(s=>s.id===w.sid);
+  return [...list.slice(n+1),...list.slice(0,n)].find(s=>status(w.pages[pageOf(s.id)],s.id)==='todo')?.id||w.sid;
+}
+function confirmLine(){
+  if(p.checked.includes(w.sid)){const target=following();if(target===w.sid)finish();else jump(target);return}
+  check(!p.flags[w.sid],'本句还有疑问，请先点“处理疑问”。');
+  const g=groups(w);
+  for(const s of localClaims()){
+    const err=claimError(w,s,g);check(!err,err);
+    check(s.decision,'请先对每条断言选择保留、修改或删除。');
+  }
+  for(const m of p.mentions.filter(m=>inSpan(line,m.start)&&live(m)&&active(w,m.owner)))check(entry(w,m.owner).type||g.representative(g.root(m.owner))!==m.owner,'请先为 '+nameOf(m.owner)+' 选择类型。');
+  const old=w.sid;
+  commit(()=>{p.checked.push(old);w.sid=following()});
+  if(w.sid===old)finish();
+}
+
+function identityName(id){
+  const doc=documentOf(w,pageOf(id)),pg=w.pages[doc.page],m=refs(pg,id)[0];
+  return '<b>'+esc(nameOf(id,pg))+'</b> · '+bookPage(doc.page)+' 页'+(m?' · 第 '+sidNo(lineOf(doc,m))+' 句<div class="serif">'+marked(doc,{start:Math.max(0,m.start-50),end:Math.min(doc.text.length,m.end+50)},m)+'</div>':' · 无提及');
+}
+function identities(){
+  const g=groups(w);
+  const items=[...new Set([...g.conflict,...g.pending,...g.suggestions,...Object.keys(w.pairs)])].filter(k=>k.split('|').every(id=>active(w,id)));
+  const defaults=w.data.rows.filter(r=>r.id!==r.cluster&&active(w,r.id));
+  dialog('同章身份核对','<p>对照上下文判断两处提法是否指同一个对象。合并时请选择保留的名称。跨章建议无需强制判断。</p>'+
+    (items.length?listHtml(items,k=>{
+      const [a,b]=k.split('|'), joined=g.root(a)===g.root(b),choice=w.pairs[k];
+      return panel('<strong class="teal">'+(g.conflict.includes(k)?'决定冲突，请检查其他合并或拆开默认分组':joined?'已归为同一对象':choice==='apart'?'已区分':'待判断')+'</strong>'+
+        grid('<div>'+identityName(a)+'</div>','<div>'+identityName(b)+'</div>')+
+        '<div class="tools">'+btn('apart','不同对象','tiny',k)+btn('mergeA','同一对象，保留左侧','tiny',k)+btn('mergeB','同一对象，保留右侧','tiny',k)+(choice?btn('forget','撤回','plain tiny',k):'')+'</div>');
+    }):help('当前没有合并建议','同页同名的提法可在实体的“修改”中调整归属。'))+
+    '<div class="section-title"><h3>已有分组</h3></div>'+listHtml(defaults,r=>panel(grid('<div>'+identityName(r.id)+'</div>','<div>'+identityName(r.cluster)+'</div>')+
+      btn('detach',w.detached.includes(r.id)?'恢复原分组':'拆开这一成员','tiny',r.id))),
+    '',null,'',true);
+}
+function decideGroup(act,k){
+  const row=w.data.rows.find(r=>r.id===k);
+  const [a,b]=act==='detach'?[row.id,row.cluster]:k.split('|');
+  const g=groups(w),ids=new Set(w.data.rows.filter(r=>[g.root(a),g.root(b)].includes(g.root(r.id))).map(r=>r.id));
+  commit(()=>{
+    if(act==='detach'){
+      check(!Object.keys(w.pairs).some(key=>key.split('|').includes(a)&&w.pairs[key]!=='apart'),'请先撤回对该成员的合并决定。');
+      w.detached=w.detached.includes(a)?w.detached.filter(x=>x!==a):w.detached.concat(a);
+    }else if(act==='forget')delete w.pairs[k];
+    else w.pairs[k]=act==='apart'?'apart':act==='mergeA'?a:b;
+    const after=groups(w);
+    if([...ids].some(id=>g.root(id)!==after.root(id)))entityChanged(w,ids);
+  });
+  identities();
+}
+function issue(){
+  dialog('分发学生任务','<p>勾选整页。学生双击下载的 HTML 即可校验，完成后交回作业文件。任务仅含原始候选和原文。</p>'+
+    input('title','任务名称','第 '+d.chapter+' 章 · 第 '+bookPage(pid)+' 页')+
+    panel(listHtml(w.data.docs,doc=>'<label class="check"><input type="checkbox" name="assign" value="'+doc.page+'" '+(doc.page===pid?'checked':'')+'>'+docTitle(doc)+' · '+doc.sentences.length+' 句 · '+doc.statements.length+' 条断言</label>'))+
+    '<p class="sub">发放后请下载教师备份，换电脑收作业时需要它。每位学生可独立打开同一份文件。</p>',
+    '下载学生任务',()=>{
+      const ids=[...form.querySelectorAll('[name=assign]:checked')].map(x=>x.value), title=$('title').value.trim();
+      check(title,'请填写任务名称。');
+      const id=crypto.randomUUID(),data=taskData(w,ids,title,id);
+      download((w.data.practice?'练习-':'')+title+'-学生任务.html',taskHTML(data),'text/html;charset=utf-8');
+      w.issued.push({id,ids,title});save();
+      dialog('已生成学生任务','<p>请将学生任务文件交给学生。教师备份只由你保管，包含收取作业所需的任务信息。</p>','下载教师备份',()=>{backup();modal.close()});
+    });
+}
+function answer(){
+  const n=allLines().length-Object.values(w.pages).reduce((v,x)=>v+x.checked.length,0);
+  dialog('导出作业',input('person','姓名或学号',w.person)+
+    (n?note('还有 '+n+' 句未确认或有疑问，老师能看到你的处理进度和疑问。'):help('已逐句核对','本次交回的是校验建议，由教师审定。'))+
+    '<p>下载后把作业文件交给老师。进度仍会保留在当前浏览器。</p>','下载作业文件',()=>{
+      w.person=$('person').value.trim();const r=response(w);
+      download((w.data.practice?'练习-':'')+w.data.task.title+'-'+w.person+'-作业.json',JSON.stringify(r));modal.close();save();render();
+    });
+}
+function collect(){
+  dialog('收取与比较作业','<p>导入学生交回的 JSON 文件。收到的每一份作业单独保留，不会替换教师的决定。</p>'+
+    '<div class="section-title"><h3>已分发 '+w.issued.length+' 份任务 · 已收到 '+w.receipts.length+' 份作业</h3></div>'+
+    (w.receipts.length?listHtml(w.data.docs,doc=>{
+      const rs=w.receipts.filter(r=>r.pages[doc.page]);
+      if(!rs.length)return '';
+      return panel('<div class="row"><b>'+docTitle(doc)+'</b>'+btn('compare','比较建议','soft tiny',doc.page)+'</div>'+
+        listHtml(rs,r=>'<div>'+esc(r.person)+' · 已确认 '+r.pages[doc.page].checked.length+'/'+doc.sentences.length+' 句 · '+Object.keys(r.pages[doc.page].flags).length+' 处疑问</div>'));
+    }):'<div class="empty">先分发任务，再收取学生作业。此处只接收由本批任务导出的作业文件。</div>'),
+    '',null,btn('receive','导入学生作业','primary'));
+}
+function compare(pid){
+  const doc=documentOf(w,pid), originalPage=newPage(doc);
+  dialog(docTitle(doc)+' · 校验建议','<p>可以对照后自行修改，也可以整体载入一份作业，作为教师逐句审定的草稿。</p>'+
+    listHtml(w.receipts,(r,i)=>{
+      const page=r.pages[pid];
+      if(!page)return '';
+      const changes=page.entities.filter(e=>{
+        const x=byId(originalPage.entities,e.id);
+        return !x||e.drop||x.type!==e.type||x.name!==e.name;
+      });
+      const moved=page.mentions.filter(m=>m.drop||byId(originalPage.mentions,m.id)?.owner!==m.owner);
+      return panel('<div class="row"><strong>'+esc(r.person)+' · '+esc(new Date(r.at).toLocaleString())+'</strong>'+btn('adopt','载入为本页草稿','soft tiny',i+'|'+pid)+'</div>'+
+        listHtml(Object.entries(page.flags),([k,v])=>note('第 '+sidNo(k)+' 句　'+v))+
+        listHtml(changes,e=>'<p>实体　'+esc(byId(originalPage.entities,e.id)?.name||'新增')+' → '+(e.drop?'删除':esc(e.name)+' · '+esc(types[e.type]||'待定'))+'</p>')+
+        listHtml(moved,m=>'<p>提及　'+esc(src(doc,m))+' → '+(m.drop?'删除':esc(nameOf(m.owner,page)))+'</p>')+
+        listHtml(page.statements,s=>'<details><summary>第 '+sidNo(lineOf(doc,s.evidence))+' 句 · '+esc(actionText(s,doc))+'　'+esc(nameOf(s.subject,page))+' · '+esc(term(s.predicate))+' · '+esc(s.kind==='relation'?nameOf(s.object,page):s.object)+'</summary>'+
+          qualifiers(s.qualifiers)+'<p class="serif">'+esc(s.evidence.quote)+'</p></details>'));
+    }),'',null,btn('collect','返回作业列表'),true);
+}
+function finish(){
+  if(student()){answer();return}
+  const errors=issues(w);
+  if(errors.length){
+    dialog('还有内容需要核对','<p>点击条目返回对应的句子或身份核对。</p>'+
+      listHtml(errors.slice(0,40),e=>panel('<div class="row">'+esc(e.text)+btn(e.sid?'jump':'groups','去核对','tiny',e.sid||'')+'</div>'))+(errors.length>40?'<p>其余项目将在处理后显示。</p>':''));
+  }else if(w.data.practice){
+    dialog('本次练习已完成',help('练习与正式审定分开','这里的候选是手工示例，不能导出正式记录。已有正式候选后，点击“导入候选”选择 candidates 文件夹。'));
+  }else{
+    dialog('导出教师审定记录',help('当前批次共 '+w.data.docs.length+' 页','请确认已逐句审阅、检查漏项和同章身份。下载的是本批完整决定，供项目建库校验。')+
+      input('person','审定人',w.person)+note('导出不会写回仓库。请在独立的空记录目录验证本批文件，不要重复追加补录项，或覆盖已有人工记录。'),
+      '确认并下载',()=>{
+        w.person=$('person').value.trim();const records=adjudicate(w);
+        download('adjudication-record.jsonl',records.map(r=>JSON.stringify(r)+'\n').join(''),'application/x-ndjson');
+        save();modal.close();render();toast('已生成 '+records.length+' 条决定，尚未建库。');
+      });
+  }
+}
+function guide(){
+  dialog('怎么校验',help('先核对象，再核事实','点击实体名称或断言看右侧原文。每个句子都要检查遗漏，空白句也可以补录。')+
+    '<p><b>1　看名称和指代</b>　逐一检查人物、家族、机构、地点、作品、文献、术语、程序与事件。点“修改”可纠正名称、类型、归属或拆开同名者。不要把代词、日期和纯出处单列为实体。</p>'+
+    '<p><b>2　逐条看断言</b>　先读主语，再沿箭头看对象。关系连接两个实体，属性填写原文里的值。一条只说一件事，留意定语、括号和脚注里的史实。</p>'+
+    '<p><b>3　核对时间和语气</b>　可信度按作者的表述判断，无需打分或猜测史实真伪。约略时间保留 about 等限定。直陈、推测、转述和未实现的设想各不相同，否定要另行标记。转述有明确来源时填写史源。没有把握可标记疑问。</p>'+
+    '<p><b>4　留意遗漏</b>　在原文里拖选名称或引文即可补录。点击“确认本句并继续”表示本句实体、断言和遗漏都已核对。</p>'+
+    (student()?help('交作业','点击“导出作业”，填写姓名或学号，将下载的 JSON 文件交给老师。'):help('教师操作','选择候选根文件夹后即可分发任务。收回作业可比较和载入草稿，逐句审定并核对同章身份后再导出。练习数据无法进入正式导出。'))+
+    '<p class="sub">文件离线运行。自动保存依赖当前浏览器，请定期下载备份。按 Alt + ← 或 → 切换句子。</p>');
+}
+function chooseFile(kind){
+  const el=$(kind==='import'?'folder':'upload');el.value='';el.multiple=kind==='receive';el.dataset.kind=kind;el.click();
+}
+async function upload(ev){
+  const files=Array.from(ev.target.files),kind=ev.target.dataset.kind;
+  if(!files.length)return;
+  try{
+    if(kind==='import'){
+      const data=await readCandidates(files,seed.windows);
+      const existing=await readSaved('teacher-'+data.id);
+      const state=existing?await validateBackup(existing):workspace(data);
+      dialog('核对导入范围',panel(data.docs.length+' 页 · '+data.docs.reduce((a,x)=>a+x.sentences.length,0)+' 句 · '+data.rows.length+' 个实体 · '+data.docs.reduce((a,x)=>a+x.statements.length,0)+' 条断言')+
+        '<p>本批已与冻结页块核对。'+(existing?'将继续上次在本机保存的进度。':'将开始新的独立批次。')+'</p>'+
+        (data.docs.length<32?note('当前只包含部分页块，不代表全书或全部 32 个实验页块。'):''),
+        '进入校验',()=>{modal.close();use(state)});
+    }else if(kind==='receive'){
+      const errors=[];let n=0;
+      for(const file of files){
+        try{receive(w,JSON.parse(await file.text()));n++}catch(e){errors.push(file.name+'　'+e.message)}
+      }
+      save();render();collect();$('error').textContent='已收取 '+n+' 份。'+errors.join('　');
+    }else{
+      const raw=JSON.parse(await files[0].text());check(raw.format==='pnp-backup-v1','请选择本界面生成的备份。');
+      const restored=await validateBackup(raw.state);
+      dialog('恢复备份',note('将切换至备份里的 '+restored.data.docs.length+' 个页块，并替换同批本机进度。请先备份当前进度。'),'恢复',()=>{modal.close();use(restored)},btn('saveBackup','下载当前备份'));
+    }
+  }catch(err){toast('无法载入。'+err.message,true)}
+}
+$('folder').onchange=$('upload').onchange=upload;
+$('pages').onchange=e=>{
+  filter='all';$('search').value='';
+  const page=documentOf(w,e.target.value);
+  jump((page.sentences.find(s=>status(w.pages[page.page],s.id)==='todo')||page.sentences[0]).id);
+};
+$('search').oninput=renderList;
+function act(a,id){
+  if(student()&&['import','issue','collect','receive','compare','adopt','groups','practice'].includes(a))return;
+  $('toast').hidden=true;
+  const s=byId(p.statements,id);
+  switch(a){
+    case 'close':modal.close();break;
+    case 'line':case 'jump':modal.close();jump(id);break;
+    case 'prev':case 'next':{
+      const all=allLines(),to=all[all.findIndex(x=>x.id===w.sid)+(a==='prev'?-1:1)];if(to)jump(to.id);break;
+    }
+    case 'filter':filter=id;renderList();break;
+    case 'focus':focus=id;render();break;
+    case 'full':full=!full;renderEvidence();break;
+    case 'expandText':expandText();break;
+    case 'entities':allEntities();break;
+    case 'entity':editEntity(id);break;
+    case 'addEntity':addEntity();break;
+    case 'dropEntity':{
+      const e=byId(p.entities,id);
+      commit(()=>{e.drop=!e.drop;entityChanged(w,new Set([id]))},e.drop?'已恢复实体。':'已标为删除，可在全页实体中恢复。');break;
+    }
+    case 'locate':modal.close();jump(lineOf(d,byId(p.mentions,id)),id);break;
+    case 'addClaim':editClaim('',true);break;
+    case 'useQuote':editClaim(id,true);break;
+    case 'edit':editClaim(id);break;
+    case 'keep':case 'drop':case 'restoreClaim':{
+      if(a==='keep'){const err=claimError(w,s,groups(w));check(!err,err)}
+      commit(()=>{
+        if(a==='restoreClaim')delete s.decision;else s.decision=a==='drop'?'drop':'yes';
+        focus=id;resetLines(p,new Set([line.id]));
+      });break;
+    }
+    case 'undo':if(undo){Object.assign(w,undo);undo=null;jump(w.sid)}break;
+    case 'flag':flagLine();break;
+    case 'clearFlag':commit(()=>delete p.flags[line.id]);break;
+    case 'confirm':confirmLine();break;
+    case 'groups':identities();break;
+    case 'mergeA':case 'mergeB':case 'apart':case 'forget':case 'detach':decideGroup(a,id);break;
+    case 'guide':guide();break;
+    case 'issue':issue();break;
+    case 'answer':answer();break;
+    case 'collect':collect();break;
+    case 'compare':compare(id);break;
+    case 'adopt':{
+      const [index,page]=id.split('|'),r=w.receipts[Number(index)];
+      dialog('载入为教师草稿',note('将替换第 '+bookPage(page)+' 页当前草稿，清除本页确认和相关身份决定。收回的原作业仍单独保留。'),'载入并逐句复核',()=>{
+        commit(()=>{adopt(w,r,page);w.pages[page].adopted=r.person},'已载入建议。请重新确认每句。');
+      },btn('saveBackup','先下载备份'));break;
+    }
+    case 'finish':finish();break;
+    case 'backup':dialog('备份与恢复','<p>备份含本批候选和当前进度。换电脑或浏览器时，用相同版本的界面恢复。请妥善保存，不要将教师备份分发给学生。</p>'+
+      '<p class="sub">'+esc(lastSaved)+'</p>','下载备份',()=>{backup();modal.close()},(!student()&&!w.data.practice?btn('practice','回到练习'):'')+btn('restore','从备份恢复'));break;
+    case 'saveBackup':backup();break;
+    case 'practice':modal.close();readSaved('teacher-'+seed.dataset.id).then(v=>use(v||workspace(seed.dataset)));break;
+    case 'import':dialog('导入候选文件夹','<p>请选择程序生成的 <b>candidates</b> 或 <b>candidates-trial</b> 文件夹，里面应有 manifest.json、entities.jsonl 和按章存放的逐页 JSON。</p>'+
+      help('本地读取','浏览器可能会提示上传文件。此工具只在本机读取，不访问网络。没有候选时可先用课堂练习。'),'选择文件夹',()=>chooseFile('import'));break;
+    case 'restore':case 'receive':chooseFile(a);break;
+  }
+}
+document.addEventListener('click',ev=>{
+  const trigger=ev.target.closest('[data-act]');if(!trigger)return;
+  try{act(trigger.dataset.act,trigger.dataset.id)}catch(err){toast(err.message,true)}
+});
+document.addEventListener('keydown',ev=>{
+  if(!modal.open&&ev.altKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();act(ev.key==='ArrowLeft'?'prev':'next')}
+});
+async function boot(){
+  const key=seed.dataset.task?'task-'+seed.dataset.id:await readSaved('current');
+  const old=key?await readSaved(key):null;
+  if(old){try{use(await validateBackup(old));return}catch(err){toast('本机记录未能读取，请从备份恢复。',true)}}
+  use(workspace(seed.dataset));
+}
+boot().catch(err=>toast(err.message,true));
+</script>
+</body>
+</html>
