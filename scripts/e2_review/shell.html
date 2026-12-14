@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>原文校验工作台 · 赞助人与画家</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+<div class="wrap banner">
+<div class="brand"><svg viewBox="0 0 46 42" aria-hidden="true"><path d="M23 9Q16 3 4 5V34Q14 32 23 38Q32 32 42 34V5Q32 3 23 9V38M1 9V38Q12 36 19 39M45 9V38Q34 36 27 39M9 10V28Q16 28 19 31M37 10V28Q30 28 27 31"/></svg><b>赞助人与画家</b><em></em>原文校验</div>
+<div id="sky" aria-hidden="true"></div>
+<div class="headtools"><button id="help">使用说明</button><button id="backups">备份与恢复</button></div>
+</div>
+</header>
+<main class="wrap">
+<noscript>请用支持 JavaScript 的桌面浏览器打开此文件。</noscript>
+<div class="warning" id="message" role="alert" hidden></div>
+<div id="roles" class="bar">
+<div class="tabs" id="modes"></div><div id="identity" class="tools"></div>
+</div>
+<div id="layers" class="bar"></div>
+<div id="surface"><p>正在读取校验任务…</p></div>
+<footer><span id="source"></span><span id="persist" role="status"></span></footer>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="bar"><h2 id="dialogTitle"></h2><button type="button" id="close" aria-label="关闭窗口">×</button></div><div id="inside"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script id="dataset" type="application/json">__DATA__</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
